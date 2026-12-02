@@ -2,8 +2,8 @@
     TATAR Triage Toolkit - text indicator and Office macro marker unit tests
     (Windows edition).
 
-    Get-TextIndicator flags a credential dump by another program, or a URL
-    written in hex or base64, in text the run collected (command lines, the
+    Get-TextIndicator flags a credential dump by another program, a URL
+    written in hex or base64, or a URL to a bare public IP address, in text the run collected (command lines, the
     PowerShell history, event 4688). The case table is shared with
     tests/test-text-indicator.sh. Get-OfficeMacroMarker says whether an Office
     file carries a VBA project from its bytes alone; it is tested here with
@@ -30,8 +30,8 @@ function Get-Block { param([string]$Start, [char]$Open, [char]$Close)
     while ($i -lt $src.Length) { if ($src[$i] -eq $Open) { $d++ } elseif ($src[$i] -eq $Close) { $d--; if ($d -eq 0) { break } }; $i++ }
     $src.Substring($st, $i - $st + 1) }
 Invoke-Expression (Get-Block '$script:CredDumpRules = @(' '(' ')')
-foreach ($fn in 'function Get-TextIndicator', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
-Write-Host ("Lifted the rule table, Get-TextIndicator and Get-OfficeMacroMarker from {0}" -f (Split-Path $Collector -Leaf))
+foreach ($fn in 'function Test-PublicAddress', 'function Get-TextIndicator', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
+Write-Host ("Lifted the rule table, Test-PublicAddress, Get-TextIndicator and Get-OfficeMacroMarker from {0}" -f (Split-Path $Collector -Leaf))
 Write-Host ''
 function Check { param([string]$L, [bool]$Ok, [string]$D = '')
     if ($Ok) { $script:pass++; Write-Host "  PASS  $L" -ForegroundColor Green }
@@ -42,12 +42,14 @@ foreach ($line in [IO.File]::ReadAllLines($Cases)) {
     $c = $line -split "`t"
     if ($c.Count -lt 3) { continue }
     $ti = Get-TextIndicator $c[0]
-    $got = if (-not $ti) { 'none' } elseif ($ti.Kind -eq 'credential dump') { 'credential' } elseif ($ti.Kind -match 'hex') { 'hex' } else { 'base64' }
+    $got = if (-not $ti) { 'none' } elseif ($ti.Kind -eq 'credential dump') { 'credential' } elseif ($ti.Kind -match 'hex') { 'hex' } elseif ($ti.Kind -eq 'bare public IP') { 'bareip' } else { 'base64' }
     $note = if ($c.Count -gt 3) { $c[3] } else { '' }
     Check ("{0,-10} {1}" -f $c[1], $note) ($got -eq $c[1]) "got $got"
 }
 Check 'empty text is no indicator' (-not (Get-TextIndicator ''))
 Check 'a credential dump outranks an encoded URL on the same line' ((Get-TextIndicator 'rundll32 comsvcs.dll MiniDump aHR0cHM6Ly').Kind -eq 'credential dump')
+Check 'an encoded URL outranks a bare public IP on the same line' ((Get-TextIndicator 'curl http://8.8.8.8/a aHR0cHM6Ly').Kind -eq 'URL written in base64')
+Check 'the address is the first public one on the line' ((Get-TextIndicator 'curl http://10.0.0.1/a http://9.9.9.9:8080/b').Address -eq '9.9.9.9')
 
 # Office macro marker, from synthetic bytes only
 $latin = [Text.Encoding]::GetEncoding(28591)

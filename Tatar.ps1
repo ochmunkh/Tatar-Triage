@@ -280,6 +280,7 @@ function Get-Technique {
         'process'    {
             if     ($Message -match 'credential dump')            { return @('T1003.001') }
             elseif ($Message -match 'URL written in (hex|base64)') { return @('T1027','T1140') }
+            elseif ($Message -match 'bare public IP') { return @('T1105') }
             elseif ($Message -match 'powershell') { return @('T1059.001') }
             elseif ($Message -match 'parent') { return @('T1059','T1055') }
             elseif ($Message -match 'cmd')    { return @('T1059.003') }
@@ -336,7 +337,10 @@ function Get-Technique {
         }
         'eventlogs'  { return @('T1070.001') }
         'indicators' {
-            if ($Message -match 'service') { return @('T1543.003') }
+            if ($Message -match '^ML model file runs code') { return @('T1195','T1059.006') }
+            elseif ($Message -match '^ML model chat template') { return @('T1195') }
+            elseif ($Message -match 'Unsigned or untrusted binary') { return @('T1204.002') }
+            elseif ($Message -match 'service') { return @('T1543.003') }
             else { return @('T1036','T1105') }
         }
         default      { return @() }
@@ -533,14 +537,14 @@ $script:FindingSeq = 0
 # so a typo cannot invent a class that no rule will ever match, and the two
 # editions are held to the same vocabulary by check_docs_parity.py.
 $script:ArtifactClasses = @(
-    'account','admin-group','alwaysinstallelevated','bash-history','browser',
+    'account','admin-group','ml-model','alwaysinstallelevated','bash-history','browser',
     'com-hijack','cron','deleted-binary','dns-cache','event-log','firewall',
     'hosts-file','ifeo','ioc-match','jumplist','logon-failure','lsa-package',
     'mark-of-the-web','muicache','netsh-helper','network-connection',
     'obfuscated-script','package','print-monitor','process-commandline',
     'protocol-handler','rdp','rmm-connection-log','rmm-product','run-key',
     'runmru','scheduled-task','service','service-path','share','shadow-copy',
-    'ssh-key','startup-folder','suid','temp-executable','unknown','usb',
+    'ssh-key','startup-folder','suid','temp-executable','unknown','unsigned-binary','usb',
     'userassist','winlogon','wmi-subscription','writable-path'
 )
 
@@ -582,7 +586,7 @@ function Get-ArtifactClass {
         # the connection-log rule and mislabelled the product finding.
         'rmm'        { if ($Message -match 'connection history|connection_trace|Connections') { return 'rmm-connection-log' } else { return 'rmm-product' } }
         'obfscan'    { return 'obfuscated-script' }
-        'indicators' { if ($t -match 'writable') { return 'writable-path' } else { return 'temp-executable' } }
+        'indicators' { if ($Message -match '^ML model') { return 'ml-model' } elseif ($Message -match 'Unsigned or untrusted binary') { return 'unsigned-binary' } elseif ($t -match 'writable') { return 'writable-path' } else { return 'temp-executable' } }
         'network'    { if ($t -match 'hosts file') { return 'hosts-file' } elseif ($t -match 'DNS') { return 'dns-cache' } else { return 'network-connection' } }
         'users'      { if ($t -match 'Administrators') { return 'admin-group' } else { return 'account' } }
         'process'    { if ($t -match 'DELETED|deleted') { return 'deleted-binary' } else { return 'process-commandline' } }
@@ -681,6 +685,33 @@ function Get-FilesByExtension {
     Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $Since -and ($want -contains $_.Extension.ToLowerInvariant()) }
 }
+function Get-FilesFast {
+    # Files under one or more folders whose extension is in a set ('' for a
+    # name with no extension), as FileInfo objects. One walk with
+    # DirectoryInfo and a stack instead of Get-ChildItem -Recurse: measured on
+    # a developer profile (127 000 files under Downloads and Desktop), 4.7 s
+    # against 16 s. Hidden and system files are included, junctions and other
+    # reparse points are not followed (no loops, no walking into another
+    # volume), and a folder that cannot be read is skipped, not fatal.
+    # -MaxDepth limits how many folder levels below each root are entered
+    # (-1: no limit). -SkipDir names folders never entered (build output,
+    # package caches) by exact name, case-insensitive.
+    param([string[]]$Path, [string[]]$Extension, [int]$MaxDepth = -1, [string[]]$SkipDir = @())
+    $want = New-Object 'System.Collections.Generic.HashSet[string]'([StringComparer]::OrdinalIgnoreCase)
+    foreach ($e in $Extension) { [void]$want.Add([string]$e) }
+    $out = New-Object System.Collections.Generic.List[IO.FileInfo]
+    $skip = New-Object 'System.Collections.Generic.HashSet[string]'([StringComparer]::OrdinalIgnoreCase)
+    foreach ($s in $SkipDir) { [void]$skip.Add([string]$s) }
+    $stack = New-Object System.Collections.Generic.Stack[object]
+    foreach ($p in $Path) { if ($p -and (Test-Path -LiteralPath $p -PathType Container)) { $stack.Push(@([IO.DirectoryInfo]$p, 0)) } }
+    while ($stack.Count -gt 0) {
+        $e = $stack.Pop(); $d = $e[0]; $lv = $e[1]
+        try { foreach ($f in $d.GetFiles()) { if ($want.Contains($f.Extension)) { $out.Add($f) } } } catch { }
+        if ($MaxDepth -ge 0 -and $lv -ge $MaxDepth) { continue }
+        try { foreach ($s in $d.GetDirectories()) { if (-not ($s.Attributes -band [IO.FileAttributes]::ReparsePoint) -and -not $skip.Contains($s.Name)) { $stack.Push(@($s, ($lv + 1))) } } } catch { }
+    }
+    , $out
+}
 function Test-SelfCopy {
     # A byte-identical copy of the running collector - a second download, a
     # release folder, a USB stick - holds every pattern the collector looks for,
@@ -699,6 +730,24 @@ function Test-SelfCopy {
         if (-not $script:SelfSha) { $script:SelfSha = (Get-FileHash -LiteralPath $script:SelfPath -Algorithm SHA256 -ErrorAction Stop).Hash }
         return ((Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash -eq $script:SelfSha)
     } catch { return $false }
+}
+
+function Get-SignatureVerdict {
+    # What an Authenticode result says about a binary in a user folder, or ''
+    # when there is nothing to say: a valid signature, or a status this
+    # function does not know. Pure (status and certificate names in, words
+    # out) so the rule is testable without a signed or unsigned file.
+    # "self-signed" is a certificate that names itself as its issuer; such a
+    # signature proves only that someone made a key.
+    param([string]$Status, [string]$Subject = '', [string]$Issuer = '')
+    switch ($Status) {
+        'Valid'        { return '' }
+        'NotSigned'    { return 'unsigned' }
+        'HashMismatch' { return 'signature does not match the file' }
+        'NotTrusted'   { if ($Subject -and $Subject -eq $Issuer) { return 'self-signed' } else { return 'signature not trusted' } }
+        'UnknownError' { if (-not $Subject) { return 'no readable signature' } elseif ($Subject -eq $Issuer) { return 'self-signed' } else { return 'signature not trusted' } }
+        default        { return '' }
+    }
 }
 
 function Remove-ExeToken {
@@ -1504,12 +1553,14 @@ $script:CredDumpRules = @(
 
 function Get-TextIndicator {
     # The strongest indicator in one piece of collected text, or nothing: a
-    # credential dump (High, labelled "credential dump"), or a URL written in
-    # hex or base64 (Review). Only the encoded start of "http://" and
-    # "https://" counts, which no format or tool name changes, and only where
-    # an encoded value starts: inside a longer hex or base64 run (a
-    # certificate, a hex dump) the same characters are data. Shared cases:
-    # tests/fixtures/text-indicator-cases.tsv.
+    # credential dump (High, labelled "credential dump"), a URL written in
+    # hex or base64 (Review), or a URL whose host is a bare public IP address
+    # (Review). Only the encoded start of "http://" and "https://" counts,
+    # which no format or tool name changes, and only where an encoded value
+    # starts: inside a longer hex or base64 run (a certificate, a hex dump)
+    # the same characters are data. A bare IP counts only when it is public
+    # (Test-PublicAddress): an internal address in a URL is everyday admin
+    # work. Shared cases: tests/fixtures/text-indicator-cases.tsv.
     param([string]$Text)
     if (-not $Text) { return }
     foreach ($r in $script:CredDumpRules) {
@@ -1519,14 +1570,70 @@ function Get-TextIndicator {
     }
     if ($Text -match '(?i)(?<![0-9a-f])(68747470733a2f2f|687474703a2f2f)') { return [pscustomobject]@{ Kind = 'URL written in hex'; Label = 'URL written in hex'; Severity = 'Review' } }
     if ($Text -cmatch '(?<![A-Za-z0-9+/])(aHR0cHM6Ly|aHR0cDovL)') { return [pscustomobject]@{ Kind = 'URL written in base64'; Label = 'URL written in base64'; Severity = 'Review' } }
+    if ($Text.IndexOf('://') -lt 0) { return }
+    foreach ($m in [regex]::Matches($Text, '(?i)(?<![a-z0-9])(?:https?|ftp)://(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\])(?::\d{1,5})?(?![0-9a-z.\-])')) {
+        $h = $m.Groups[1].Value.Trim('[', ']')
+        if (Test-PublicAddress $h) { return [pscustomobject]@{ Kind = 'bare public IP'; Label = 'URL to a bare public IP address'; Severity = 'Review'; Address = $h } }
+    }
 }
 
 function Format-TextIndicatorMessage {
     # One wording for every place a text indicator is found, so Get-Technique
-    # maps it the same way: "credential dump" and "URL written in hex|base64".
+    # maps it the same way: "credential dump", "URL written in hex|base64" and
+    # "bare public IP".
     param($Indicator, [string]$Where)
     if ($Indicator.Kind -eq 'credential dump') { return ("Credential dump command line: {0} in {1}" -f $Indicator.Label, $Where) }
+    if ($Indicator.Kind -eq 'bare public IP') { return ("Command line carries a URL to a bare public IP address ({0}) in {1}" -f $Indicator.Address, $Where) }
     return ("Command line carries a {0} in {1}" -f $Indicator.Label, $Where)
+}
+
+# ML model files: a pickle (PyTorch .pt/.pth/.bin/.ckpt, .pkl, .joblib) runs
+# whatever callables it names when it is loaded, and a chat template (GGUF
+# metadata, tokenizer_config.json, chat_template.jinja, an Ollama template
+# blob) is rendered by Jinja on every prompt. Both are read here as bytes and
+# matched as text: nothing is unpickled, rendered or loaded. The same rules
+# are in the Linux edition (ml_model_hit); tests/fixtures/ml-model-cases.tsv
+# holds both to them.
+$script:MlPickleMods  = 'os|posix|nt|subprocess|builtins|__builtin__|runpy|webbrowser|pty|importlib|commands|shutil'
+$script:MlPickleFuncs = 'system|popen|exec[lv]?[pe]?|spawn[lv]?[pe]?|eval|compile|__import__|getattr|apply|open|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|run_path|run_module|import_module|rmtree|spawn|open_new'
+$script:MlTemplateHigh   = '__(class|mro|subclasses|globals|builtins|import|base|bases|getattribute|reduce|init)__'
+$script:MlTemplateReview = 'powershell|pwsh|cmd\.exe|/bin/(ba|z|da)?sh|invoke-webrequest|invoke-expression|start-process|downloadstring|downloadfile|frombase64string|writeallbytes|io\.file|deflatestream|os\.system|subprocess|curl -|wget http|system directive|ignore (all )?(previous|prior) instructions'
+
+function Get-MlModelKind {
+    # What a candidate file is, from its first bytes and its name: 'gguf',
+    # 'pickle' (a raw pickle, or a zip that holds one - PyTorch stores
+    # archive/data.pkl uncompressed), 'template' (a small text file that holds
+    # a chat template), or '' (not a model file this check reads).
+    param([byte[]]$Head, [string]$Name)
+    if (-not $Head -or $Head.Length -lt 4) { return '' }
+    if ($Head[0] -eq 0x47 -and $Head[1] -eq 0x47 -and $Head[2] -eq 0x55 -and $Head[3] -eq 0x46) { return 'gguf' }
+    $n = ([string]$Name).ToLowerInvariant()
+    if ($Head[0] -eq 0x80 -and $Head[1] -ge 2 -and $Head[1] -le 5) { return 'pickle' }
+    if ($Head[0] -eq 0x50 -and $Head[1] -eq 0x4B -and $Head[2] -eq 3 -and $Head[3] -eq 4 -and $n -match '\.(pt|pth|bin|ckpt|pkl|pickle|joblib)$') { return 'pickle' }
+    if ($n -match '\.(pkl|pickle|joblib)$') { return 'pickle' }
+    if ($n -match '^(tokenizer_config\.json|chat_template\.json|.*\.jinja2?)$' -or $n -match '^sha256[-:][0-9a-f]{64}$') { return 'template' }
+    ''
+}
+
+function Get-MlModelHit {
+    # The strongest finding in a model file's text, or nothing. $Text is the
+    # file's bytes as Latin-1 (one character per byte). For a pickle: a
+    # GLOBAL or STACK_GLOBAL that names a callable able to run commands or
+    # load code (High). For a template: a reach into Python internals, the
+    # server-side template injection behind CVE-2024-34359 (High), or command
+    # or instruction text a template has no reason to carry (Review).
+    param([string]$Text, [string]$Kind)
+    if (-not $Text) { return }
+    if ($Kind -eq 'pickle') {
+        $m = [regex]::Match($Text, ('c({0})\n({1})\n' -f $script:MlPickleMods, $script:MlPickleFuncs))
+        if (-not $m.Success) { $m = [regex]::Match($Text, ('\x8c[\x00-\xff]({0})\x94?\x8c[\x00-\xff]({1})\x94?\x93' -f $script:MlPickleMods, $script:MlPickleFuncs)) }
+        if ($m.Success) { return [pscustomobject]@{ Severity = 'High'; What = 'pickle'; Match = ('{0}.{1}' -f $m.Groups[1].Value, $m.Groups[2].Value) } }
+        return
+    }
+    $m = [regex]::Match($Text, $script:MlTemplateHigh)
+    if ($m.Success) { return [pscustomobject]@{ Severity = 'High'; What = 'internals'; Match = $m.Value } }
+    $m = [regex]::Match($Text, ('(?i)' + $script:MlTemplateReview))
+    if ($m.Success) { return [pscustomobject]@{ Severity = 'Review'; What = 'text'; Match = $m.Value } }
 }
 
 function Get-OfficeMacroMarker {
@@ -2720,7 +2827,7 @@ function Collect-EventLogs {
                         -Message (Format-TextIndicatorMessage $ti ("event 4688 at {0:yyyy-MM-dd HH:mm} UTC, {1}" -f $e.TimeCreated.ToUniversalTime(), (Split-Path -Leaf ([string]$e.Properties[5].Value)))) `
                         -Detail $ecl
                 }
-                Add-Report ("Event 4688: {0} process-creation event(s) checked for credential dumps and encoded URLs, {1} finding(s)." -f $c4688.Count, $ehits)
+                Add-Report ("Event 4688: {0} process-creation event(s) checked for credential dumps, encoded URLs and URLs to a bare public IP, {1} finding(s)." -f $c4688.Count, $ehits)
             } catch {
                 if (-not (Test-NoMatchingEvents $_)) { Add-Report ("Event 4688 command lines were not checked: {0}" -f $_.Exception.Message) }
             }
@@ -2786,6 +2893,7 @@ function Collect-Indicators {
         # summary.json publishes. They differ only when running as SYSTEM, so
         # keep both and de-duplicate instead of dropping one. Windows paths are
         # case-insensitive; the HashSet has to be told that.
+        $tmpAll = New-Object System.Collections.Generic.List[object]
         $tmpDirs = New-Object 'System.Collections.Generic.HashSet[string]'([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($cand in @("$env:TEMP", "$env:APPDATA", "$env:LOCALAPPDATA\Temp")) {
             if ($cand -and $cand.Trim()) { [void]$tmpDirs.Add($cand.TrimEnd('\')) }
@@ -2794,6 +2902,7 @@ function Collect-Indicators {
             if (Test-PathSafe $d) {
                 $items = Get-FilesByExtension -Path $d -Extension '.exe','.dll','.scr' -Since (Get-Date).AddDays(-14) | Select-Object FullName, Length, LastWriteTime
                 $tmpCount += @($items).Count
+                foreach ($it in @($items)) { $tmpAll.Add($it) }
                 foreach ($it in @($items)) {
                     if ($tmpFirst.Count -lt 10) { $tmpFirst.Add([string]$it.FullName) }
                     # Which top-level folder holds the files: 30000 files under one
@@ -2815,6 +2924,143 @@ function Collect-Indicators {
             $tmpWhere = (@($tmpTop.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 5 | ForEach-Object { '{0} ({1})' -f $_.Key, $_.Value })) -join ', '
             Add-Finding -Category 'indicators' -Message ("{0} executable file(s) written to temp/appdata locations in the last 14 days" -f $tmpCount) -Detail ("In {0} top-level folder(s), the largest: {1} | First {2} of {3}: {4} | see report section 28 for all - legitimate installers/updaters also appear here" -f $tmpTop.Count, $tmpWhere, $tmpFirst.Count, $tmpCount, ($tmpFirst -join ' '))
         }
+        # Unsigned binaries in the folders a user downloads to and runs from.
+        # Most software a user installs is signed; a dropped payload usually is
+        # not. Get-AuthenticodeSignature needs no administrator rights but costs
+        # tens of milliseconds a file (catalog lookups), so the walk is bounded:
+        # the newest 30 days, at most 150 files, at most 20 seconds. The
+        # truncation is said in the report and a note. Not in -Quick (this
+        # module is not). AppData is walked only through Temp: installed
+        # per-user apps there are a persistence question, answered elsewhere.
+        # One walk of the user folders serves this check and the ML model
+        # check below; the temp folders were walked above (last 14 days).
+        Add-Report '-- Unsigned or untrusted binaries in user folders (Downloads, Desktop, Public, Startup: 30 days; temp: 14 days) --'
+        $sigExt = @('.exe','.dll','.scr','.com','.msi','.sys')
+        $aiExt = @('.gguf','.pt','.pth','.bin','.ckpt','.pkl','.pickle','.joblib','.json','.jinja','.jinja2')
+        # Three folder levels deep (a download, or an archive unpacked next to
+        # it), without build output and package trees: a developer's Desktop
+        # holds thousands of unsigned binaries of their own making.
+        $userFiles = Get-FilesFast -Path @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:PUBLIC",
+                                            "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup") -Extension ($sigExt + $aiExt) `
+                                   -MaxDepth 3 -SkipDir @('bin','obj','node_modules','.git','target','build','dist','out','publish','.venv','venv','site-packages','packages','.vs','__pycache__')
+        $sigSince = (Get-Date).AddDays(-30)
+        $sigUser = New-Object System.Collections.Generic.List[object]
+        foreach ($it in $userFiles) { if ($sigExt -contains $it.Extension.ToLowerInvariant() -and $it.LastWriteTime -ge $sigSince) { $sigUser.Add($it) } }
+        # The user folders first, newest first, then temp: updaters can stage
+        # thousands of binaries in temp, and they must not crowd out a download.
+        $sigCand = @(@($sigUser | Sort-Object LastWriteTime -Descending) + @($tmpAll | Sort-Object LastWriteTime -Descending))
+        $sigList = @($sigCand | Select-Object -First 150)
+        $sigSw = [Diagnostics.Stopwatch]::StartNew(); $sigChecked = 0; $sigBad = 0; $sigStopped = $false
+        foreach ($f in $sigList) {
+            if ($sigSw.Elapsed.TotalSeconds -ge 20) { $sigStopped = $true; break }
+            $sigChecked++
+            $sg = $null
+            try { $sg = Get-AuthenticodeSignature -LiteralPath $f.FullName -ErrorAction Stop } catch { continue }
+            $subj = ''; $iss = ''
+            if ($sg.SignerCertificate) { $subj = [string]$sg.SignerCertificate.Subject; $iss = [string]$sg.SignerCertificate.Issuer }
+            $v = Get-SignatureVerdict ([string]$sg.Status) $subj $iss
+            if (-not $v) { continue }
+            $sigBad++
+            Add-Report ("    {0,-34} {1}" -f $v, $f.FullName)
+            if ($sigBad -le 10) {
+                Add-Finding -Category 'indicators' `
+                    -Message ("Unsigned or untrusted binary in a user folder ({0}): {1}" -f $v, $f.FullName) `
+                    -Detail ("Authenticode status {0}{1}; written {2:yyyy-MM-dd HH:mm}; {3} bytes | Most installed software is signed and a dropped payload usually is not, but developer builds, portable tools and game mods are often unsigned too. Hash it and ask whose it is." -f $sg.Status, $(if ($subj) { "; signer $subj" } else { '' }), $f.LastWriteTime, $f.Length)
+            }
+        }
+        if ($sigBad -gt 10) {
+            Add-Finding -Category 'indicators' -Message ("Unsigned or untrusted binary in a user folder: {0} more beyond the 10 listed" -f ($sigBad - 10)) `
+                -Detail ("{0} of {1} binaries checked had no valid signature; all are listed in report section 28. Many at once is usually a developer machine or a portable-tools folder; a few new ones among signed software is the lead." -f $sigBad, $sigChecked)
+        }
+        if ($sigCand.Count -gt $sigList.Count) { Add-Note ("indicators: {0} binaries in user and temp folders; {1} were checked for a signature, user folders first, newest first" -f $sigCand.Count, $sigList.Count) }
+        if ($sigStopped) { Add-Note ("indicators: the signature check stopped after 20 seconds, {0} of {1} binaries checked" -f $sigChecked, $sigList.Count) }
+        Add-Report ("    {0} binar(y/ies) checked for a signature, {1} unsigned or untrusted" -f $sigChecked, $sigBad)
+        $script:Stats['UnsignedUserBinaries'] = $sigBad
+        # ML model files in the places models are downloaded and cached. Read
+        # as bytes, never loaded (Get-MlModelKind, Get-MlModelHit). Bounded:
+        # at most 200 files and 30 seconds; a GGUF file is read up to 32 MB to
+        # reach its chat template, a pickle up to 8 MB, a template up to 1 MB.
+        Add-Report '-- ML model files (pickle code and chat templates; read, never loaded) --'
+        $aiCache = @("$env:USERPROFILE\.cache\huggingface", "$env:HF_HOME", "$env:USERPROFILE\.ollama\models", "$env:OLLAMA_MODELS",
+                     "$env:USERPROFILE\.lmstudio\models", "$env:USERPROFILE\.cache\lm-studio\models") | Where-Object { $_ -and $_.Trim() } | Sort-Object -Unique
+        $aiCand = New-Object System.Collections.Generic.List[object]
+        $aiCacheFiles = Get-FilesFast -Path $aiCache -Extension ($aiExt + '')
+        foreach ($it in @($userFiles) + @($aiCacheFiles)) {
+            $n = $it.Name.ToLowerInvariant(); $x = $it.Extension.ToLowerInvariant()
+            if ($sigExt -contains $x) { continue }
+            if ($x -eq '.json' -and $n -notin @('tokenizer_config.json','chat_template.json')) { continue }
+            if ($x -eq '' -and $n -notmatch '^sha256[-:][0-9a-f]{64}$') { continue }
+            if ($x -eq '.bin' -and $it.Length -lt 1KB) { continue }
+            $aiCand.Add($it)
+        }
+        $aiList = @($aiCand | Sort-Object LastWriteTime -Descending | Select-Object -First 200)
+        $aiSw = [Diagnostics.Stopwatch]::StartNew(); $aiChecked = 0; $aiHits = 0; $aiStopped = $false; $aiNoTemplate = 0
+        $latin = [Text.Encoding]::GetEncoding(28591)
+        # Read in 1 MB windows that overlap by 256 bytes (every pattern is
+        # shorter), into one buffer reused for every file: a 32 MB GGUF read
+        # must not cost 32 MB of bytes plus 64 MB of text per file.
+        $win = 1MB; $ovl = 256
+        $buf = New-Object byte[] ($win + $ovl)
+        foreach ($f in $aiList) {
+            if ($aiSw.Elapsed.TotalSeconds -ge 30) { $aiStopped = $true; break }
+            $fs = $null
+            try {
+                $fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
+                $head = New-Object byte[] 8; [void]$fs.Read($head, 0, 8)
+                $kind = Get-MlModelKind $head $f.Name
+                if (-not $kind) { continue }
+                if ($kind -eq 'template' -and $f.Length -gt 1MB) { continue }
+                $cap = switch ($kind) { 'gguf' { 32MB } 'pickle' { 8MB } default { 1MB } }
+                $limit = [long][Math]::Min([long]$cap, $f.Length)
+                $aiChecked++
+                $hit = $null; $keyAt = -1L; $keep = 0; $pos = 0L
+                $fs.Position = 0
+                while ($pos -lt $limit -and -not $hit -and $keyAt -lt 0) {
+                    $want = [int][Math]::Min([long]$win, $limit - $pos)
+                    $got = 0
+                    while ($got -lt $want) { $r = $fs.Read($buf, $keep + $got, $want - $got); if ($r -le 0) { break }; $got += $r }
+                    if ($got -le 0) { break }
+                    $text = $latin.GetString($buf, 0, $keep + $got)
+                    if ($kind -eq 'gguf') {
+                        $ix = $text.IndexOf('tokenizer.chat_template', [StringComparison]::Ordinal)
+                        if ($ix -ge 0) { $keyAt = $pos - $keep + $ix }
+                    } else { $hit = Get-MlModelHit $text $kind }
+                    $pos += $got
+                    $keep = [Math]::Min($ovl, $keep + $got)
+                    [Array]::Copy($buf, ($text.Length - $keep), $buf, 0, $keep)
+                }
+                if ($kind -eq 'gguf') {
+                    if ($keyAt -lt 0) { $aiNoTemplate++; continue }
+                    $fs.Position = $keyAt
+                    $tl = [int][Math]::Min(262144L, $f.Length - $keyAt)
+                    $tb = New-Object byte[] $tl; $got = 0
+                    while ($got -lt $tl) { $r = $fs.Read($tb, $got, $tl - $got); if ($r -le 0) { break }; $got += $r }
+                    $hit = Get-MlModelHit ($latin.GetString($tb, 0, $got)) 'template'
+                }
+                if (-not $hit) { continue }
+                $aiHits++
+                Add-Report ("    {0,-8} {1,-28} {2}" -f $hit.Severity, $hit.Match, $f.FullName)
+                if ($hit.What -eq 'pickle') {
+                    Add-Finding -Severity 'High' -Category 'indicators' `
+                        -Message ("ML model file runs code when loaded (pickle calls {0}): {1}" -f $hit.Match, $f.FullName) `
+                        -Detail ("{0} bytes, written {1:yyyy-MM-dd HH:mm} | Loading this file with pickle, torch.load or joblib runs {2}. Do not load it; hash it and compare with the publisher's copy, and check whether it was loaded (process and history findings)." -f $f.Length, $f.LastWriteTime, $hit.Match)
+                } elseif ($hit.What -eq 'internals') {
+                    Add-Finding -Severity 'High' -Category 'indicators' `
+                        -Message ("ML model chat template reaches Python internals ({0}): {1}" -f $hit.Match, $f.FullName) `
+                        -Detail ("{0} bytes, written {1:yyyy-MM-dd HH:mm} | A chat template is rendered on every prompt; one that reaches Python internals is how a model file runs code in a server with an unsandboxed renderer (the bug class of CVE-2024-34359). Keep the file, do not serve the model." -f $f.Length, $f.LastWriteTime)
+                } else {
+                    Add-Finding -Category 'indicators' `
+                        -Message ("ML model chat template carries command or instruction text ({0}): {1}" -f $hit.Match, $f.FullName) `
+                        -Detail ("{0} bytes, written {1:yyyy-MM-dd HH:mm} | Text in a template reaches the model with every prompt; a command, a loader or an instruction override there steers an agent that can run tools. Read the template before serving the model." -f $f.Length, $f.LastWriteTime)
+                }
+            } catch { } finally { if ($fs) { $fs.Dispose() } }
+        }
+        if ($aiCand.Count -gt $aiList.Count) { Add-Note ("indicators: {0} candidate ML model files; the newest {1} were looked at" -f $aiCand.Count, $aiList.Count) }
+        if ($aiStopped) { Add-Note ("indicators: the ML model check stopped after 30 seconds, {0} of {1} files read" -f $aiChecked, $aiList.Count) }
+        if ($aiNoTemplate -gt 0) { Add-Report ("    {0} GGUF file(s) hold no chat template in their first 32 MB (not checked further)" -f $aiNoTemplate) }
+        Add-Report ("    {0} ML model file(s) read, {1} with a finding" -f $aiChecked, $aiHits)
+        $script:Stats['MlModelFiles'] = $aiChecked
+
     } catch { Add-Err "Indicators failed: $_" }
 }
 

@@ -43,6 +43,8 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Interactive activity | Recycle Bin | Report (`recyclebin.csv`) |
 | Interactive activity | UserAssist, MUICache, RunMRU, mark-of-the-web | Report, and Judged for the executables that came from the internet (current user only) |
 | Interactive activity | Office documents with a VBA macro (Downloads, Desktop, Documents, Temp, startup folders) | Judged from the bytes (`vbaProject.bin`, `_VBA_PROJECT`); never opened |
+| Interactive activity | Binaries in Downloads, Desktop, Public, the Startup folder and temp | Judged for an unsigned, self-signed or untrusted Authenticode signature (150 files at most) |
+| Applications | Machine-learning model files (Downloads, Desktop, Hugging Face, Ollama and LM Studio caches) | Judged from the bytes: a pickle that calls a command-running function, a chat template that reaches Python internals or carries command text; never loaded |
 | Interactive activity | Windows Timeline (activities cache), Search index, RDP bitmap cache, Office autosave | No |
 | External media | USB device history (USBSTOR) | Report |
 | External media | `setupapi` logs | No |
@@ -54,7 +56,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | System configuration | Registry hives (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Copy, only with `-CollectHives` (credential material; may alert an EDR); transaction logs and backups not collected |
 | System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing, failed logons and similar; full `.evtx` only with `-ExportEvtx` |
 | System logs | User Access Logging | No |
-| History | PowerShell history | Report, and Judged for a credential dump or a URL written in hex or base64 |
+| History | PowerShell history | Report, and Judged for a credential dump, a URL written in hex or base64, or a URL to a bare public IP address |
 | Browser | History, extensions | Report: metadata only, no decryption |
 | Memory | (not a triage group) | Optional, `-MemoryDump`, with a `winpmem` you supply |
 
@@ -66,7 +68,8 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Persistence | systemd services and timers | Report (listed, not judged) |
 | Persistence | `rc.local`, shell profile scripts | Report (profile scripts: names and times, not content) |
 | Persistence | `at` jobs, anacron, XDG autostart, SysV init | No |
-| History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands |
+| History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands and a URL to a bare public IP address |
+| Applications | Machine-learning model files (Downloads, Desktop, Hugging Face, Ollama and LM Studio caches) | Judged from the bytes: a pickle that calls a command-running function, a chat template that reaches Python internals or carries command text; never loaded |
 | History | viminfo, Python, MySQL and other tool histories | No |
 | User configuration | `authorized_keys` | Report, and Judged for root |
 | User configuration | Shell startup files (`.bashrc`, `.profile`, `/etc/profile.d`) | Judged for download-and-run and reverse-shell patterns |

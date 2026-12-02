@@ -206,6 +206,13 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
   "benign": "Installers and documents downloaded by the user.",
   "escalate": "Executable or script content from the internet zone that was then run is the lead; there is no Linux equivalent, so do not expect this class there."
  },
+ "ml-model": {
+  "title": "Machine-learning model file",
+  "ask": "Where did this model file come from, and has anything loaded or served it?",
+  "look": "The path and match in the finding; the file's hash against the publisher's copy; process and history findings that show python, torch, llama.cpp or Ollama using it.",
+  "benign": "Command words in a template written to teach tool use can be harmless; read the template.",
+  "escalate": "A pickle that calls os.system or subprocess, or a template that reaches Python internals, is a loaded weapon: keep the file, do not load or serve it, and find who downloaded it."
+ },
  "muicache": {
   "title": "MUI cache entry",
   "ask": "Did this program ever run on the host?",
@@ -366,6 +373,13 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
   "look": "The module and category shown on the finding, and the matching section of the full report.",
   "benign": "Not classified; no assumption is made.",
   "escalate": "Treat it as a lead and read the detail. A class is left unknown rather than guessed."
+ },
+ "unsigned-binary": {
+  "title": "Unsigned binary in a user folder",
+  "ask": "What is this binary, who put it there, and did it run?",
+  "look": "The path, signature status and write time in the finding; the hash; prefetch, process and timeline evidence of execution; Mark-of-the-Web for where it came from.",
+  "benign": "Developer builds, portable tools and game mods are often unsigned.",
+  "escalate": "A new unsigned binary among signed software, one with a random name, or one that ran, is the lead. Hash it on your own machine."
  },
  "usb": {
   "title": "USB device history",

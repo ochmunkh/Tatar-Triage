@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Added
+- **URLs to a bare public IP address (both editions).** A URL whose host is a public IPv4 address or a bracketed public IPv6 address (`http`, `https`, `ftp`), in a running command line, the PowerShell or shell history and, with Administrator, the command lines of event 4688. Review, T1105. Only a public address counts, by the same rule as `external_ips.txt`: an internal, loopback or documentation address in a URL is everyday admin work and is not reported. A credential dump and an encoded URL on the same line still win.
+- **Unsigned binaries in user folders (Windows).** `.exe .dll .scr .com .msi .sys` files in Downloads, Desktop, Public and the Startup folder (last 30 days, three folder levels deep, without `bin`, `obj`, `node_modules` and other build or package folders) and in temp (last 14 days, from the walk the module already made) have their Authenticode signature read. Unsigned, self-signed, untrusted, unreadable, or not matching the file: Review, T1204.002, class `unsigned-binary`. User folders are checked before temp, so updaters staging thousands of files cannot crowd out a download; at most 150 files and 20 seconds, the first ten by name and the rest in one finding, all in the report (`stats.UnsignedUserBinaries`). Measured on a developer workstation: three seconds added to the module.
+- **Machine-learning model files (both editions).** Model files in Downloads, Desktop and the Hugging Face, Ollama and LM Studio caches are read as bytes and matched as text; nothing is unpickled, rendered or loaded. A pickle (`.pkl .pickle .pt .pth .bin .ckpt .joblib`, raw or inside a PyTorch zip) whose GLOBAL or STACK_GLOBAL names a command-running function (`os.system`, `posix.system`, `subprocess.Popen`, `builtins.eval` and similar) is High, T1195 and T1059.006. A chat template (GGUF metadata up to 32 MB in, `tokenizer_config.json`, `chat_template.json`, `.jinja`, an Ollama template blob) that reaches Python internals (`__globals__`, `__subclasses__`, the bug class of CVE-2024-34359) is High; one that carries command or instruction-override text (`powershell`, `Start-Process`, `curl -`, `ignore previous instructions`) is Review; both T1195. Class `ml-model`; read in 1 MB windows through one buffer, at most 200 files and 30 seconds (`stats.MlModelFiles`). A full `-All` run on a workstation went from 70 s and 416 MB peak to 73 s and 432 MB.
+
+### Tests
+- `tests/fixtures/text-indicator-cases.tsv` gains 13 bare-IP cases (public, private, loopback, documentation range, IPv6, a host name that starts with digits).
+- `tests/fixtures/ml-model-cases.tsv` (31 cases, bytes written as escapes, so no real pickle or model file is stored), run by `tests/Test-MlModel.ps1` and `tests/test-ml-model.sh`.
+- `tests/Test-SignatureVerdict.ps1`: the status-to-words rule, and a live check that a system binary has nothing to say.
+- `tests/fixtures/artifact-class-cases.tsv`: the two new classes.
+
+### Documentation
+- MODULES, MITRE_ATTACK, COVERAGE and AV-SAFETY (English and Mongolian) describe the three checks, what they read and their bounds; the viewer has guidance for `ml-model` and `unsigned-binary`.
+
 ## [1.14.1] — 2026-12-02
 
 ### Fixed

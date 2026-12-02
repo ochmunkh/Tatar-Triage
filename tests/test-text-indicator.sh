@@ -2,9 +2,10 @@
 # TATAR Triage Toolkit - text indicator unit tests (Linux edition).
 #
 # The process and shell-history checks flag a command line that carries a URL
-# written in hex or base64. This runs encoded_url_label against the case table
+# written in hex or base64, or a URL to a bare public IP address. This runs
+# encoded_url_label and bare_ip_url against the case table
 # the Windows tests use; rows marked "windows" (credential dumps) are skipped,
-# because the Linux edition does not look for them. The function is lifted out
+# because the Linux edition does not look for them. The functions are lifted out
 # of the collector by text: sourcing tatar-linux.sh would run a collection.
 #
 # Run from the repo root:  bash tests/test-text-indicator.sh
@@ -13,10 +14,12 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 COLLECTOR="${1:-$HERE/../linux/tatar-linux.sh}"
 CASES="$HERE/fixtures/text-indicator-cases.tsv"
-FN="$(awk '/^encoded_url_label\(\) \{/ { grab = 1 } grab { print } grab && /^\}/ { exit }' "$COLLECTOR")"
-case "$FN" in *'encoded_url_label()'*) : ;; *) echo "FAIL  encoded_url_label not found in $COLLECTOR"; exit 1 ;; esac
-eval "$FN"
-echo "Lifted encoded_url_label from $(basename "$COLLECTOR")"
+for f in public_addr_filter encoded_url_label bare_ip_url; do
+    FN="$(awk -v f="$f" '$0 ~ "^" f "\\(\\) \\{" { grab = 1 } grab { print } grab && /^\}/ { exit }' "$COLLECTOR")"
+    case "$FN" in *"$f()"*) : ;; *) echo "FAIL  $f not found in $COLLECTOR"; exit 1 ;; esac
+    eval "$FN"
+done
+echo "Lifted public_addr_filter, encoded_url_label and bare_ip_url from $(basename "$COLLECTOR")"
 echo
 pass=0; fail=0
 while IFS=$'\t' read -r text expect editions note; do
@@ -24,6 +27,7 @@ while IFS=$'\t' read -r text expect editions note; do
     [ "$editions" = "both" ] || continue
     if l="$(encoded_url_label "$text")"; then
         case "$l" in *base64*) got=base64 ;; *hex*) got=hex ;; *) got=other ;; esac
+    elif bare_ip_url "$text" >/dev/null; then got=bareip
     else got=none; fi
     if [ "$got" = "$expect" ]; then pass=$((pass+1)); printf '  PASS  %-8s %s\n' "$expect" "$note"
     else fail=$((fail+1)); printf '  FAIL  expected %s, got %s  --  %s\n' "$expect" "$got" "$note"; fi

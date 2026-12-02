@@ -117,10 +117,15 @@ jobs:
       - name: Public address unit tests
         run: bash tests/test-public-address.sh
 
-      # Encoded URLs in command lines and shell history, held to one case
-      # table shared with the Windows edition.
+      # Encoded URLs and URLs to a bare public IP in command lines and shell
+      # history, held to one case table shared with the Windows edition.
       - name: Text indicator unit tests
         run: bash tests/test-text-indicator.sh
+
+      # Machine-learning model files read as bytes: pickle calls and chat
+      # templates, one case table shared with the Windows edition.
+      - name: ML model file unit tests
+        run: bash tests/test-ml-model.sh
 
       # What counts as a custom hosts line: stock entries must not be reported,
       # and a line that merely CONTAINS a loopback address must not be hidden.
@@ -325,6 +330,14 @@ jobs:
         shell: pwsh
         run: pwsh -File tests/Test-TextIndicator.ps1
 
+      - name: ML model file unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-MlModel.ps1
+
+      - name: Signature verdict unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-SignatureVerdict.ps1
+
       - name: Known-answer verification
         shell: pwsh
         run: pwsh -File tests/Test-KnownAnswer.ps1
@@ -497,6 +510,14 @@ jobs:
       - name: Text indicator and macro marker unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-TextIndicator.ps1
+
+      - name: ML model file unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-MlModel.ps1
+
+      - name: Signature verdict unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-SignatureVerdict.ps1
 
       - name: Known-answer verification
         shell: powershell

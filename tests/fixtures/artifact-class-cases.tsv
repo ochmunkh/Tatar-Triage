@@ -34,3 +34,7 @@ linux	suid	SUID binary outside standard paths	/opt/x	suid
 linux	sshkeys	authorized_keys modified recently	-	ssh-key	
 linux	bashhistory	history contains a download-and-execute chain	-	bash-history	
 linux	nosuchcategory	anything at all	-	unknown	an unmapped category must say so rather than guess
+windows	indicators	Unsigned or untrusted binary in a user folder (unsigned): C:\Users\a\Downloads\x.exe	Authenticode status NotSigned	unsigned-binary	signed or not, a binary in a user folder is not a temp-executable aggregate
+windows	indicators	ML model file runs code when loaded (pickle calls os.system): C:\Users\a\Downloads\m.pt	-	ml-model	the model file, not the folder it sits in
+linux	indicators	ML model chat template reaches Python internals (__class__): /home/a/.cache/huggingface/x/tokenizer_config.json	-	ml-model	same class on Linux
+linux	indicators	ML model chat template carries command or instruction text (curl -): /home/a/Downloads/writable/m.gguf	-	ml-model	a path that says writable does not make it a writable-path finding

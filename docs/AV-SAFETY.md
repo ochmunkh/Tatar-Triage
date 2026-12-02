@@ -46,6 +46,12 @@ The collector leaves its own blocks out of `evt_4104.csv` and says how many.
 Office documents in Downloads, Desktop, Documents, Temp and the startup folders are read as bytes, up to
 20 MB each, to see whether they carry a macro; an antivirus may scan each file
 as it is opened for reading, and nothing in it is run.
+Machine-learning model files (pickles, GGUF files, chat templates) in Downloads,
+Desktop and the model caches are read the same way, a GGUF file up to 32 MB and
+a pickle up to 8 MB, and matched as text; nothing is unpickled, rendered or
+loaded. On Windows, binaries in the user folders and temp have their
+Authenticode signature read with `Get-AuthenticodeSignature`, which verifies the
+file and does not run it (150 files at most).
 What it will not see is any of the behaviour in the table above, which is what
 actually generates alerts.
 
@@ -132,7 +138,12 @@ event-д бичдэг, учир нь скрипт хайдаг хэрэгслү�
 блокуудыг `evt_4104.csv`-ээс хасаж, хэдийг хассанаа хэлдэг.
 Downloads, Desktop, Documents, Temp, startup хавтас дахь Office баримтыг macro агуулсан эсэхийг харахын
 тулд байтаар нь (тус бүр 20 MB хүртэл) уншдаг; уншихаар нээх бүрт антивирус
-файлыг шалгаж магадгүй, доторх юу ч ажиллахгүй. Харин дээрх хүснэгтэд жагсаасан зан
+файлыг шалгаж магадгүй, доторх юу ч ажиллахгүй. Downloads, Desktop болон model-ийн
+cache дахь machine-learning model файлыг (pickle, GGUF, chat template) мөн адил
+байтаар уншина (GGUF 32 MB хүртэл, pickle 8 MB хүртэл) ба текстээр тулгана;
+юуг ч unpickle хийж, render хийж, ачаалахгүй. Windows дээр хэрэглэгчийн хавтас ба
+temp дахь binary-ийн Authenticode гарын үсгийг `Get-AuthenticodeSignature`-ээр
+уншина: тэр нь файлыг шалгадаг, ажиллуулдаггүй (дээд тал нь 150 файл). Харин дээрх хүснэгтэд жагсаасан зан
 төлөвийг харахгүй, яагаад гэвэл яг тэдгээр нь дохиолол үүсгэдэг.
 
 Дараах гурван үйлдэл нь халдлагатай төстэй харагддаг тул флагийн ард хаалттай

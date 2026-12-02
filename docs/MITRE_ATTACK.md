@@ -62,6 +62,7 @@ technique without raising a finding for it.
 |---|---|---|
 | `obfscan` | Base64 / `-enc` / IEX / DownloadString in scripts; in `.vbs .vbe .js .jse .wsf .hta` also WinHttp / MSXML2.XMLHTTP / ADODB.Stream downloads and a URL written in hex or base64 | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | URL written in hex or base64 in a running command line, the PowerShell history or event 4688 | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
+| `process` | URL whose host is a bare public IP address in a running command line, the PowerShell history or event 4688 | T1105 Ingress Tool Transfer |
 | `eventlogs` | Event ID 1102 (Security log cleared) | T1070.001 Clear Windows Event Logs |
 | `network` | `hosts` file tampering (`hosts.txt`, non-default entries flagged) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32` proxy execution | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
@@ -87,6 +88,8 @@ technique without raising a finding for it.
 | `rmm` | Remote monitoring & management agents present, and their connection history | T1219 Remote Access Software |
 | `motw` | Executable or container carrying a Zone.Identifier from the internet, with the URL | T1189 Drive-by Compromise · T1566.001 Spearphishing Attachment |
 | `motw` | Office document that carries a VBA macro, found from its bytes (never opened) | T1204.002 User Execution: Malicious File · T1566.001 Spearphishing Attachment |
+| `indicators` | Unsigned, self-signed or untrusted binary in Downloads, Desktop, Public, the Startup folder or temp (signature read, file never run) | T1204.002 User Execution: Malicious File |
+| `indicators` | Machine-learning model file read as bytes, never loaded: a pickle that calls a command-running function, or a chat template that reaches Python internals or carries command text | T1195 Supply Chain Compromise · T1059.006 Python |
 | `useractivity` | Jump List items opened over a UNC path | T1021.002 SMB / Windows Admin Shares |
 
 ### Collection / C2 / Impact / Access
@@ -123,6 +126,8 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `bashhistory` | Notable shell-history command (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | World-writable system file | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | Executables in `/tmp`, `/dev/shm`, `/var/tmp` | T1036 Masquerading |
+| `indicators` | Machine-learning model file read as bytes, never loaded: a pickle that calls a command-running function, or a chat template that reaches Python internals or carries command text | T1195 Supply Chain Compromise · T1059.006 Python |
+| `process` · `bashhistory` | URL whose host is a bare public IP address in a command line or the shell history | T1105 Ingress Tool Transfer |
 | `containers` | TATAR is running INSIDE a container (finding category `context`) | T1610 Deploy Container |
 
 Evidence-only Linux modules (no findings raised): `sysinfo`, `services`,
@@ -237,6 +242,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 |---|---|---|
 | `obfscan` | Скрипт доторх Base64 / `-enc` / IEX / DownloadString; `.vbs .vbe .js .jse .wsf .hta`-д мөн WinHttp / MSXML2.XMLHTTP / ADODB.Stream татах үйлдэл ба hex эсвэл base64-ээр бичсэн URL | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх hex эсвэл base64-ээр бичсэн URL | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
+| `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
 | `eventlogs` | Event ID 1102 (Security лог цэвэрлэгдсэн) | T1070.001 Clear Windows Event Logs |
 | `network` | `hosts` файлын өөрчлөлт (`hosts.txt`, стандарт бус бичлэг тэмдэглэгдэнэ) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32`-оор дамжуулан ажиллуулах | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
@@ -262,6 +268,8 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `rmm` | Remote monitoring & management агент оршин байгаа эсэх, холболтын түүх | T1219 Remote Access Software |
 | `motw` | Интернетээс ирснийг заасан Zone.Identifier-тэй executable/контейнер, URL-тай нь | T1189 Drive-by Compromise · T1566.001 Spearphishing Attachment |
 | `motw` | VBA macro агуулсан Office баримт, байтаар нь танисан (хэзээ ч нээгдэхгүй) | T1204.002 User Execution: Malicious File · T1566.001 Spearphishing Attachment |
+| `indicators` | Downloads, Desktop, Public, Startup хавтас эсвэл temp дахь гарын үсэггүй, өөрөө гарын үсэг зурсан эсвэл итгэгдээгүй binary (гарын үсгийг уншина, файлыг хэзээ ч ажиллуулахгүй) | T1204.002 User Execution: Malicious File |
+| `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг, команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
 | `useractivity` | Jump List-д UNC замаар нээсэн зүйл | T1021.002 SMB / Windows Admin Shares |
 
 #### Collection / C2 / Impact / Access
@@ -298,6 +306,8 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `bashhistory` | Анхаарал татах shell-ийн түүхийн команд (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | Бүх хэрэглэгч бичиж чадах системийн файл | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | `/tmp`, `/dev/shm`, `/var/tmp` доторх гүйцэтгэх файл | T1036 Masquerading |
+| `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг, команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
+| `process` · `bashhistory` | Command line эсвэл shell-ийн түүх дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
 | `containers` | TATAR container ДОТОР ажиллаж байна (finding-ийн ангилал `context`) | T1610 Deploy Container |
 
 Зөвхөн нотолгоо цуглуулдаг (finding үүсгэдэггүй) Linux модулиуд: `sysinfo`,

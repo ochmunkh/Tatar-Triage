@@ -259,7 +259,7 @@ map_technique() {  # map_technique CATEGORY MESSAGE -> space-separated technique
 # category cannot aim at one of them. Same vocabulary the Windows edition uses,
 # held to it by check_docs_parity.py; the list is closed so a typo cannot invent
 # a class no rule will ever match.
-ARTIFACT_CLASSES="account admin-group bash-history cron deleted-binary dns-cache hosts-file ioc-match logon-failure network-connection package process-commandline service ssh-key suid temp-executable unknown writable-path"
+ARTIFACT_CLASSES="account admin-group ml-model bash-history cron deleted-binary dns-cache hosts-file ioc-match logon-failure network-connection package process-commandline service ssh-key suid temp-executable unknown writable-path"
 
 recommendation_for() {  # recommendation_for CATEGORY -> one static next step (schema 1.8)
     # Same text as Get-Recommendation in Tatar.ps1; tests/fixtures/recommendations.tsv is the shared reference.
@@ -293,7 +293,7 @@ map_artifact_class() {  # map_artifact_class CATEGORY "MESSAGE DETAIL"
         process)     case "$t" in *DELETED*|*deleted*) echo "deleted-binary";; *) echo "process-commandline";; esac ;;
         users)       case "$t" in *sudo*|*wheel*|*admin*) echo "admin-group";; *) echo "account";; esac ;;
         network)     case "$t" in *hosts*) echo "hosts-file";; *DNS*|*resolv*) echo "dns-cache";; *) echo "network-connection";; esac ;;
-        indicators)  case "$t" in *writable*) echo "writable-path";; *) echo "temp-executable";; esac ;;
+        indicators)  case "$t" in "ML model"*) echo "ml-model";; *writable*) echo "writable-path";; *) echo "temp-executable";; esac ;;
         sessions)    echo "logon-failure" ;;
         suid)        echo "suid" ;;
         sshkeys)     echo "ssh-key" ;;
@@ -1230,6 +1230,77 @@ encoded_url_label() {
     return 1
 }
 
+# bare_ip_url TEXT -> prints the first public address that is the whole host of
+# an http, https or ftp URL in TEXT and exits 0, else exits 1. An internal
+# address in a URL is everyday admin work, so only a public one counts
+# (public_addr_filter). Bash regex first; awk runs only for a candidate.
+# Get-TextIndicator in Tatar.ps1 applies the same rule;
+# tests/fixtures/text-indicator-cases.tsv holds both to it.
+bare_ip_url() {
+    local s="${1,,}" h
+    case "$s" in *://*) : ;; *) return 1 ;; esac
+    local re='(^|[^a-z0-9])(https?|ftp)://([0-9]{1,3}(\.[0-9]{1,3}){3}|\[[0-9a-f:.]+\])(:[0-9]{1,5})?([^0-9a-z.-]|$)'
+    while [[ "$s" =~ $re ]]; do
+        h="${BASH_REMATCH[3]}"; h="${h#[}"; h="${h%]}"
+        if [ -n "$(printf '%s\n' "$h" | public_addr_filter)" ]; then printf '%s' "$h"; return 0; fi
+        s="${s#*"${BASH_REMATCH[2]}://"}"
+    done
+    return 1
+}
+
+# ML model files: a pickle (PyTorch .pt/.pth/.bin/.ckpt, .pkl, .joblib) runs
+# whatever callables it names when it is loaded, and a chat template (GGUF
+# metadata, tokenizer_config.json, chat_template.jinja, an Ollama template
+# blob) is rendered by Jinja on every prompt. Both are read as bytes and
+# matched as text: nothing is unpickled, rendered or loaded. Get-MlModelKind
+# and Get-MlModelHit in Tatar.ps1 apply the same rules;
+# tests/fixtures/ml-model-cases.tsv holds both to them.
+ML_PICKLE_MODS='os|posix|nt|subprocess|builtins|__builtin__|runpy|webbrowser|pty|importlib|commands|shutil'
+ML_PICKLE_FUNCS='system|popen|exec[lv]?[pe]?|spawn[lv]?[pe]?|eval|compile|__import__|getattr|apply|open|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|run_path|run_module|import_module|rmtree|spawn|open_new'
+ML_TEMPLATE_HIGH='__(class|mro|subclasses|globals|builtins|import|base|bases|getattribute|reduce|init)__'
+ML_TEMPLATE_REVIEW='powershell|pwsh|cmd\.exe|/bin/(ba|z|da)?sh|invoke-webrequest|invoke-expression|start-process|downloadstring|downloadfile|frombase64string|writeallbytes|io\.file|deflatestream|os\.system|subprocess|curl -|wget http|system directive|ignore (all )?(previous|prior) instructions'
+
+# ml_model_kind FILE -> prints gguf | pickle | template and exits 0, from the
+# first bytes and the name; exits 1 for a file this check does not read.
+ml_model_kind() {
+    local n h
+    n="${1##*/}"; n="${n,,}"
+    h="$(head -c 4 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+    case "$h" in 47475546) echo gguf; return 0 ;; 8002*|8003*|8004*|8005*) echo pickle; return 0 ;; esac
+    if [ "$h" = 504b0304 ]; then
+        case "$n" in *.pt|*.pth|*.bin|*.ckpt|*.pkl|*.pickle|*.joblib) echo pickle; return 0 ;; esac
+    fi
+    case "$n" in
+        *.pkl|*.pickle|*.joblib) echo pickle; return 0 ;;
+        tokenizer_config.json|chat_template.json|*.jinja|*.jinja2) echo template; return 0 ;;
+    esac
+    [[ "$n" =~ ^sha256[-:][0-9a-f]{64}$ ]] && { echo template; return 0; }
+    return 1
+}
+
+# ml_model_hit KIND < bytes -> prints "SEVERITY<TAB>WHAT<TAB>MATCH" and exits 0
+# for the strongest finding in the bytes on stdin, else exits 1. For a pickle:
+# a GLOBAL or STACK_GLOBAL naming a callable that runs commands or loads code
+# (High). For a template: a reach into Python internals, the server-side
+# template injection behind CVE-2024-34359 (High), or command or instruction
+# text a template has no reason to carry (Review).
+ml_model_hit() {
+    local m t mod fn
+    if [ "$1" = pickle ]; then
+        m="$(LC_ALL=C tr '\n\0' '\001\002' | LC_ALL=C grep -aoE "c(${ML_PICKLE_MODS})"$'\001'"(${ML_PICKLE_FUNCS})"$'\001'"|"$'\x8c'".(${ML_PICKLE_MODS})"$'\x94'"?"$'\x8c'".(${ML_PICKLE_FUNCS})"$'\x94'"?"$'\x93' | head -n 1 | LC_ALL=C tr -c 'A-Za-z0-9_' ' ')"
+        [ -n "$m" ] || return 1
+        case "$m" in c*) m="${m#c}" ;; esac
+        read -r mod fn _ <<< "$m"
+        printf 'High\tpickle\t%s.%s' "$mod" "$fn"; return 0
+    fi
+    t="$(LC_ALL=C tr '\n\0' '  ')"
+    m="$(printf '%s' "$t" | LC_ALL=C grep -aoE "$ML_TEMPLATE_HIGH" | head -n 1)"
+    if [ -n "$m" ]; then printf 'High\tinternals\t%s' "$m"; return 0; fi
+    m="$(printf '%s' "$t" | LC_ALL=C grep -aoiE "$ML_TEMPLATE_REVIEW" | head -n 1)"
+    if [ -n "$m" ]; then printf 'Review\ttext\t%s' "$m"; return 0; fi
+    return 1
+}
+
 m_process() {
     section "03 Processes (+ suspicious execution locations)"
     ps auxww >> "$REPORT" 2>/dev/null
@@ -1272,7 +1343,7 @@ m_process() {
     # Read from /proc/PID/cmdline with shell matching, not from `ps | grep`: a grep
     # would match its own command line. The collector's own process tree is skipped
     # so the patterns in this file can never produce a finding about themselves.
-    local cpid cppid hop skip cl eul rsdev='/dev/'
+    local cpid cppid hop skip cl eul bip rsdev='/dev/'
     # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for cpid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         [ "$cpid" -eq "$$" ] 2>/dev/null && continue
@@ -1293,6 +1364,9 @@ m_process() {
         elif eul="$(encoded_url_label "$cl")"; then
             echo "[!] PID $cpid command line ($eul): $cl" >> "$REPORT"
             add_finding "Review" "process" "Command line carries a $eul (PID $cpid)" "cmd: $cl" "T1027 T1140"
+        elif bip="$(bare_ip_url "$cl")"; then
+            echo "[!] PID $cpid command line (URL to a bare public IP address $bip): $cl" >> "$REPORT"
+            add_finding "Review" "process" "Command line carries a URL to a bare public IP address ($bip) (PID $cpid)" "cmd: $cl" "T1105"
         fi
     done
     echo "" >> "$REPORT"; echo "-- Suspicious command-line patterns (ps) --" >> "$REPORT"
@@ -1498,6 +1572,13 @@ m_bashhistory() {
                 grep -hE '(^|[^A-Za-z0-9+/])aHR0c(HM6Ly|DovL)|(^|[^0-9A-Fa-f])68747470(73)?3[aA]2[fF]2[fF]' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
                     add_finding "Review" "bashhistory" "History line carries a $(encoded_url_label "$line") in ${hf##*/}" "$line" "T1027 T1140"
                 done
+                # A URL whose host is a bare public IP address: first such line only.
+                grep -hiE '(https?|ftp)://(\[|[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})' "$hf" 2>/dev/null | head -n 50 | while read -r line; do
+                    if bip="$(bare_ip_url "$line")"; then
+                        add_finding "Review" "bashhistory" "History line carries a URL to a bare public IP address ($bip) in ${hf##*/}" "$line" "T1105"
+                        break
+                    fi
+                done
             fi
         done
     done
@@ -1573,6 +1654,69 @@ m_indicators() {
     find /etc -xdev -type f -mtime -7 2>/dev/null | head -n 200 >> "$REPORT"
     echo "-- immutable files (chattr +i) in /etc /root --" >> "$REPORT"
     have lsattr && lsattr -R /etc /root 2>/dev/null | grep -E '^....i' >> "$REPORT"
+    # ML model files where models are downloaded and cached. Read as bytes,
+    # never loaded (ml_model_kind, ml_model_hit). Bounded: at most 200 files;
+    # a GGUF file is read up to 32 MB to reach its chat template, a pickle up
+    # to 8 MB, a template up to 1 MB.
+    echo "-- ML model files (pickle code and chat templates; read, never loaded) --" >> "$REPORT"
+    local uroots=() croots=() ah ar af ak al aoff ahit asev awhat amatch achk=0 ahits=0 anot=0 acand=""
+    for ah in /root /home/* /usr/share/ollama /var/lib/ollama ${HOME:+"$HOME"}; do
+        for ar in "$ah/Downloads" "$ah/Desktop"; do [ -d "$ar" ] && [ -r "$ar" ] && uroots+=("$ar"); done
+        for ar in "$ah/.cache/huggingface" "$ah/.ollama/models" "$ah/.lmstudio/models" "$ah/.cache/lm-studio/models"; do
+            [ -d "$ar" ] && [ -r "$ar" ] && croots+=("$ar")
+        done
+    done
+    [ -n "${HF_HOME:-}" ] && [ -d "$HF_HOME" ] && croots+=("$HF_HOME")
+    [ -n "${OLLAMA_MODELS:-}" ] && [ -d "$OLLAMA_MODELS" ] && croots+=("$OLLAMA_MODELS")
+    # Downloads and Desktop: three folder levels deep, without build output
+    # and package trees (as the Windows edition). Model caches: all of it.
+    if [ "${#uroots[@]}" -gt 0 ]; then
+        acand="$(find "${uroots[@]}" -xdev -maxdepth 4 -type d \( -name node_modules -o -name .git -o -name target -o -name build -o -name dist \
+                 -o -name .venv -o -name venv -o -name site-packages -o -name __pycache__ \) -prune -o -type f \( -iname '*.gguf' -o -iname '*.pt' \
+                 -o -iname '*.pth' -o -iname '*.bin' -o -iname '*.ckpt' -o -iname '*.pkl' -o -iname '*.pickle' -o -iname '*.joblib' \
+                 -o -name 'tokenizer_config.json' -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' \) -print 2>/dev/null)"
+    fi
+    if [ "${#croots[@]}" -gt 0 ]; then
+        acand="$(printf '%s\n%s\n' "$acand" "$(find "${croots[@]}" -xdev -type f \( -iname '*.gguf' -o -iname '*.pt' -o -iname '*.pth' -o -iname '*.bin' \
+                 -o -iname '*.ckpt' -o -iname '*.pkl' -o -iname '*.pickle' -o -iname '*.joblib' -o -name 'tokenizer_config.json' \
+                 -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' -o -name 'sha256[-:]*' \) 2>/dev/null)")"
+    fi
+    acand="$(printf '%s\n' "$acand" | grep '^/' | sort -u)"
+    if [ -n "$acand" ]; then
+        al="$(printf '%s\n' "$acand" | grep -c '^/')"
+        [ "${al:-0}" -gt 200 ] && add_note "indicators: ${al} candidate ML model files; the first 200 were read"
+        while IFS= read -r af; do
+            [ -n "$af" ] && [ -r "$af" ] || continue
+            ak="$(ml_model_kind "$af")" || continue
+            if [ "$ak" = gguf ]; then
+                achk=$((achk + 1))
+                aoff="$(head -c 33554432 "$af" 2>/dev/null | LC_ALL=C grep -aobF 'tokenizer.chat_template' | head -n 1 | cut -d: -f1)"
+                if [ -z "$aoff" ]; then anot=$((anot + 1)); continue; fi
+                ahit="$(tail -c +"$((aoff + 1))" "$af" 2>/dev/null | head -c 262144 | ml_model_hit template)" || continue
+            elif [ "$ak" = pickle ]; then
+                achk=$((achk + 1))
+                ahit="$(head -c 8388608 "$af" 2>/dev/null | ml_model_hit pickle)" || continue
+            else
+                [ "$(wc -c < "$af" 2>/dev/null || echo 0)" -le 1048576 ] || continue
+                achk=$((achk + 1))
+                ahit="$(ml_model_hit template < "$af")" || continue
+            fi
+            IFS=$'\t' read -r asev awhat amatch <<< "$ahit"
+            ahits=$((ahits + 1))
+            printf '    %-8s %-28s %s\n' "$asev" "$amatch" "$af" >> "$REPORT"
+            case "$awhat" in
+                pickle) add_finding "High" "indicators" "ML model file runs code when loaded (pickle calls $amatch): $af" \
+                        "Loading this file with pickle, torch.load or joblib runs $amatch. Do not load it; hash it and compare with the publisher's copy, and check whether it was loaded (process and history findings)." "T1195 T1059.006" ;;
+                internals) add_finding "High" "indicators" "ML model chat template reaches Python internals ($amatch): $af" \
+                        "A chat template is rendered on every prompt; one that reaches Python internals is how a model file runs code in a server with an unsandboxed renderer (the bug class of CVE-2024-34359). Keep the file, do not serve the model." "T1195" ;;
+                *) add_finding "Review" "indicators" "ML model chat template carries command or instruction text ($amatch): $af" \
+                        "Text in a template reaches the model with every prompt; a command, a loader or an instruction override there steers an agent that can run tools. Read the template before serving the model." "T1195" ;;
+            esac
+        done <<< "$(printf '%s\n' "$acand" | head -n 200)"
+    fi
+    [ "$anot" -gt 0 ] && report "    ${anot} GGUF file(s) hold no chat template in their first 32 MB (not checked further)"
+    report "    ${achk} ML model file(s) read, ${ahits} with a finding"
+    add_stat "MlModelFiles" "$achk"
     # "no immutable files" is grep exit 1: return the module's status, not it.
     return 0
 }
