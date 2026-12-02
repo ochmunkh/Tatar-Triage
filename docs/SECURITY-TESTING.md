@@ -27,7 +27,7 @@ for a local collector are listed, and each is matched to a concrete test.
 
 A test that cannot run is reported as `SKIP`, never as `PASS`.
 
-## Result at v1.14 (CI run of commit 3724018, the 1.14.1 code)
+## Result at v1.15 (CI run of commit 7e962e1, the 1.15.0 code)
 
 | Suite | Result |
 |---|---|

@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-02
+
 ### Added
 - **URLs to a bare public IP address (both editions).** A URL whose host is a public IPv4 address or a bracketed public IPv6 address (`http`, `https`, `ftp`), in a running command line, the PowerShell or shell history and, with Administrator, the command lines of event 4688. Review, T1105. Only a public address counts, by the same rule as `external_ips.txt`: an internal, loopback or documentation address in a URL is everyday admin work and is not reported. A credential dump and an encoded URL on the same line still win.
 - **Unsigned binaries in user folders (Windows).** `.exe .dll .scr .com .msi .sys` files in Downloads, Desktop, Public and the Startup folder (last 30 days, three folder levels deep, without `bin`, `obj`, `node_modules` and other build or package folders) and in temp (last 14 days, from the walk the module already made) have their Authenticode signature read. Unsigned, self-signed, untrusted, unreadable, or not matching the file: Review, T1204.002, class `unsigned-binary`. User folders are checked before temp, so updaters staging thousands of files cannot crowd out a download; at most 150 files and 20 seconds, the first ten by name and the rest in one finding, all in the report (`stats.UnsignedUserBinaries`). Measured on a developer workstation: three seconds added to the module.
