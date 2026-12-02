@@ -681,6 +681,26 @@ function Get-FilesByExtension {
     Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $Since -and ($want -contains $_.Extension.ToLowerInvariant()) }
 }
+function Test-SelfCopy {
+    # A byte-identical copy of the running collector - a second download, a
+    # release folder, a USB stick - holds every pattern the collector looks for,
+    # so obfscan and motw used to report the tool. Only an identical file
+    # counts: the same length, then the same SHA-256 as $script:SelfPath.
+    # Naming another script Tatar.ps1 hides nothing, and an older version of
+    # the collector is still reported, because it is a different file.
+    param([string]$Path, [long]$Length)
+    if (-not $script:SelfPath) { return $false }
+    if ($null -eq $script:SelfLen) {
+        $script:SelfLen = -1; $script:SelfSha = ''
+        try { $script:SelfLen = (Get-Item -LiteralPath $script:SelfPath -ErrorAction Stop).Length } catch { }
+    }
+    if ($script:SelfLen -lt 0 -or $Length -ne $script:SelfLen) { return $false }
+    try {
+        if (-not $script:SelfSha) { $script:SelfSha = (Get-FileHash -LiteralPath $script:SelfPath -Algorithm SHA256 -ErrorAction Stop).Hash }
+        return ((Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash -eq $script:SelfSha)
+    } catch { return $false }
+}
+
 function Remove-ExeToken {
     # The command line without the program that is running it, so a process is
     # judged by what it was TOLD to do and not by the name of its own binary.
@@ -1543,13 +1563,17 @@ function Collect-Process {
                     continue
                 }
                 foreach ($s in $sus) {
+                    # The encoded-command switch is PowerShell's (-e, -enc, -EncodedCommand):
+                    # on any other program "-e" means something else (wsl -e, docker -e).
+                    if ($s -ceq $script:EncArgPattern -and $p.Name -notmatch '(?i)^(powershell|pwsh)(\.exe)?$' -and
+                        ([string]$p.CommandLine) -notmatch '(?i)\b(powershell|pwsh)(\.exe)?\b') { continue }
                     # A bare powershell.exe / cmd.exe is not a lead; what it was told to run is.
                     $subject = [string]$p.CommandLine
                     if ($s -eq 'powershell' -or $s -eq 'cmd\.exe') { $subject = Remove-ExeToken $subject }
                     if ($subject -imatch $s) {
                         ("[!] PID {0} (parent {1}) {2}`n    Path: {3}`n    Cmd : {4}" -f $p.ProcessId,$p.ParentProcessId,$p.Name,$p.ExecutablePath,$p.CommandLine) | Out-FileNoBom $script:ReportFile -Append
                         $cl = [string]$p.CommandLine; if ($cl.Length -gt 200) { $cl = $cl.Substring(0,200) + '...' }
-                        Add-Finding -Category 'process' -Message ("Suspicious command-line pattern '{0}' in {1} (PID {2})" -f $s, $p.Name, $p.ProcessId) -Detail $cl
+                        Add-Finding -Category 'process' -Message ("Suspicious command-line pattern '{0}' in {1} (PID {2})" -f (Get-ObfPatternLabel $s), $p.Name, $p.ProcessId) -Detail $cl
                         break
                     }
                 }
@@ -2256,6 +2280,7 @@ function Collect-ObfScan {
         # The collector's own tests and tools match its own detection patterns by design.
         # They stay in the report but raise no finding; the count is a Stat.
         $selfRoot = ''; try { if ($PSCommandPath) { $selfRoot = Split-Path -Parent $PSCommandPath } } catch {}
+        $obfSelfCopies = 0
         foreach ($base in $paths) {
             if (-not (Test-PathSafe $base)) { continue }
             $files = Get-FilesByExtension -Path $base -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -Since $cutoff | Where-Object { $_.FullName -ne $PSCommandPath } | Sort-Object LastWriteTime -Descending | Select-Object -First 100
@@ -2264,6 +2289,11 @@ function Collect-ObfScan {
                 if ($m) {
                     $snip = $m.Line; if ($snip.Length -gt 160) { $snip = $snip.Substring(0,160)+'...' }
                     $own = $false
+                    if ($f.Name -match '(?i)\.ps1$' -and (Test-SelfCopy $f.FullName $f.Length)) {
+                        $obfSelfCopies++
+                        Add-Report ("[i] {0} | identical to the running collector, no finding raised" -f $f.FullName)
+                        continue
+                    }
                     # The REPORT still gets one line per file: nothing is lost.
                     if ($selfRoot -and $f.FullName.StartsWith($selfRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
                         $rel = $f.FullName.Substring($selfRoot.Length + 1)
@@ -2310,7 +2340,7 @@ function Collect-ObfScan {
                     -Detail  ("First {0} of {1}: {2} | line {3}: {4} | every match is listed individually in report section 17. Many copies of one file under temp directories is the shape of an installer unpacking itself; confirm the publisher before treating it as a lead." -f ([Math]::Min(3,$h.Count)), $h.Count, $sample, $first.Line, $first.Snip)
             }
         }
-        Add-Report ("Obfuscation scan complete: {0} match(es) in {1} finding group(s)." -f $script:ObfHits.Count, $groups.Count)
+        Add-Report ("Obfuscation scan complete: {0} match(es) in {1} finding group(s); {2} identical cop(ies) of the running collector skipped." -f $script:ObfHits.Count, $groups.Count, $obfSelfCopies)
     } catch { Add-Err "ObfScan failed: $_" }
 }
 
@@ -3845,7 +3875,7 @@ function Collect-MOTW {
                 # chain, so that is what earns a finding - with the URL, which
                 # is the part an analyst cannot reconstruct later.
                 if ($f.Extension -match '(?i)^\.(exe|dll|scr|com|pif|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|msi|lnk|iso|img|vhd|vhdx|one)$' -and
-                    $zoneId -in @('3','4')) {
+                    $zoneId -in @('3','4') -and -not ($f.Extension -ieq '.ps1' -and (Test-SelfCopy $f.FullName $f.Length))) {
                     if ($interesting.Count -lt 25) { $interesting.Add([string]$f.FullName) }
                     Add-Finding -Category 'motw' `
                         -Message ("Executable or container downloaded from the internet: {0}" -f $f.FullName) `
@@ -4020,6 +4050,9 @@ $toRun = if ($All) { @($script:Collectors.Keys) }
 # [bool], so the binding failed and summary.json -- the machine-readable output
 # contract -- was never written at all, while the text report still appeared.
 $isAdmin = $false
+# The running script, for Test-SelfCopy: an identical copy of it elsewhere on
+# the host is the collector, not a lead.
+$script:SelfPath = $PSCommandPath
 try {
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 } catch {

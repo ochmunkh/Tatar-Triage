@@ -152,6 +152,36 @@ if ($m.Success -and $m.Value -match '\$ownCode\.Contains\(' -and $m.Value -match
 } else {
     $fail++; Write-Host '  FAIL  Collect-EventLogs exports 4104 without removing the collector''s own code' -ForegroundColor Red
 }
+# Test-SelfCopy: only a byte-identical copy of the running collector is skipped
+# by obfscan and motw; a renamed or older script is still reported.
+Write-Host ''
+Write-Host 'only an identical copy of the running collector counts as the collector'
+$st = $src.IndexOf('function Test-SelfCopy')
+$d = 0; $i = $src.IndexOf('{', $st)
+while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
+Invoke-Expression $src.Substring($st, $i - $st + 1)
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('tatar-selfcopy-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tmp | Out-Null
+$self = Join-Path $tmp 'Tatar.ps1'; [IO.File]::WriteAllText($self, 'Write-Output collector-v1')
+$copy = Join-Path $tmp 'copy.ps1'; [IO.File]::WriteAllText($copy, 'Write-Output collector-v1')
+$same = Join-Path $tmp 'same-length.ps1'; [IO.File]::WriteAllText($same, 'Write-Output collector-v2')
+$other = Join-Path $tmp 'other\Tatar.ps1'; New-Item -ItemType Directory -Path (Split-Path $other) | Out-Null; [IO.File]::WriteAllText($other, 'Invoke-Expression evil')
+$script:SelfPath = $self; $script:SelfLen = $null
+foreach ($c in @(@($copy, $true, 'an identical copy is the collector'), @($same, $false, 'same length, different bytes is not'), @($other, $false, 'another script named Tatar.ps1 is not'))) {
+    $got = Test-SelfCopy $c[0] (Get-Item $c[0]).Length
+    if ($got -eq $c[1]) { $pass++; Write-Host ('  PASS  ' + $c[2]) -ForegroundColor Green } else { $fail++; Write-Host ('  FAIL  ' + $c[2]) -ForegroundColor Red }
+}
+Remove-Item -Recurse -Force $tmp
+
+# Collect-Process: the encoded-command switch is PowerShell's; wsl -e or docker -e is not it.
+Write-Host ''
+Write-Host 'the encoded-command pattern is applied to PowerShell only'
+$m = [regex]::Match($src, '(?s)function Collect-Process \{.*?\n\}')
+if ($m.Success -and $m.Value -match 'EncArgPattern -and \$p\.Name -notmatch') {
+    $pass++; Write-Host '  PASS  -e on a non-PowerShell command line is not an encoded command' -ForegroundColor Green
+} else {
+    $fail++; Write-Host '  FAIL  Collect-Process applies the encoded-command pattern to every program' -ForegroundColor Red
+}
 Write-Host ''
 Write-Host ("Static-review fixes: {0} passed, {1} failed" -f $pass, $fail)
 if ($fail -gt 0) { exit 1 }

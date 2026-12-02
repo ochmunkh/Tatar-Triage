@@ -435,3 +435,19 @@ The run took 26 seconds with `-All` and raised 34 findings, every one traceable 
 Windows 11, not elevated, three runs in a row: 15.4 s, 11.6 s and 10.9 s (the first run reads
 from a cold disk). The slowest modules were `useractivity` (2.2 to 3.4 s) and `persistence` (2.8
 to 3.1 s); `network`, which writes `external_ips.txt` since 1.13.0, took 0.9 to 2.3 s.
+
+### The same workstation as administrator (1.14.0)
+
+Windows 11, elevated, `-All`, 58 seconds, exit 0, no error. With administrator the run read what a
+standard user cannot: the Security log (process-creation events present, but without the command
+line, so the 4688 check had 36 events and nothing to judge), the Defender state (real-time
+protection on, tamper protection on) and its six exclusions, none of them in a folder the
+autostart rules treat as risky. The Security log, at its 20 MB default, reached back two weeks.
+
+43 findings, all Review. 23 came from `obfscan` reading the developer's own projects and test
+scripts in Desktop and Temp, one was the 22,233 executables an Android and Gradle tool chain keeps
+in AppData, eight were scripts the user had started from the shell, and the rest are the owner's
+own software and settings, to be confirmed by the owner rather than by this page. Two exposed
+collector defects, both fixed after 1.14.0:
+four `wsl.exe ... -e ...` processes of Docker Desktop read as PowerShell encoded commands, and the
+downloaded copy of `Tatar.ps1` itself reported as a script from the internet.
