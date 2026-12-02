@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.14.1] — 2026-12-02
+
 ### Fixed
 - **`-e` on a non-PowerShell command line was read as an encoded command (Windows).** The encoded-command pattern matches PowerShell's abbreviations of `-EncodedCommand`, down to `-e`, and it was applied to every process. On a workstation running Docker Desktop, four `wsl.exe -d docker-desktop ... -e ...` processes were reported. The pattern now applies to PowerShell and to command lines that start PowerShell, and the finding names the pattern in words instead of printing the regular expression.
 - **The collector reported identical copies of itself (Windows).** A second download of `Tatar.ps1` in Downloads was a Mark-of-the-Web finding, and a copy in a scanned folder an `obfscan` finding, because the script names every pattern it looks for. A file that is byte-identical to the running script (same length, then same SHA-256) is now skipped and counted in the report. Only an identical file qualifies: another script named `Tatar.ps1`, or an older version of the collector, is still reported.
