@@ -658,6 +658,7 @@ write_artifact_index() {
         while read -r rel; do
             [ -n "$rel" ] || continue
             grep -qxF "$rel" "$tmp.claimed" 2>/dev/null && continue
+            # shellcheck disable=SC2254  # the index patterns ARE globs (e.g. EventLogs/*.csv); quoting would match them literally
             case "$rel" in
                 $glob) printf '%s\n' "$rel" >> "$tmp.claimed"; n=$((n+1)); last="$rel" ;;
             esac
@@ -788,6 +789,9 @@ EOF
 # Boundary-aware IOC match. Plain substring matching used to let "127.0.0" match
 # 127.0.0.1 and "ocalhost" match localhost, raising false High findings. awk keeps
 # this portable: GNU grep -P is not available everywhere.
+# Since 1.12.4 the collector matches through ioc_scan, which carries a copy of
+# this rule; ioc_match stays as the reference that tests/test-ioc-boundary.sh
+# holds ioc_scan to, which is why nothing in this file calls it.
 ioc_match() {  # ioc_match TEXT TOKEN -> exit 0 on a boundary-aligned hit
     [ -n "$2" ] || return 1
     printf '%s' "$1" | awk -v tok="$2" '
@@ -1234,6 +1238,7 @@ m_process() {
     (ps -ejH 2>/dev/null || ps axf 2>/dev/null) >> "$REPORT"
     echo "" >> "$REPORT"; echo "-- /proc exe analysis --" >> "$REPORT"
     local pid exe cmd
+    # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null) || continue
         [ -z "$exe" ] && continue
@@ -1268,6 +1273,7 @@ m_process() {
     # would match its own command line. The collector's own process tree is skipped
     # so the patterns in this file can never produce a finding about themselves.
     local cpid cppid hop skip cl eul rsdev='/dev/'
+    # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for cpid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         [ "$cpid" -eq "$$" ] 2>/dev/null && continue
         skip=0; cppid="$cpid"; hop=0
@@ -1576,6 +1582,7 @@ m_hashes() {
     local outf="$OUTDIR/binary_hashes.txt"
     : > "$outf"
     local pid exe seen="|"
+    # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null) || continue
         case "$exe" in ""|*"(deleted)"*) continue;; esac

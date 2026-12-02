@@ -123,6 +123,8 @@ PAIRS = [
     ("docs/ANALYSIS.md", "docs/ANALYSIS.mn.md"),
     ("docs/EVIDENCE.md", "docs/EVIDENCE.mn.md"),
     ("docs/OPERATIONS.md", "docs/OPERATIONS.mn.md"),
+    ("docs/AFTER-COLLECTION.md", "docs/AFTER-COLLECTION.mn.md"),
+    ("docs/TOOLS.md", "docs/TOOLS.mn.md"),
 ]
 # Recorded English-only / Mongolian-only surplus per PAIR (EN minus MN). Zero is
 # an exact mirror, the default. The README was split by language and by topic

@@ -78,7 +78,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Шинжилгээний хэрэгслүүд
 
-Шинжээчийн машин дээр, зөвхөн стандарт сангуудыг ашиглан offline ажиллана ([дэлгэрэнгүй](docs/TOOLS.md)):
+Шинжээчийн машин дээр, зөвхөн стандарт сангуудыг ашиглан offline ажиллана ([дэлгэрэнгүй](docs/TOOLS.mn.md)):
 
 | Хэрэгсэл | Хариулах асуулт |
 |---|---|
@@ -107,7 +107,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 | [Linux хувилбар](linux/README.md) | Bash цуглуулагч тусдаа |
 | [Changelog](CHANGELOG.md) | Бүх release |
 | [Аюулгүй байдлын тест](docs/SECURITY-TESTING.md) · [Баталгаажуулалт](docs/VALIDATION.md) | Хэрхэн тестлэгддэг, лабораторийн үр дүн (англи хэлээр) |
-| [Хамрах хүрээ](docs/COVERAGE.md) · [Цуглуулсны дараа](docs/AFTER-COLLECTION.md) · [Харьцуулалт](docs/COMPARISON.md) | Юу цуглуулдаг, юу цуглуулдаггүй, аль хэрэгсэл аль файлыг уншдаг, юугаараа ялгаатай (англи хэлээр) |
+| [Хамрах хүрээ](docs/COVERAGE.md) · [Цуглуулсны дараа](docs/AFTER-COLLECTION.mn.md) · [Харьцуулалт](docs/COMPARISON.md) | Юу цуглуулдаг, юу цуглуулдаггүй, аль хэрэгсэл аль файлыг уншдаг, юугаараа ялгаатай (англи хэлээр) |
 
 Баримт бүр англи хувьтай (`.md`).
 

@@ -1,6 +1,6 @@
 # After collection: which file goes where
 
-[← README](../README.md) · [Tools](TOOLS.md)
+[Монгол](AFTER-COLLECTION.mn.md) · [← README](../README.md) · [Tools](TOOLS.md)
 
 Tatar Triage collects and stops. It does not analyse the disk, parse the logs it
 exports or look at memory. This page says which file in an evidence folder is the

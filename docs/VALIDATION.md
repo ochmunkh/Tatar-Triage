@@ -210,7 +210,7 @@ The same 14 stand-ins, run as root in a throwaway container (Ubuntu 24.04) with 
 
 The count reads the lines the module already collects, so it needs no extra privilege and no extra time. The threshold of ten is a starting point: a service account with a stale password can reach it without any attack.
 
-## Where the measured rates stand (1.12.0)
+## Where the measured rates stand (1.14.0)
 
 False negatives are counted against planted stand-ins; false positives are counted against hosts where nothing was planted. Both are small numbers from a handful of hosts, not rates for the world, and each row says what was and was not re-measured.
 
@@ -219,7 +219,7 @@ False negatives are counted against planted stand-ins; false positives are count
 | Linux, first round (1.10.0) | 14 | 7 | 5 | 2 | Disposable container, root |
 | Linux, now (1.12.0) | 14 | 13 of the 13 that could be planted | 0 | 1 not planted (no `crontab` command in the container) | Same kind of container, Ubuntu 24.04, root |
 | Windows, first round (1.10.0) | 29 | 20 | 6 | 3 | Windows Sandbox, administrator |
-| Windows, now (1.12.0) | 29 | Not re-measured | Not re-measured | Not re-measured | The autostart, Defender, Remote Desktop and similar checks added since are covered by unit and hostile-input tests, not by a new Sandbox round |
+| Windows, now (1.14.0) | 29 | 23 | 4 | 2 not reproducible in the Sandbox (no 4625 offline, Defender not running) | Windows Sandbox, administrator; see the re-measured round below |
 
 | Host where nothing was planted | Findings | Judged |
 |---|---|---|
@@ -374,7 +374,9 @@ next to a feed of four names from the collector's own source.
 | running command line: base64 URL | Review, `process` |
 | the collector's own code (feed of four names) | none, with logging off and on |
 
-Microsoft Defender in the sandbox reported nothing during either run.
+Microsoft Defender does not run inside Windows Sandbox (the WinDefend service is stopped there), so
+these runs say nothing about the antivirus. That evidence comes from the workstation below, where
+real-time protection was on during every run and reported nothing.
 
 **An ordinary workstation (Windows 11, not elevated, `-All`).** The first version counted every
 occurrence of the encoded markers and raised two false findings: a base64 `http://` in a Visual
@@ -391,3 +393,45 @@ stand-in script of this round, stored in a folder the release does not contain.
 
 The 4688 check needs Administrator and process-creation auditing with the command line, which this
 workstation does not have, so it was exercised by the unit tests only.
+
+## Technique-injection round, re-measured (1.14.0)
+
+The Windows half of the 1.10.0 round, run again with the same injection script in Windows Sandbox
+(offline, administrator), plus five stand-ins for the detections added in 1.13.0 and 1.14.0. The
+script and the analysis are local to the lab and not part of the repository, as before.
+
+| | 1.10.0 | 1.14.0 |
+|---|---|---|
+| Planted (W01 to W28, W18b) | 29 | 29 |
+| Finding | 20 | 23 |
+| Reported only | 6 | 4 |
+| Not collected | 2 | 0 |
+| Not reproducible | 1 | 2 |
+
+What moved:
+
+| ID | 1.10.0 | 1.14.0 |
+|---|---|---|
+| W01, W02 | Reported only | Finding (persistence): the Run key starts a program from `Users\Public` |
+| W04 | Reported only | Finding (persistence): the scheduled task starts a program from `Users\Public` |
+| W20 | Not collected | Reported only: "Inbound Remote Desktop: ENABLED; Network Level Authentication: required". A finding is raised only when NLA is off, by design |
+| W28 | Not collected | Not reproducible: Defender does not run in Windows Sandbox, so the exclusion could not be set and nothing could read it. Defender exclusions are read when Defender runs and the collector is elevated |
+
+Unchanged: W03 (Startup-folder script) and W18 (a downloaded document without a macro) are
+reported only, W21 (extra share) is reported only, W23 (failed logons) cannot be produced offline.
+
+| ID | Technique | Stand-in | Result |
+|---|---|---|---|
+| W29 | T1204.002 | Office document whose bytes name `vbaProject.bin`, Mark-of-the-Web zone 3 | Finding (motw) |
+| W30 | T1204.002 | Legacy Office document with the UTF-16 `_VBA_PROJECT` stream name, in Documents | Finding (motw) |
+| W31 | T1059.005 | VBScript in Temp naming WinHttp and ADODB.Stream, never run | Finding (obfscan) |
+| W32 | T1003.001 | PowerShell history line with a comsvcs.dll MiniDump command, never run | Finding (process, High) |
+| W33 | T1027 | Sleeping PowerShell whose command line holds a base64 `https://` | Finding (process) |
+
+The run took 26 seconds with `-All` and raised 34 findings, every one traceable to a stand-in.
+
+### `-Quick` on a workstation (1.14.0)
+
+Windows 11, not elevated, three runs in a row: 15.4 s, 11.6 s and 10.9 s (the first run reads
+from a cold disk). The slowest modules were `useractivity` (2.2 to 3.4 s) and `persistence` (2.8
+to 3.1 s); `network`, which writes `external_ips.txt` since 1.13.0, took 0.9 to 2.3 s.

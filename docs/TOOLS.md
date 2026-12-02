@@ -1,5 +1,7 @@
 # Analysis tools
 
+[Монгол](TOOLS.mn.md) · [← README](../README.md) · [After collection](AFTER-COLLECTION.md)
+
 Six small command-line tools work on what the collectors write. They are
 read-only, offline, use only the Python 3 standard library, and need nothing
 installed on the suspect host - run them on the analyst's machine.

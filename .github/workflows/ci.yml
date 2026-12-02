@@ -21,8 +21,8 @@ jobs:
       - name: Bash syntax check
         run: bash -n linux/tatar-linux.sh
 
-      - name: ShellCheck (errors only)
-        run: shellcheck --severity=error linux/tatar-linux.sh
+      - name: ShellCheck (warnings and errors)
+        run: shellcheck --severity=warning linux/tatar-linux.sh
 
       - name: Smoke run + summary.json schema validation
         run: |

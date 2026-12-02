@@ -58,8 +58,8 @@ Mongolian way in to the two security pages below.
 
 | Priority | File | Words | Note |
 |---|---|---:|---|
-| Medium | `docs/AFTER-COLLECTION.md` | 508 | What to do once the run ends. Read by the responder. |
-| Medium | `docs/TOOLS.md` | 956 | The analysis tools (`tatar-diff.py`, `tatar-review.py`, the viewer). Read by the analyst. |
+| ~~Medium~~ | ~~`docs/AFTER-COLLECTION.md`~~ | ~~508~~ | **DONE, 2026-12-02** — `AFTER-COLLECTION.mn.md`, exact mirror. |
+| ~~Medium~~ | ~~`docs/TOOLS.md`~~ | ~~956~~ | **DONE, 2026-12-02** — `TOOLS.mn.md`, exact mirror. |
 | Low | `docs/AV-SAFETY.md` | 1,667 | The nine AV claims and how each is checked. Summarised in Mongolian in `SECURITY-MODEL.mn.md`. |
 | Low | `docs/SECURITY-TESTING.md` | 3,393 | Security tests and the standards maps. Summarised in Mongolian in `SECURITY-MODEL.mn.md`. |
 | Low | `docs/VALIDATION.md` | 4,264 | Measured runs on real and sandboxed hosts. A record, read by reviewers. |
@@ -90,6 +90,6 @@ second backlog.
 
 ~~Next: `docs/MITRE_ATTACK.md`.~~ **Done, 2026-10-01** (see the High table).
 
-Next: **`docs/AFTER-COLLECTION.md`** and **`docs/TOOLS.md`** — what a responder
-does with the evidence folder once the run ends. Every other operator-facing
-page now has a Mongolian twin.
+~~Next: `docs/AFTER-COLLECTION.md` and `docs/TOOLS.md`.~~ **Done, 2026-12-02**: both
+have a `.mn.md` twin held to an exact mirror. Every operator-facing page is now in
+both languages.

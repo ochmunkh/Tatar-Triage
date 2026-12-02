@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Tests
+- **ShellCheck runs at warning level.** CI ran it for errors only. At warning level it reported four places, all intentional (`/proc` read through `ls | grep` for numeric PIDs, and the artifact index matching its own glob patterns); each now carries a directive with the reason, and any new warning fails the build.
+
+### Documentation
+- **`docs/AFTER-COLLECTION.mn.md` and `docs/TOOLS.mn.md`.** Every operator-facing page now has a Mongolian twin, held to an exact mirror by `check_readme_parity.py --pairs`.
+- **`docs/VALIDATION.md`: the Windows technique-injection round re-measured on 1.14.0** (it had not been since 1.10.0): of 29 stand-ins, 23 raise a finding, 4 are reported only, 2 cannot be produced in Windows Sandbox; the five stand-ins for the 1.13 and 1.14 detections all raise one. `-Quick` measured at 11 to 15 seconds on a workstation. The detection-pack round no longer implies that Defender ran inside the Sandbox: it does not, and the antivirus evidence comes from the workstation runs.
+
 ## [1.14.0] — 2026-11-24
 
 ### Added
