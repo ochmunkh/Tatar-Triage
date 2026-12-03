@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.16.0] — 2026-12-03
+
 ### Added
 - **Kernel drivers (Windows).** `drivers` used to list the running drivers and judge nothing. It now reads two registry values a standard user can read: test signing or disabled integrity checks in the boot options (`SystemStartOptions`) is High, T1553.006; the Microsoft vulnerable driver blocklist explicitly turned off (`CI\Config\VulnerableDriverBlocklistEnable = 0`) is Review, T1562.001. Every running or auto-start driver is then checked: one that loads from a user-writable folder (a profile, a temp folder, the Recycle Bin) is High and one from ProgramData outside Microsoft's folder Review, T1543.003 and T1068; one without a valid Authenticode signature is High when it is running and unsigned or altered, Review otherwise; a running driver whose file is gone is Review, T1014. Class `kernel-driver`, at most 300 drivers and 30 seconds (`stats.KernelDrivers`); an ordinary workstation has about 220 and takes 3 to 4 seconds. No driver is loaded, unloaded or sent a request.
 - **Driver hashes for known-vulnerable driver feeds (Windows).** `hashes` adds the running and auto-start drivers to `binary_hashes.txt`, so a feed of known-vulnerable driver hashes (LOLDrivers) finds a bring-your-own-vulnerable-driver offline, as a High IOC finding. `docs/IOC-FEEDS.md` (English and Mongolian) says how to build that feed. The collector downloads nothing.
