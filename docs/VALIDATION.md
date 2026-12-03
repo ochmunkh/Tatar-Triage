@@ -210,7 +210,7 @@ The same 14 stand-ins, run as root in a throwaway container (Ubuntu 24.04) with 
 
 The count reads the lines the module already collects, so it needs no extra privilege and no extra time. The threshold of ten is a starting point: a service account with a stale password can reach it without any attack.
 
-## Where the measured rates stand (1.15.0)
+## Where the measured rates stand (1.16.0)
 
 False negatives are counted against planted stand-ins; false positives are counted against hosts where nothing was planted. Both are small numbers from a handful of hosts, not rates for the world, and each row says what was and was not re-measured.
 
@@ -220,7 +220,8 @@ False negatives are counted against planted stand-ins; false positives are count
 | Linux, now (1.12.0) | 14 | 13 of the 13 that could be planted | 0 | 1 not planted (no `crontab` command in the container) | Same kind of container, Ubuntu 24.04, root |
 | Windows, first round (1.10.0) | 29 | 20 | 6 | 3 | Windows Sandbox, administrator |
 | Windows, 1.14.0 | 29 | 23 | 4 | 2 not reproducible in the Sandbox (no 4625 offline, Defender not running) | Windows Sandbox, administrator; see the re-measured round below |
-| Windows, now (1.15.0) | 39 (the 29, W29 to W33 for 1.13 and 1.14, W34 to W38 for 1.15) | 33 | 4 | 2 not reproducible, as above | Windows Sandbox, administrator; see the 1.15.0 round below |
+| Windows, 1.15.0 | 39 (the 29, W29 to W33 for 1.13 and 1.14, W34 to W38 for 1.15) | 33 | 4 | 2 not reproducible, as above | Windows Sandbox, administrator; see the 1.15.0 round below |
+| Windows, now (1.16.0) | 41 (the 39, W39 and W40 for the driver checks) | 35 | 4 | 2 not reproducible, as above | Windows Sandbox, administrator; see the 1.16.0 round below |
 
 | Host where nothing was planted | Findings | Judged |
 |---|---|---|
@@ -469,6 +470,36 @@ caches: a PyTorch-style pickle calling `posix.system`, a GGUF file whose templat
 `__init__.__globals__`, a Hugging Face `tokenizer_config.json` reaching `__class__`, and an Ollama
 template blob with an instruction override. All four became findings (three High, one Review),
 and the module read nothing else.
+
+## Kernel driver round (1.16.0)
+
+The same injection script in Windows Sandbox, with two stand-ins for the driver checks. Neither
+loads anything: the blocklist value is a registry write, and the driver service is created and
+never started, over a 2 KB file that only starts with `MZ`.
+
+| ID | Technique | Stand-in | Result |
+|---|---|---|---|
+| W39 | T1562.001 | `CI\Config\VulnerableDriverBlocklistEnable` set to 0 | Finding (drivers, Review) |
+| W40 | T1543.003 | Auto-start kernel driver service whose file is in `Users\Public` | Finding (drivers, High: user-writable folder; Review: no readable signature), and the file is in `binary_hashes.txt` |
+
+The first run missed W40, and the miss was in the collector: the service was created with a full
+path, Windows stores it as `\??\C:\Users\Public\...`, `Win32_SystemDriver` returns it in that
+NT form, and the check treated a path it could not open as nothing to judge. The image path is
+now normalised (`\??\`, `\SystemRoot\`, a path relative to the Windows folder, quotes) before
+it is tested or hashed, with seven unit cases in `tests/Test-Driver.ps1`; the second run raised
+both findings. Every other stand-in came out as in the 1.15.0 round, and the run took 31 seconds
+with `-All`. The Sandbox has 155 running or auto-start drivers; 151 were hashed.
+
+On the developer workstation (not elevated), `drivers` checked 223 driver files in 3.7 to 4.1
+seconds and found nothing, and `hashes` hashed 330 files,
+219 of them drivers, in 3 seconds. A feed holding the SHA-256 of `ACPI.sys` from that run raised one High IOC
+finding naming the hash, which is the path a known-vulnerable driver takes. A full `-All` run,
+two runs each: 72 and 76 seconds and a peak working set of 430 to 442 MB before, 76 and 78
+seconds and 448 to 473 MB after.
+
+The Linux module checks were measured with `tests/test-kernel-modules.sh` (taint letters,
+`/proc/modules` flags, a loaded module with no file) and on a clean Linux VM, where they raised
+nothing. A forced or unsigned module was not loaded on a test host for this round.
 
 ### `-Quick` on a workstation (1.14.0)
 

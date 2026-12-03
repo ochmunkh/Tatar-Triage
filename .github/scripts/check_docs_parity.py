@@ -421,6 +421,7 @@ def main(argv):
     readme = "\n".join([readme_en, readme_mn, mod_en, mod_mn,
                         read(root, "docs/ARCHITECTURE.md"), read(root, "docs/ARCHITECTURE.mn.md")])
     lreadme = read(root, "linux/README.md")
+    lreadme_mn = read(root, "linux/README.mn.md")
     mitre = read(root, "docs/MITRE_ATTACK.md")
 
     win = windows_modules(ps1)
@@ -434,6 +435,7 @@ def main(argv):
     check_badge("README.md", readme_en, r"badge/modules-(\d+)-", len(win))
     check_badge("README.mn.md", readme_mn, r"badge/modules-(\d+)-", len(win))
     check_badge("linux/README.md", lreadme, r"badge/modules-(\d+)-", len(lin))
+    check_badge("linux/README.mn.md", lreadme_mn, r"badge/modules-(\d+)-", len(lin))
 
     # 1b. version badges, against the one version constant per collector
     ver = tool_version(ps1, sh)
@@ -441,6 +443,7 @@ def main(argv):
         check_version_badge("README.md", readme_en, ver)
         check_version_badge("README.mn.md", readme_mn, ver)
         check_version_badge("linux/README.md", lreadme, ver)
+        check_version_badge("linux/README.mn.md", lreadme_mn, ver)
 
     # 1b-ii. module counts in prose and the diagram, and the schemaVersion the
     # docs state as current. Both drifted while the gated badge stayed right.
@@ -449,6 +452,7 @@ def main(argv):
     if sv:
         check_schema_mentions("README.md", readme, sv)
         check_schema_mentions("linux/README.md", lreadme, sv)
+        check_schema_mentions("linux/README.mn.md", lreadme_mn, sv)
 
     # 1b-iii. the --quick profiles name real modules
     qwin, qlin = quick_profiles(ps1, sh)
@@ -509,13 +513,11 @@ def main(argv):
         ("linux/README.md '## Modules'", first_list(
             slice_block(lreadme, "\n## Modules (order of volatility)\n", "\nCoverage"),
             "linux/README.md '## Modules (order of volatility)'"), lin),
-        # The Mongolian half of linux/README.md carries the same list, so it can
-        # go stale exactly the way every other duplicated module list in this
-        # repo already has. Checked from the day it was written rather than
-        # after the first "fix the stale Mongolian list" commit.
-        ("linux/README.md '## Модулиуд'", first_list(
-            slice_block(lreadme, "\n## Модулиуд (volatility-ийн дарааллаар)\n", "\nХамрах"),
-            "linux/README.md '## Модулиуд (volatility-ийн дарааллаар)'"), lin),
+        # linux/README.mn.md carries the same list, so it can go stale exactly
+        # the way every other duplicated module list in this repo already has.
+        ("linux/README.mn.md '## Модулиуд'", first_list(
+            slice_block(lreadme_mn, "\n## Модулиуд (volatility-ийн дарааллаар)\n", "\nХамрах"),
+            "linux/README.mn.md '## Модулиуд (volatility-ийн дарааллаар)'"), lin),
     ):
         if listed_mods is None:
             continue

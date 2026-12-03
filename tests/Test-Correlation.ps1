@@ -159,6 +159,19 @@ $a = New-F 'TTR-F-001' 'Review' 'motw'         @('C:\clean.exe','C:\x.exe') 0.4
 $b = New-F 'TTR-F-002' 'High'   'useractivity' @('C:\x.exe') 0.7
 Check "T26: agreement on ANY of a finding's paths is enough" `
       ((Invoke-EvidenceCorrelation -Findings @($a,$b)) -eq 2)
+Write-Host '-- relatedIds (schema 1.9) --'
+Check 'T27: each side names the other in relatedIds' ((@($a.relatedIds) -join ',') -eq 'TTR-F-002' -and (@($b.relatedIds) -join ',') -eq 'TTR-F-001') ("a=[{0}] b=[{1}]" -f (@($a.relatedIds) -join ','), (@($b.relatedIds) -join ','))
+Invoke-EvidenceCorrelation -Findings @($a,$b) | Out-Null
+Check 'T28: a second run does not repeat an id' (@($a.relatedIds).Count -eq 1) ("got [{0}]" -f (@($a.relatedIds) -join ','))
+$a = New-F 'TTR-F-001' 'Review' 'persistence' @('C:\x.exe') 0.85
+$b = New-F 'TTR-F-002' 'High'   'motw'        @('C:\x.exe') 0.7
+$c = New-F 'TTR-F-003' 'High'   'indicators'  @('C:\x.exe') 0.7
+Invoke-EvidenceCorrelation -Findings @($a,$b,$c) | Out-Null
+Check 'T29: a finding already at 0.85 is still linked, to every partner, sorted' ((@($a.relatedIds) -join ',') -eq 'TTR-F-002,TTR-F-003') ("got [{0}]" -f (@($a.relatedIds) -join ','))
+$a = New-F 'TTR-F-001' 'Review' 'motw'       @('C:\x.exe') 0.4
+$b = New-F 'TTR-F-002' 'High'   'indicators' @('C:\y.exe') 0.7
+Invoke-EvidenceCorrelation -Findings @($a,$b) | Out-Null
+Check 'T30: findings no rule links carry no relatedIds' (@($a.relatedIds | Where-Object { $_ }).Count -eq 0)
 
 Write-Host ''
 Write-Host '-------------------------------------------'

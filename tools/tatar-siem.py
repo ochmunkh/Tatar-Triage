@@ -15,7 +15,8 @@ holding many evidence folders. One JSON object per line, one line per finding:
   threat.*     MITRE ATT&CK framework and technique ids
   file.path    the paths the finding names
   tatar.*      everything else (fingerprint, contentHash, confidence, artifactClass,
-               module, category, detail, recommendation, evidence, suppressed, iocMatch)
+               module, category, detail, recommendation, evidence, suppressed, iocMatch,
+               and relatedIds with the fingerprints they point at, schema 1.9)
   tatar.review verdict/note/reviewer/date when --reviews is given
 Suppressed (allowlisted) findings are left out unless --all is given; with --reviews,
 findings reviewed as good are left out too unless --all (a stale review does not count).
@@ -90,6 +91,13 @@ def event(f, doc, meta, rev_info, rv):
     }
     if f.get("iocMatch") and f.get("iocIndicator"):
         e["tatar"]["iocIndicator"] = f["iocIndicator"]
+    rel = [r for r in (f.get("relatedIds") or []) if isinstance(r, str)]
+    if rel:
+        # Ids are per scan; the fingerprints are what links across scans and
+        # hosts in an index, so both travel.
+        fp = {x.get("id"): x.get("fingerprint") for x in (doc.get("findings") or []) if isinstance(x, dict)}
+        e["tatar"]["relatedIds"] = rel
+        e["tatar"]["relatedFingerprints"] = [fp[r] for r in rel if fp.get(r)]
     tech = [t for t in (f.get("technique") or []) if isinstance(t, str)]
     if tech:
         e["threat"] = {"framework": "MITRE ATT&CK", "technique": {"id": tech}}

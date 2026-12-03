@@ -43,6 +43,10 @@ check("ATT&CK and file path", e["threat"]["technique"]["id"] == ["T1053.003"] an
 check("tatar namespace carries identity and the recommendation", e["tatar"]["fingerprint"] == A and e["tatar"]["recommendation"] == "do this" and e["tatar"]["caseId"] == "C1")
 check("severity Review maps to 40", docs(run(p, "--all"))[1]["event"]["severity"] == 40)
 check("--all includes suppressed ones, flagged", docs(run(p, "--all"))[1]["tatar"]["suppressed"] is True)
+p = scan("s1c", [f(A, "TTR-F-001", relatedIds=["TTR-F-002"]), f(B, "TTR-F-002", relatedIds=["TTR-F-001"])])
+ev = docs(run(p))
+check("relatedIds travel with the fingerprints they point at (schema 1.9)", ev[0]["tatar"]["relatedIds"] == ["TTR-F-002"] and ev[0]["tatar"]["relatedFingerprints"] == [B] and ev[1]["tatar"]["relatedFingerprints"] == [A], ev[0]["tatar"])
+check("no relatedIds, no related keys", "relatedIds" not in docs(run(scan("s1d", [f(A, "TTR-F-001")])))[0]["tatar"])
 check("a bare findings.json file works (no summary)", len(docs(run(os.path.join(scan("s1b", [f(A, "1")], summary=False), "findings.json")))) == 1)
 
 print("S2  timestamps")

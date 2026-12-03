@@ -52,6 +52,10 @@ a pickle up to 8 MB, and matched as text; nothing is unpickled, rendered or
 loaded. On Windows, binaries in the user folders and temp have their
 Authenticode signature read with `Get-AuthenticodeSignature`, which verifies the
 file and does not run it (150 files at most).
+Running and auto-start kernel drivers are read the same way: their signature
+is checked, their file is hashed, and two registry values (the boot options and
+the vulnerable-driver blocklist setting) are read. No driver is loaded,
+unloaded or sent a request.
 What it will not see is any of the behaviour in the table above, which is what
 actually generates alerts.
 
@@ -143,7 +147,10 @@ cache дахь machine-learning model файлыг (pickle, GGUF, chat template)
 байтаар уншина (GGUF 32 MB хүртэл, pickle 8 MB хүртэл) ба текстээр тулгана;
 юуг ч unpickle хийж, render хийж, ачаалахгүй. Windows дээр хэрэглэгчийн хавтас ба
 temp дахь binary-ийн Authenticode гарын үсгийг `Get-AuthenticodeSignature`-ээр
-уншина: тэр нь файлыг шалгадаг, ажиллуулдаггүй (дээд тал нь 150 файл). Харин дээрх хүснэгтэд жагсаасан зан
+уншина: тэр нь файлыг шалгадаг, ажиллуулдаггүй (дээд тал нь 150 файл). Ажиллаж буй болон автоматаар
+эхэлдэг kernel driver-ийг мөн адил уншина: гарын үсгийг нь шалгаж, файлыг нь hash хийж,
+хоёр registry утгыг (boot тохиргоо, эмзэг driver-ийн blocklist-ийн тохиргоо) уншина.
+Ямар ч driver-ийг ачаалах, буулгах, түүнд хүсэлт илгээхгүй. Харин дээрх хүснэгтэд жагсаасан зан
 төлөвийг харахгүй, яагаад гэвэл яг тэдгээр нь дохиолол үүсгэдэг.
 
 Дараах гурван үйлдэл нь халдлагатай төстэй харагддаг тул флагийн ард хаалттай

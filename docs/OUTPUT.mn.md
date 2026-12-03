@@ -27,6 +27,8 @@ Finding-ууд collector-уудаас өөрсдөөс нь гардаг: LOLBAS
 
 `findings.json` дахь finding бүр `fingerprint` (16 hex тэмдэгт) болон `contentHash` агуулна. Fingerprint нь finding-ийн *юу болохыг* хэлнэ: module, artifact class, category, message (process ID эсвэл "12 files" гэх мэт тоо далдлагдана) болон нэрлэсэн замууд. Энэ нь scan хэзээ ажилласнаас хамаарахгүй тул нэг хост дээрх ижил finding scan бүрт ижил fingerprint-тэй байх бөгөөд `tatar-diff.py` үүгээр шинэ, хуучныг ялгана. `contentHash` нь severity, confidence, detail-ийг хамарна, тиймээс хэвээр үлдсэн ч улам дордсон finding *өөрчлөгдсөн* гэж харагдана. Одоо байгаа finding дээрх IOC feed таарц тэр finding-ийн fingerprint-ийг хэвээр үлдээж зөвхөн content hash-ийг өөрчилнө; evidence-д олдсон indicator нь indicator-ийг нэрлэсэн өөрийн finding болох тул indicator бүр өөрийн тогтвортой fingerprint-тэй.
 
+Schema 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм (COR-01, COR-02) түүнтэй холбосон, тухайн баримт бичиг дэх бусад finding-уудын id, эрэмбэлсэн, хоёр талд нь бичигдсэн, холбоос confidence-ийг өсгөсөн эсэхээс үл хамааран. Юу ч холбогдоогүй бол хоосон. Id нь run бүрт шинээр дугаарлагддаг; scan хооронд холбоосыг дагахдаа холбогдсон finding-ийн fingerprint-ийг ашигла (`tatar-siem.py` хоёуланг нь бичдэг).
+
 ## Гүйцэтгэлийн лог (`tatar.log`)
 
 Run бүр нотолгооны хажууд цаг тэмдэгтэй гүйцэтгэлийн лог бичнэ:

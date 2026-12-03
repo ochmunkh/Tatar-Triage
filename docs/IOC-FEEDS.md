@@ -59,6 +59,16 @@ Then run the tool with it:
 sudo ./tatar-linux.sh --all --iocfile ioc.json
 ```
 
+## Known-vulnerable drivers
+
+A signed driver with a known flaw lets an intruder who already has administrator rights reach the kernel and switch off security tools (bring your own vulnerable driver, BYOVD). The driver is validly signed, so a signature check does not catch it; its hash does. Since 1.16 the Windows edition hashes every running and auto-start kernel driver into `binary_hashes.txt`, so the hashes of a known-vulnerable driver list match it offline.
+
+1. On an analyst machine, download the LOLDrivers list (loldrivers.io publishes it as JSON) and keep the SHA-256 of each known-vulnerable or malicious sample. Check the current format of the export before you rely on it.
+2. Add those hashes to `hashes.txt` and build `ioc.json` with the snippet above.
+3. A match is raised as High, like every feed hit. Check which service loads the driver and who installed it; a vendor tool that ships an old driver (a fan-control or overclocking utility) is the usual innocent case, and is still worth updating.
+
+The collector does not download the list itself and does not load, query or unload any driver.
+
 ## A watchlist of dual-use services
 
 Some services are used by ordinary people every day and by intrusions as command-and-control or to host the next stage, because their traffic does not stand out: the Telegram Bot API, Discord's file CDN, paste sites. They do not belong in the collector's own rules, because on a host whose user chats on Telegram a hit means nothing. They can go in your feed when the context makes them suspicious, for example a server or a workstation that has no reason to use them.

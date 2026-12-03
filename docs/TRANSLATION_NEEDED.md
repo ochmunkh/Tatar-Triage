@@ -70,11 +70,11 @@ Mongolian way in to the two security pages below.
 ## Deliberately *not* a gap
 
 - **`README.md`**, **`linux/README.md`** and **`CONTRIBUTING.md`** carry
-  Mongolian halves already; the two READMEs' structure is gated in CI by
-  `check_readme_parity.py`, which keeps a **per-file** baseline — `README.md`
-  has a recorded surplus, `linux/README.md` must stay an exact mirror, and a
-  bilingual file that is not listed is held to an exact mirror by default, so
-  the next one cannot inherit a backlog it did not earn.
+  Mongolian versions already; the READMEs' structure is gated in CI by
+  `check_readme_parity.py --pairs`, and every pair (including
+  `linux/README.md` / `linux/README.mn.md`, split in 1.16.0) is held to an
+  exact mirror unless a difference is recorded, so the next one cannot inherit
+  a backlog it did not earn.
 - **`SECURITY.md`** is already mixed Mongolian/English.
 - **`Tatar.ps1` and `linux/tatar-linux.sh` code comments** are English
   throughout, consistently, and were left that way — changing the convention is

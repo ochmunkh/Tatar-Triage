@@ -94,7 +94,7 @@ and read-only on a host that may already be compromised.
     `docs/SECURITY-TESTING.md`.
 12. **Mongolian is a first-class output language**, not a translation pasted
     onto an English tool. `README.md` / `README.mn.md`, each `docs/*.md` / `docs/*.mn.md` pair,
-    `linux/README.md` and `docs/MITRE_ATTACK.md` are parity-checked in CI. Technical terms (finding,
+    `linux/README.md` / `linux/README.mn.md` and `docs/MITRE_ATTACK.md` are parity-checked in CI. Technical terms (finding,
     allowlist, IOC, contract, pattern match, suppressed) stay in English in both
     languages — translating them cuts the reader off from the JSON field names.
 

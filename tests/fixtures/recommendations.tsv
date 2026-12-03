@@ -7,6 +7,8 @@ useractivity	Ask the user whether they ran it; check where the file came from an
 obfscan	Decode the script in a safe place without running it; look for download commands, encoded payloads and where the file came from.
 indicators	Hash the file, check where it came from and when it was created, and compare it with your allowlist before treating it as hostile.
 motw	Check where the download came from and whether it was opened or run afterwards.
+drivers	Hash the driver and compare it with a known-vulnerable driver list such as LOLDrivers; find who installed it and when, and whether its service is meant to exist.
+kernelmods	Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it.
 network	Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic.
 sessions	List the source addresses and target accounts in the logon events and check whether any attempt later succeeded.
 users	Confirm the account is expected, who created it and when; set a password or disable the account if it is not needed.

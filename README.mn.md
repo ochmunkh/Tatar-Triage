@@ -55,7 +55,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Юу өгдөг вэ
 
-- **Windows 33 / Linux 18 модуль**, RFC 3227 volatility-ийн дарааллаар, нэг output contract (`schemaVersion 1.8`)-той.
+- **Windows 33 / Linux 18 модуль**, RFC 3227 volatility-ийн дарааллаар, нэг output contract (`schemaVersion 1.9`)-той.
 - **Read-only-first.** Хүнд, эсвэл хост дээр өөрчлөлт хийж болзошгүй үйлдлүүд (memory dump, hive save, бүтэн EVTX) анхдагчаар унтраалттай. Нууц үг задлахгүй, тайлахгүй.
 - **Энгийн хэрэглэгч, offline, AV-д аюулгүй.** Сүлжээний дуудлага, обфускаци, AV/AMSI bypass үгүй. EDR-д мэдрэгдэж болох үйлдлүүд (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) таныг асуугаагүй цагт унтраастай. [Амьд хост дээр юу хийдэг, юу хийдэггүй](docs/AV-SAFETY.md).
 - **Баталгаажуулж болох нотолгоо.** Файл бүрийн SHA-256 manifest, chain of custody, release attestation.
@@ -104,7 +104,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 | [Мэдэгдсэн malware-ийн feed](docs/IOC-FEEDS.mn.md) | Мэдэгдсэн malware-ийг офлайнаар таних: feed юуг барьдаг, хэр том байж болох, хэрхэн бэлдэх |
 | [Аюулгүй байдлын загвар](docs/SECURITY-MODEL.mn.md) | Юуг амладаг, амладаггүй, итгэлийн хил, өөрөө хэрхэн шалгах |
 | [Алхам алхмаар](docs/WALKTHROUGH.mn.md) · [Playbook](docs/PLAYBOOKS.mn.md) · [Тайлан](docs/REPORTING.mn.md) | Анхны шинжилгээ, finding бүртэй юу хийх, finding-ийг тайланд хэрхэн оруулах |
-| [Linux хувилбар](linux/README.md) | Bash цуглуулагч тусдаа |
+| [Linux хувилбар](linux/README.mn.md) | Bash цуглуулагч тусдаа |
 | [Changelog](CHANGELOG.md) | Бүх release |
 | [Аюулгүй байдлын тест](docs/SECURITY-TESTING.md) · [Баталгаажуулалт](docs/VALIDATION.md) | Хэрхэн тестлэгддэг, лабораторийн үр дүн (англи хэлээр) |
 | [Хамрах хүрээ](docs/COVERAGE.md) · [Цуглуулсны дараа](docs/AFTER-COLLECTION.mn.md) · [Харьцуулалт](docs/COMPARISON.md) | Юу цуглуулдаг, юу цуглуулдаггүй, аль хэрэгсэл аль файлыг уншдаг, юугаараа ялгаатай (англи хэлээр) |

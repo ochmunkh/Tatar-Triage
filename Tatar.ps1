@@ -14,7 +14,7 @@
       * -IOCFile <json>   - offline IOC feed (hashes/ips/domains/filenames); a hit
         overrides the allowlist and escalates to High / 0.95.
       * findings v2 fields (id, confidence, suppressed, suppressReason, iocMatch,
-        artifactClass, recommendation), schemaVersion 1.8.
+        artifactClass, recommendation, relatedIds), schemaVersion 1.9.
 
     v1.1 additions:
       * summary.txt / summary.json - analyst-first triage summary with an
@@ -260,6 +260,8 @@ function Get-Recommendation {
         'obfscan' { return 'Decode the script in a safe place without running it; look for download commands, encoded payloads and where the file came from.' }
         'indicators' { return 'Hash the file, check where it came from and when it was created, and compare it with your allowlist before treating it as hostile.' }
         'motw' { return 'Check where the download came from and whether it was opened or run afterwards.' }
+        'drivers' { return 'Hash the driver and compare it with a known-vulnerable driver list such as LOLDrivers; find who installed it and when, and whether its service is meant to exist.' }
+        'kernelmods' { return 'Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it.' }
         'network' { return 'Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic.' }
         'sessions' { return 'List the source addresses and target accounts in the logon events and check whether any attempt later succeeded.' }
         'users' { return 'Confirm the account is expected, who created it and when; set a password or disable the account if it is not needed.' }
@@ -293,6 +295,12 @@ function Get-Technique {
         }
         'rmm'        { return @('T1219') }
         'motw'       { if ($Message -match 'macro') { return @('T1204.002','T1566.001') } else { return @('T1189','T1566.001') } }
+        'drivers'    {
+            if     ($Message -match 'signature enforcement weakened') { return @('T1553.006') }
+            elseif ($Message -match 'blocklist is turned off')        { return @('T1562.001') }
+            elseif ($Message -match 'not on disk')                    { return @('T1014') }
+            else                                                      { return @('T1543.003','T1068') }
+        }
         'useractivity' {
             # The evidence source does not decide the technique; what the
             # evidence SHOWS does. A cached download is ingress, a typed
@@ -493,6 +501,10 @@ function Invoke-EvidenceCorrelation {
                     if ($l.id -eq $r.id -or $l.module -eq $r.module) { continue }
                     foreach ($pair in @(@($l,$r), @($r,$l))) {
                         $f = $pair[0]; $other = $pair[1]
+                        # relatedIds (schema 1.9): the link is recorded both
+                        # ways, sorted, whether or not the confidence changes.
+                        if ($f.PSObject.Properties.Name -notcontains 'relatedIds') { $f | Add-Member -NotePropertyName relatedIds -NotePropertyValue @() }
+                        if (@($f.relatedIds) -notcontains $other.id) { $f.relatedIds = @(@($f.relatedIds) + $other.id | Sort-Object) }
                         if ($f.confidence -ge 0.85) { continue }
                         $f.confidence       = 0.85
                         $f.confidenceReason = ('{0} ({1}): {2} - {3} and {4} name the same path {5} (see {6})' -f $rule.Name, $rule.Id, $rule.Reason, $f.module, $other.module, $k, $other.id)
@@ -539,7 +551,7 @@ $script:FindingSeq = 0
 $script:ArtifactClasses = @(
     'account','admin-group','ml-model','alwaysinstallelevated','bash-history','browser',
     'com-hijack','cron','deleted-binary','dns-cache','event-log','firewall',
-    'hosts-file','ifeo','ioc-match','jumplist','logon-failure','lsa-package',
+    'hosts-file','ifeo','ioc-match','jumplist','kernel-driver','logon-failure','lsa-package',
     'mark-of-the-web','muicache','netsh-helper','network-connection',
     'obfuscated-script','package','print-monitor','process-commandline',
     'protocol-handler','rdp','rmm-connection-log','rmm-product','run-key',
@@ -581,6 +593,7 @@ function Get-ArtifactClass {
             else { return 'userassist' }
         }
         'motw'       { return 'mark-of-the-web' }
+        'drivers'    { return 'kernel-driver' }
         # Message only, not message+detail: the "tool present" finding's detail
         # says "check it against the connection history below", which matched
         # the connection-log rule and mislabelled the product finding.
@@ -712,6 +725,48 @@ function Get-FilesFast {
     }
     , $out
 }
+function Get-DriverImagePath {
+    # A driver's ImagePath as a file path. Win32_SystemDriver resolves most of
+    # them already, but a driver installed with a full path keeps the NT form
+    # '\??\C:\...', and older entries use '\SystemRoot\...' or a path relative
+    # to the Windows folder ('System32\drivers\x.sys'). Found in Windows
+    # Sandbox: a driver service created in Users\Public came back as
+    # '\??\C:\Users\Public\x.sys', failed Test-Path and was never judged.
+    param([string]$PathName)
+    $p = ([string]$PathName).Trim().Trim('"')
+    if (-not $p) { return '' }
+    if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
+    if ($p -match '^(?i)\\SystemRoot\\(.*)$')      { return (Join-Path $env:SystemRoot $Matches[1]) }
+    if ($p -match '^(?i)%SystemRoot%\\(.*)$')      { return (Join-Path $env:SystemRoot $Matches[1]) }
+    if ($p -match '^(?i)(System32|SysWOW64)\\')   { return (Join-Path $env:SystemRoot $p) }
+    $p
+}
+function Get-DriverList {
+    # Kernel drivers worth judging: running now, or set to start at boot,
+    # system start or automatically. Win32_SystemDriver gives the image path
+    # already resolved (C:\Windows\system32\drivers\x.sys); nothing is loaded,
+    # queried through the driver, or changed. No administrator rights needed.
+    @(Get-CimInstance Win32_SystemDriver -ErrorAction SilentlyContinue |
+      Where-Object { $_.PathName -and ($_.State -eq 'Running' -or $_.StartMode -in @('Boot','System','Auto')) } |
+      Select-Object Name, DisplayName, State, StartMode, @{ n = 'PathName'; e = { Get-DriverImagePath $_.PathName } })
+}
+
+function Get-DriverLocationRisk {
+    # Where a driver file lives, as a risk word, or '' for an ordinary place.
+    # Loading a driver needs administrator rights, so one that loads from a
+    # folder a user writes to (a profile, a temp folder, the Recycle Bin) was
+    # put there by someone who had them: the shape of a dropped vulnerable
+    # driver (BYOVD) or a rootkit. ProgramData is shared and writable by
+    # default for new folders, but vendors install there too: Review.
+    # Pure, so the rule is tested without a driver.
+    param([string]$Path)
+    $p = [string]$Path
+    if (-not $p) { return '' }
+    if ($p -match '(?i)\\Users\\|\\Windows\\Temp\\|\\\$Recycle\.Bin\\|\\AppData\\|\\Temp\\|\\Downloads\\') { return 'user-writable' }
+    if ($p -match '(?i)^[a-z]:\\ProgramData\\' -and $p -notmatch '(?i)^[a-z]:\\ProgramData\\Microsoft\\') { return 'shared' }
+    ''
+}
+
 function Test-SelfCopy {
     # A byte-identical copy of the running collector - a second download, a
     # release folder, a USB stick - holds every pattern the collector looks for,
@@ -889,6 +944,7 @@ function Add-Finding {
         collected_at     = Get-IsoUtc
         paths            = $fpaths
         recommendation   = (Get-Recommendation -Category $Category)
+        relatedIds       = @()
     })
 }
 
@@ -2262,6 +2318,76 @@ function Collect-Drivers {
     Add-Section '12 Running kernel drivers'
     try {
         Get-CimInstance Win32_SystemDriver | Where-Object State -eq 'Running' | Select-Object Name, DisplayName, PathName | Sort-Object Name | Out-String -Width 4096 | Out-FileNoBom $script:ReportFile -Append
+
+        # Driver signature enforcement and the vulnerable-driver blocklist,
+        # from two registry values a standard user can read. Test signing or
+        # disabled integrity checks let any driver load; the blocklist is what
+        # stops a known-vulnerable signed driver (BYOVD). Nothing is changed.
+        Add-Report '-- Driver signing policy --'
+        $sso = ''
+        try { $sso = [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name SystemStartOptions -ErrorAction Stop).SystemStartOptions } catch { }
+        Add-Report ("    SystemStartOptions: {0}" -f $(if ($sso) { $sso.Trim() } else { '(not readable)' }))
+        if ($sso -match '(?i)\bTESTSIGNING\b') {
+            Add-Finding -Severity 'High' -Category 'drivers' -Message 'Driver signature enforcement weakened: test signing is on' `
+                -Detail ("SystemStartOptions: {0} | With test signing any self-signed driver loads. A developer machine may need it; elsewhere it is how a rootkit loads. Check who ran bcdedit and when." -f $sso.Trim())
+        }
+        if ($sso -match '(?i)\b(DISABLE_INTEGRITY_CHECKS|NOINTEGRITYCHECKS)\b') {
+            Add-Finding -Severity 'High' -Category 'drivers' -Message 'Driver signature enforcement weakened: integrity checks are off' `
+                -Detail ("SystemStartOptions: {0} | Unsigned drivers load. Check who changed the boot options and when." -f $sso.Trim())
+        }
+        $blk = $null
+        try { $blk = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Config' -Name VulnerableDriverBlocklistEnable -ErrorAction Stop).VulnerableDriverBlocklistEnable } catch { }
+        Add-Report ("    VulnerableDriverBlocklistEnable: {0}" -f $(if ($null -eq $blk) { '(not set: the Windows default applies)' } else { $blk }))
+        if ($null -ne $blk -and [int]$blk -eq 0) {
+            Add-Finding -Category 'drivers' -Message 'Microsoft vulnerable driver blocklist is turned off' `
+                -Detail 'CI\Config VulnerableDriverBlocklistEnable = 0 | The blocklist stops known-vulnerable signed drivers from loading; turning it off is a step in bringing your own vulnerable driver. Check who changed it and when.'
+        }
+
+        # Every running or auto-start driver: is the file there, where does it
+        # live, and is it signed. Read only: Get-AuthenticodeSignature checks
+        # the file and the catalog, it does not load anything. At most 300
+        # drivers and 30 seconds (an ordinary workstation has about 220 and
+        # takes 3 to 4 seconds). The hashes module puts the same files in
+        # binary_hashes.txt, where an IOC feed of known-vulnerable driver
+        # hashes (LOLDrivers) matches them.
+        Add-Report '-- Running and auto-start drivers: location and signature --'
+        $drv = @(Get-DriverList | Sort-Object Name | Select-Object -First 300)
+        $dSw = [Diagnostics.Stopwatch]::StartNew(); $dChecked = 0; $dBad = 0; $dMissing = 0; $dStopped = $false
+        foreach ($x in $drv) {
+            if ($dSw.Elapsed.TotalSeconds -ge 30) { $dStopped = $true; break }
+            $p = [string]$x.PathName
+            if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+                if ($x.State -eq 'Running') {
+                    $dMissing++
+                    Add-Report ("    missing file  {0}  {1}" -f $x.Name, $p)
+                    Add-Finding -Category 'drivers' -Message ("Running kernel driver whose file is not on disk: {0}" -f $x.Name) `
+                        -Detail ("{0} | state {1}, start {2} | A driver can delete its own file once loaded; so can an installer that updated it. Check the service key, the install log and when the file went." -f $p, $x.State, $x.StartMode)
+                }
+                continue
+            }
+            $dChecked++
+            $risk = Get-DriverLocationRisk $p
+            if ($risk) {
+                Add-Report ("    {0,-13} {1}  {2}" -f $risk, $x.Name, $p)
+                Add-Finding -Severity $(if ($risk -eq 'user-writable') { 'High' } else { 'Review' }) -Category 'drivers' `
+                    -Message ("Kernel driver loads from a {0} folder: {1}" -f $(if ($risk -eq 'user-writable') { 'user-writable' } else { 'shared ProgramData' }), $x.Name) `
+                    -Detail ("{0} | state {1}, start {2} | Loading a driver needs administrator rights, so whoever put it here had them. Hash it and compare with a known-vulnerable driver list (LOLDrivers)." -f $p, $x.State, $x.StartMode)
+            }
+            $sg = $null
+            try { $sg = Get-AuthenticodeSignature -LiteralPath $p -ErrorAction Stop } catch { continue }
+            $subj = ''; $iss = ''
+            if ($sg.SignerCertificate) { $subj = [string]$sg.SignerCertificate.Subject; $iss = [string]$sg.SignerCertificate.Issuer }
+            $v = Get-SignatureVerdict ([string]$sg.Status) $subj $iss
+            if (-not $v) { continue }
+            $dBad++
+            Add-Report ("    {0,-13} {1}  {2}" -f $v, $x.Name, $p)
+            Add-Finding -Severity $(if ($x.State -eq 'Running' -and $v -in @('unsigned','signature does not match the file')) { 'High' } else { 'Review' }) -Category 'drivers' `
+                -Message ("Kernel driver without a valid signature ({0}): {1}" -f $v, $x.Name) `
+                -Detail ("{0} | state {1}, start {2}, Authenticode {3}{4} | 64-bit Windows loads an unsigned driver only with test signing or a bypass of signature enforcement." -f $p, $x.State, $x.StartMode, $sg.Status, $(if ($subj) { "; signer $subj" } else { '' }))
+        }
+        if ($dStopped) { Add-Note ("drivers: the location and signature check stopped after 30 seconds, {0} of {1} drivers checked" -f $dChecked, $drv.Count) }
+        Add-Report ("    {0} driver file(s) checked, {1} without a valid signature, {2} running with no file on disk" -f $dChecked, $dBad, $dMissing)
+        $script:Stats['KernelDrivers'] = $dChecked
     } catch { Add-Err "Drivers failed: $_" }
 }
 
@@ -3077,6 +3203,9 @@ function Collect-Hashes {
             $p = Get-ServiceImagePath $_.PathName
             if ($p) { [void]$paths.Add($p) }
         }
+        # Running and auto-start kernel drivers too: a known-vulnerable signed
+        # driver (BYOVD) is found by its hash, and only if it was hashed.
+        foreach ($x in @(Get-DriverList)) { if ($x.PathName) { [void]$paths.Add([string]$x.PathName) } }
         $rows = foreach ($p in $paths) {
             if (Test-PathSafe $p) {
                 try { $h = Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop; [pscustomobject]@{ Path=$p; SHA256=$h.Hash } } catch {}
@@ -3480,6 +3609,7 @@ function Write-Summary {
                         collected_at     = Get-IsoUtc
                         paths            = @(Get-PathCandidate "$bMsg $bDet")
                         recommendation   = (Get-Recommendation -Category 'ioc')
+                        relatedIds       = @()
                     })
                 }
             }
@@ -3535,7 +3665,7 @@ function Write-Summary {
     $jsonObj = [pscustomobject]@{
         tool            = 'TATAR Triage Toolkit'
         version         = $script:ToolVersion
-        schemaVersion   = '1.8'
+        schemaVersion   = '1.9'
         platform        = 'windows'
         host            = $hn
         os              = $osCap
@@ -3570,7 +3700,7 @@ function Write-Summary {
     # findings-only file for SOAR / SIEM ingestion
     $findObj = [pscustomobject]@{
         tool          = 'TATAR Triage Toolkit'
-        schemaVersion = '1.8'
+        schemaVersion = '1.9'
         platform      = 'windows'
         host          = $hn
         caseId        = $CaseId

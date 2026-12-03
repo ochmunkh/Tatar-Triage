@@ -127,6 +127,11 @@ jobs:
       - name: ML model file unit tests
         run: bash tests/test-ml-model.sh
 
+      # Kernel taint letters, /proc/modules flags and modules without a file,
+      # on text in the kernel's formats: no module is loaded.
+      - name: Kernel module unit tests
+        run: bash tests/test-kernel-modules.sh
+
       # What counts as a custom hosts line: stock entries must not be reported,
       # and a line that merely CONTAINS a loopback address must not be hidden.
       - name: Hosts stock-line unit tests
@@ -140,13 +145,10 @@ jobs:
 
       # The English and Mongolian documents drift apart. This compares their
       # STRUCTURE (sections, table rows, code blocks) and fails naming the
-      # mismatch: README.md / README.mn.md and each docs/ pair are exact
-      # mirrors (one recorded exception); linux/README.md keeps both halves in
-      # one file and is held to an exact mirror as well.
+      # mismatch: README.md / README.mn.md, linux/README.md / README.mn.md and
+      # each docs/ pair are exact mirrors (one recorded exception).
       - name: README bilingual parity
-        run: |
-          python3 .github/scripts/check_readme_parity.py --pairs
-          python3 .github/scripts/check_readme_parity.py linux/README.md
+        run: python3 .github/scripts/check_readme_parity.py --pairs
 
       - name: Contract tests
         run: bash tests/run-tests.sh
@@ -338,6 +340,10 @@ jobs:
         shell: pwsh
         run: pwsh -File tests/Test-SignatureVerdict.ps1
 
+      - name: Driver location unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-Driver.ps1
+
       - name: Known-answer verification
         shell: pwsh
         run: pwsh -File tests/Test-KnownAnswer.ps1
@@ -518,6 +524,10 @@ jobs:
       - name: Signature verdict unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-SignatureVerdict.ps1
+
+      - name: Driver location unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-Driver.ps1
 
       - name: Known-answer verification
         shell: powershell

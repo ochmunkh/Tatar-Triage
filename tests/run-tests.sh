@@ -69,7 +69,7 @@ except Exception as e:
     sys.exit(1)
 
 check("%s : summary.json parses" % label, True)
-check("%s : schemaVersion is 1.8" % label, s.get("schemaVersion") == "1.8", s.get("schemaVersion"))
+check("%s : schemaVersion is 1.9" % label, s.get("schemaVersion") == "1.9", s.get("schemaVersion"))
 ms = s.get("moduleStatus")
 check("%s : moduleStatus lists every module in modulesRun" % label, isinstance(ms, list) and set(s.get("modulesRun", [])) <= set(e.get("module") for e in ms), ms)
 check("%s : moduleStatus entries are well formed" % label, isinstance(ms, list) and all(e.get("status") in ("ok","warn","failed","skipped") and isinstance(e.get("seconds"), (int, float)) and isinstance(e.get("errors"), int) for e in ms), ms)
@@ -131,6 +131,8 @@ if f:
     required = ("id", "severity", "category", "message", "confidence", "suppressed", "iocMatch")
     missing = ["%s:%s" % (x.get("id"), k) for x in f for k in required if k not in x]
     check("%s : v2 fields on every finding" % label, not missing, ",".join(missing))
+    bad_rel = [str(x.get("id")) for x in f if not isinstance(x.get("relatedIds"), list) or any(r not in ids for r in x.get("relatedIds"))]
+    check("%s : relatedIds on every finding name findings in this document" % label, not bad_rel, ",".join(bad_rel))
     bad_sev = [x.get("severity") for x in f if x.get("severity") not in ("High", "Review")]
     check("%s : severity is High or Review" % label, not bad_sev, ",".join(map(str, bad_sev)))
     # 0.85 is the evidence-correlation rung: two findings from different

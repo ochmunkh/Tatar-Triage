@@ -27,6 +27,8 @@ Findings come from the collectors themselves: LOLBAS-style command lines, obfusc
 
 Each finding in `findings.json` also carries a `fingerprint` (16 hex characters) and a `contentHash`. The fingerprint says what the finding *is*: its module, artifact class, category, its message (a process ID or a count such as "12 files" is masked) and the paths it names. It does not depend on when the scan ran, so the same finding on the same host has the same fingerprint in every scan, and `tatar-diff.py` uses it to tell new from old. The `contentHash` covers severity, confidence and detail, so a finding that stays but gets worse shows as *changed*. An IOC feed hit on an existing finding keeps that finding's fingerprint and only changes its content hash; an indicator found in the evidence becomes a finding of its own whose message names the indicator, so each indicator has its own stable fingerprint.
 
+Since schema 1.9 every finding also carries `relatedIds[]`: the ids of the other findings in the same document that a correlation rule linked to it (COR-01, COR-02), sorted, recorded both ways and whether or not the link raised the confidence. It is empty when nothing was linked. Ids are numbered per run; to follow a link across scans, take the linked finding's fingerprint (`tatar-siem.py` writes both).
+
 ## Execution log (`tatar.log`)
 
 Each run writes a timestamped execution log alongside the evidence:

@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Added
+- **Kernel drivers (Windows).** `drivers` used to list the running drivers and judge nothing. It now reads two registry values a standard user can read: test signing or disabled integrity checks in the boot options (`SystemStartOptions`) is High, T1553.006; the Microsoft vulnerable driver blocklist explicitly turned off (`CI\Config\VulnerableDriverBlocklistEnable = 0`) is Review, T1562.001. Every running or auto-start driver is then checked: one that loads from a user-writable folder (a profile, a temp folder, the Recycle Bin) is High and one from ProgramData outside Microsoft's folder Review, T1543.003 and T1068; one without a valid Authenticode signature is High when it is running and unsigned or altered, Review otherwise; a running driver whose file is gone is Review, T1014. Class `kernel-driver`, at most 300 drivers and 30 seconds (`stats.KernelDrivers`); an ordinary workstation has about 220 and takes 3 to 4 seconds. No driver is loaded, unloaded or sent a request.
+- **Driver hashes for known-vulnerable driver feeds (Windows).** `hashes` adds the running and auto-start drivers to `binary_hashes.txt`, so a feed of known-vulnerable driver hashes (LOLDrivers) finds a bring-your-own-vulnerable-driver offline, as a High IOC finding. `docs/IOC-FEEDS.md` (English and Mongolian) says how to build that feed. The collector downloads nothing.
+- **Kernel modules (Linux).** `kernelmods` used to print the taint number. It now decodes `/proc/sys/kernel/tainted` (a force-loaded module is High), names each module `/proc/modules` marks out-of-tree or unsigned (Review; vendor drivers built with DKMS look like this, so the finding names the module for the allowlist), and names a loaded module with no `.ko` under `/lib/modules` for the running kernel (Review), T1547.006 and T1014 (`stats.KernelModules`). Where `/lib/modules` is absent, as in a container, the last check is skipped and a note says so.
+- **`relatedIds[]` on every finding (schema 1.9, both editions).** The ids of the other findings a correlation rule linked to this one, sorted, recorded both ways and whether or not the link raised the confidence; empty when nothing was linked. `tatar-siem.py` writes them with the fingerprints they point at, so a link can be followed across scans.
+- **Viewer: evidence, links and comparison.** A finding shows its fingerprint, the report file and section it came from, and its `relatedIds` as buttons that show the linked finding. **Compare with an earlier scan** loads a second file of the same host and marks each finding new, changed or unchanged by fingerprint, lists the gone ones and adds a filter; the rule is `tatar-diff.py`'s, run in the page. The page still makes no network request and renders every value as text.
+
+### Changed
+- **`linux/README.md` is split into English and Mongolian files** (`linux/README.mn.md`), held to an exact mirror by `check_readme_parity.py --pairs` like the other pairs; the single-file mode stays for any future file with both halves.
+- `schemaVersion` is 1.9. The new field is additive; a 1.8 consumer keeps working.
+
+### Tests
+- `tests/Test-Driver.ps1` (the location rule, and a live check that no driver in `system32\drivers` is called risky), `tests/test-kernel-modules.sh` (taint letters, `/proc/modules` flags, modules without a file), relatedIds cases in both correlation suites, both contract harnesses assert that every finding carries `relatedIds` naming findings of the same document, `tests/test-siem.py` and `tests/test-viewer.py` cover the new fields and the comparison.
+
 ## [1.15.0] — 2026-12-02
 
 ### Added

@@ -176,6 +176,21 @@ row TTR-F-002 High   indicators  'b' indicators  '/tmp/evil.sh' 0.7 false false 
 n="$(correlate_findings "$F")"
 check "T24: agreement on ANY of a finding's paths is enough" "$([ "$n" = 2 ] && echo 1 || echo 0)" "count '$n'"
 
+echo "-- relatedIds sidecar (schema 1.9) --"
+rel="$(tr '\t\n' ':;' < "$F.related")"
+check "T25: each side names the other, once" "$([ "$rel" = 'TTR-F-001:TTR-F-002;TTR-F-002:TTR-F-001;' ] && echo 1 || echo 0)" "got '$rel'"
+F="$WORK/m"
+row TTR-F-001 Review persistence 'a' persistence '/tmp/evil.sh' 0.85 false false  > "$F"
+row TTR-F-002 High   indicators  'b' indicators  '/tmp/evil.sh' 0.7 false false >> "$F"
+correlate_findings "$F" >/dev/null
+rel="$(tr '\t\n' ':;' < "$F.related")"
+check "T26: a finding already at 0.85 is still linked" "$([ "$rel" = 'TTR-F-001:TTR-F-002;TTR-F-002:TTR-F-001;' ] && echo 1 || echo 0)" "got '$rel'"
+F="$WORK/n"
+row TTR-F-001 Review persistence 'a' persistence '/tmp/a.sh' 0.4 false false  > "$F"
+row TTR-F-002 High   indicators  'b' indicators  '/tmp/b.sh' 0.7 false false >> "$F"
+correlate_findings "$F" >/dev/null
+check "T27: findings no rule links leave the sidecar empty" "$([ ! -s "$F.related" ] && echo 1 || echo 0)"
+
 echo
 echo "-------------------------------------------"
 echo "passed: $pass   failed: $fail"

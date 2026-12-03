@@ -56,6 +56,7 @@ technique without raising a finding for it.
 | `privesc` | `AlwaysInstallElevated` (HKLM/HKCU) | T1548 Abuse Elevation Control Mechanism · T1548.002 Bypass UAC |
 | `privesc` | Other local privilege-escalation exposure | T1068 Exploitation for Privilege Escalation |
 | `privesc` | Token privileges (`whoami /priv`) | T1134 Access Token Manipulation |
+| `drivers` | Running or auto-start kernel driver that loads from a user-writable or shared folder, or carries no valid signature; every such driver is also hashed into `binary_hashes.txt` for a known-vulnerable driver feed | T1543.003 Windows Service · T1068 Exploitation for Privilege Escalation |
 
 ### Defense Evasion
 | Module | Evidence | Technique |
@@ -63,6 +64,9 @@ technique without raising a finding for it.
 | `obfscan` | Base64 / `-enc` / IEX / DownloadString in scripts; in `.vbs .vbe .js .jse .wsf .hta` also WinHttp / MSXML2.XMLHTTP / ADODB.Stream downloads and a URL written in hex or base64 | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | URL written in hex or base64 in a running command line, the PowerShell history or event 4688 | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | URL whose host is a bare public IP address in a running command line, the PowerShell history or event 4688 | T1105 Ingress Tool Transfer |
+| `drivers` | Test signing or disabled integrity checks in the boot options | T1553.006 Code Signing Policy Modification |
+| `drivers` | Microsoft vulnerable driver blocklist turned off | T1562.001 Disable or Modify Tools |
+| `drivers` | Running kernel driver whose file is no longer on disk | T1014 Rootkit |
 | `eventlogs` | Event ID 1102 (Security log cleared) | T1070.001 Clear Windows Event Logs |
 | `network` | `hosts` file tampering (`hosts.txt`, non-default entries flagged) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32` proxy execution | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
@@ -128,10 +132,11 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `indicators` | Executables in `/tmp`, `/dev/shm`, `/var/tmp` | T1036 Masquerading |
 | `indicators` | Machine-learning model file read as bytes, never loaded: a pickle that calls a command-running function, or a chat template that reaches Python internals or carries command text | T1195 Supply Chain Compromise · T1059.006 Python |
 | `process` · `bashhistory` | URL whose host is a bare public IP address in a command line or the shell history | T1105 Ingress Tool Transfer |
+| `kernelmods` | Force-loaded, out-of-tree or unsigned kernel module; a loaded module with no file under `/lib/modules` | T1547.006 Kernel Modules and Extensions · T1014 Rootkit |
 | `containers` | TATAR is running INSIDE a container (finding category `context`) | T1610 Deploy Container |
 
 Evidence-only Linux modules (no findings raised): `sysinfo`, `services`,
-`apps`, `kernelmods`, `hashes`, `logs`, `timeline`, `integrity`.
+`apps`, `hashes`, `logs`, `timeline`, `integrity`.
 
 ### Raised by the IOC engine
 
@@ -236,6 +241,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `privesc` | `AlwaysInstallElevated` (HKLM/HKCU) | T1548 Abuse Elevation Control Mechanism · T1548.002 Bypass UAC |
 | `privesc` | Бусад локал эрх ахиулах эмзэг байдал | T1068 Exploitation for Privilege Escalation |
 | `privesc` | Token-ий эрхүүд (`whoami /priv`) | T1134 Access Token Manipulation |
+| `drivers` | Хэрэглэгч бичиж чадах эсвэл дундын хавтаснаас ачаалагддаг, эсвэл хүчинтэй гарын үсэггүй, ажиллаж буй буюу автоматаар эхэлдэг kernel driver; ийм driver бүрийг мэдэгдэж буй эмзэг driver-ийн feed-д зориулж `binary_hashes.txt`-д hash хийнэ | T1543.003 Windows Service · T1068 Exploitation for Privilege Escalation |
 
 #### Defense Evasion
 | Модуль | Нотолгоо | Техник |
@@ -243,6 +249,9 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `obfscan` | Скрипт доторх Base64 / `-enc` / IEX / DownloadString; `.vbs .vbe .js .jse .wsf .hta`-д мөн WinHttp / MSXML2.XMLHTTP / ADODB.Stream татах үйлдэл ба hex эсвэл base64-ээр бичсэн URL | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх hex эсвэл base64-ээр бичсэн URL | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
+| `drivers` | Boot тохиргоонд test signing эсвэл integrity шалгалт унтраалттай | T1553.006 Code Signing Policy Modification |
+| `drivers` | Microsoft-ийн эмзэг driver-ийн blocklist унтраалттай | T1562.001 Disable or Modify Tools |
+| `drivers` | Файл нь диск дээр байхгүй болсон, ажиллаж буй kernel driver | T1014 Rootkit |
 | `eventlogs` | Event ID 1102 (Security лог цэвэрлэгдсэн) | T1070.001 Clear Windows Event Logs |
 | `network` | `hosts` файлын өөрчлөлт (`hosts.txt`, стандарт бус бичлэг тэмдэглэгдэнэ) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32`-оор дамжуулан ажиллуулах | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
@@ -308,10 +317,11 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `indicators` | `/tmp`, `/dev/shm`, `/var/tmp` доторх гүйцэтгэх файл | T1036 Masquerading |
 | `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг, команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
 | `process` · `bashhistory` | Command line эсвэл shell-ийн түүх дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
+| `kernelmods` | Хүчээр ачаалсан, tree-ээс гадуурх эсвэл гарын үсэггүй kernel module; `/lib/modules`-д файлгүй ачаалагдсан module | T1547.006 Kernel Modules and Extensions · T1014 Rootkit |
 | `containers` | TATAR container ДОТОР ажиллаж байна (finding-ийн ангилал `context`) | T1610 Deploy Container |
 
 Зөвхөн нотолгоо цуглуулдаг (finding үүсгэдэггүй) Linux модулиуд: `sysinfo`,
-`services`, `apps`, `kernelmods`, `hashes`, `logs`, `timeline`, `integrity`.
+`services`, `apps`, `hashes`, `logs`, `timeline`, `integrity`.
 
 #### IOC engine-ийн үүсгэдэг finding
 

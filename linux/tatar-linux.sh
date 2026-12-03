@@ -259,7 +259,7 @@ map_technique() {  # map_technique CATEGORY MESSAGE -> space-separated technique
 # category cannot aim at one of them. Same vocabulary the Windows edition uses,
 # held to it by check_docs_parity.py; the list is closed so a typo cannot invent
 # a class no rule will ever match.
-ARTIFACT_CLASSES="account admin-group ml-model bash-history cron deleted-binary dns-cache hosts-file ioc-match logon-failure network-connection package process-commandline service ssh-key suid temp-executable unknown writable-path"
+ARTIFACT_CLASSES="account admin-group ml-model bash-history cron deleted-binary dns-cache hosts-file ioc-match kernel-driver logon-failure network-connection package process-commandline service ssh-key suid temp-executable unknown writable-path"
 
 recommendation_for() {  # recommendation_for CATEGORY -> one static next step (schema 1.8)
     # Same text as Get-Recommendation in Tatar.ps1; tests/fixtures/recommendations.tsv is the shared reference.
@@ -273,6 +273,8 @@ recommendation_for() {  # recommendation_for CATEGORY -> one static next step (s
         obfscan) printf '%s' "Decode the script in a safe place without running it; look for download commands, encoded payloads and where the file came from." ;;
         indicators) printf '%s' "Hash the file, check where it came from and when it was created, and compare it with your allowlist before treating it as hostile." ;;
         motw) printf '%s' "Check where the download came from and whether it was opened or run afterwards." ;;
+        drivers) printf '%s' "Hash the driver and compare it with a known-vulnerable driver list such as LOLDrivers; find who installed it and when, and whether its service is meant to exist." ;;
+        kernelmods) printf '%s' "Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it." ;;
         network) printf '%s' "Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic." ;;
         sessions) printf '%s' "List the source addresses and target accounts in the logon events and check whether any attempt later succeeded." ;;
         users) printf '%s' "Confirm the account is expected, who created it and when; set a password or disable the account if it is not needed." ;;
@@ -293,6 +295,7 @@ map_artifact_class() {  # map_artifact_class CATEGORY "MESSAGE DETAIL"
         process)     case "$t" in *DELETED*|*deleted*) echo "deleted-binary";; *) echo "process-commandline";; esac ;;
         users)       case "$t" in *sudo*|*wheel*|*admin*) echo "admin-group";; *) echo "account";; esac ;;
         network)     case "$t" in *hosts*) echo "hosts-file";; *DNS*|*resolv*) echo "dns-cache";; *) echo "network-connection";; esac ;;
+        kernelmods)  echo "kernel-driver" ;;
         indicators)  case "$t" in "ML model"*) echo "ml-model";; *writable*) echo "writable-path";; *) echo "temp-executable";; esac ;;
         sessions)    echo "logon-failure" ;;
         suid)        echo "suid" ;;
@@ -463,6 +466,10 @@ except Exception:
 # existing lead more credible, it does not make a new claim.
 correlate_findings() {
     local f2="$1" count=0
+    # relatedIds (schema 1.9): every pair a rule linked, both ways, one
+    # "id<TAB>other id" per line in a sidecar next to F2. Written whether or
+    # not the confidence changed: a finding already at 0.85 is still linked.
+    : > "$f2.related"
     if [ -s "$f2" ]; then
         local CORR_HIT; CORR_HIT="$(mktmp)"
         awk -F"$FSEP" -v GS="$GSEP" -v RULES="$CORRELATION_RULES" -v OFS="$FSEP" '
@@ -505,6 +512,7 @@ correlate_findings() {
                 }
             }
         ' "$f2" > "$CORR_HIT"
+        awk -F"$FSEP" '{ print $1 "\t" $6 }' "$CORR_HIT" | sort -u > "$f2.related"
         if [ -s "$CORR_HIT" ]; then
             local F2d CORR_DONE; F2d="$(mktmp)"; CORR_DONE="$(mktmp)"
             awk -F"$FSEP" -v OFS="$FSEP" -v DONE="$CORR_DONE" '
@@ -1585,11 +1593,78 @@ m_bashhistory() {
     return 0
 }
 
+# taint_letters N -> the letters of the taint bits set in N, in the kernel's
+# order (Documentation/admin-guide/tainted-kernels.rst): P F S R M B U D A W C
+# I O E L K X T N. Prints nothing for 0 or a value that is not a number.
+taint_letters() {
+    local v="$1" i out="" L="PFSRMBUDAWCIOELKXTN"
+    case "$v" in ''|*[!0-9]*) return 0 ;; esac
+    for ((i = 0; i < ${#L}; i++)); do
+        (( (v >> i) & 1 )) && out="$out${L:i:1}"
+    done
+    printf '%s' "$out"
+}
+
+# module_taints MODULES_FILE -> "name<TAB>flags" for each module that /proc/modules
+# (or a file in its format) marks with taint flags in parentheses, e.g. (OE).
+module_taints() {
+    awk '{ if (match($0, /\([A-Z]+\)[[:space:]]*$/)) { f = substr($0, RSTART + 1, RLENGTH - 1); sub(/\)[[:space:]]*$/, "", f); print $1 "\t" f } }' "$1" 2>/dev/null
+}
+
+# modules_without_file MODULES_FILE KO_LIST -> the names of loaded modules for
+# which no .ko file (of any compression) is in KO_LIST, one path per line.
+# Module names use "_" where file names may use "-": both are compared as "_".
+modules_without_file() {
+    awk 'FILENAME == ARGV[1] { n = $0; sub(/.*\//, "", n); sub(/\.ko(\.[a-z0-9]+)?$/, "", n); gsub(/-/, "_", n); have[n] = 1; next }
+         { m = $1; gsub(/-/, "_", m); if (!(m in have)) print $1 }' "$2" "$1" 2>/dev/null
+}
+
 m_kernelmods() {
     section "12 Kernel modules"
     have lsmod && lsmod >> "$REPORT" 2>/dev/null
     echo "-- tainted state --" >> "$REPORT"
-    cat /proc/sys/kernel/tainted 2>/dev/null >> "$REPORT"
+    local tv tl kname kflags kmiss kdir kn=0 klist
+    tv="$(cat /proc/sys/kernel/tainted 2>/dev/null)"
+    printf '%s\n' "${tv:-(not readable)}" >> "$REPORT"
+    tl="$(taint_letters "$tv")"
+    [ -n "$tl" ] && report "    taint flags: $tl"
+    case "$tl" in
+        *F*) add_finding "High" "kernelmods" "Kernel is tainted: a module was force-loaded (taint flags $tl)" \
+             "/proc/sys/kernel/tainted = $tv | A forced load skips the version check; it is how an incompatible or tampered module is pushed in. Find which module and who loaded it." "T1547.006" ;;
+    esac
+    # Per module: the flags /proc/modules shows in parentheses. Out-of-tree (O)
+    # and unsigned (E) are ordinary for vendor drivers (NVIDIA, VirtualBox, ZFS
+    # through DKMS); the finding names the module so the allowlist can keep
+    # the known ones quiet.
+    echo "-- modules with taint flags --" >> "$REPORT"
+    while IFS=$'\t' read -r kname kflags; do
+        [ -n "$kname" ] || continue
+        kn=$((kn + 1))
+        printf '    %-24s %s\n' "$kname" "$kflags" >> "$REPORT"
+        case "$kflags" in
+            *F*) add_finding "High" "kernelmods" "Kernel module was force-loaded: $kname ($kflags)" "/proc/modules flags $kflags | Find who loaded it and from where." "T1547.006" ;;
+            *E*|*O*) add_finding "Review" "kernelmods" "Kernel module is out-of-tree or unsigned: $kname ($kflags)" \
+                     "/proc/modules flags $kflags (O = out-of-tree, E = unsigned) | Vendor drivers built with DKMS look like this; a module nobody installed does too. Check which package owns it." "T1547.006" ;;
+        esac
+    done <<< "$(module_taints /proc/modules)"
+    [ "$kn" -eq 0 ] && report "    (none)"
+    # A loaded module with no file under /lib/modules for the running kernel
+    # was loaded from somewhere else (insmod of a file in /tmp is the usual
+    # rootkit shape). Skipped where /lib/modules is absent, as in a container.
+    echo "-- loaded modules with no file under /lib/modules --" >> "$REPORT"
+    kdir="/lib/modules/$(uname -r 2>/dev/null)"
+    if [ -d "$kdir" ] && [ -r /proc/modules ]; then
+        klist="$(find "$kdir" -type f -name '*.ko*' 2>/dev/null)"
+        while IFS= read -r kmiss; do
+            [ -n "$kmiss" ] || continue
+            report "    $kmiss"
+            add_finding "Review" "kernelmods" "Loaded kernel module has no file under $kdir: $kmiss" \
+                "The module is loaded but no $kmiss.ko is installed for this kernel. insmod from another folder (a temp folder is the usual rootkit shape) or a removed package does this. Check modinfo and the package manager." "T1014 T1547.006"
+        done <<< "$(modules_without_file /proc/modules <(printf '%s\n' "$klist"))"
+    else
+        add_note "kernelmods: $kdir is not present (a container, or a kernel without installed modules); loaded modules were not matched to files"
+    fi
+    add_stat "KernelModules" "$(grep -c . /proc/modules 2>/dev/null || echo 0)"
     return 0
 }
 
@@ -2191,7 +2266,7 @@ EOF
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
         printf '  "version": "%s",\n' "$VERSION"
-        printf '  "schemaVersion": "1.8",\n'
+        printf '  "schemaVersion": "1.9",\n'
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
         printf '  "os": "%s",\n' "$(json_escape "$os")"
@@ -2274,7 +2349,7 @@ EOMS
     {
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
-        printf '  "schemaVersion": "1.8",\n'
+        printf '  "schemaVersion": "1.9",\n'
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
         printf '  "caseId": "%s",\n' "$(json_escape "$CASE_ID")"
@@ -2352,6 +2427,15 @@ _emit_findings_json() {  # $1 = F2 path
     local fmod fts fpaths fcr find_ facls pathsjson fpr fch evj evsec evfile
     evfile="$(basename "$REPORT")"
     [ -s "$f2" ] || return 0
+    # relatedIds from the correlation sidecar (see correlate_findings).
+    local -A frel=()
+    local _ra _rb relj
+    if [ -s "$f2.related" ]; then
+        while IFS=$'\t' read -r _ra _rb; do
+            [ -n "$_ra" ] && [ -n "$_rb" ] || continue
+            frel[$_ra]="${frel[$_ra]:+${frel[$_ra]},}\"$(json_escape "$_rb")\""
+        done < "$f2.related"
+    fi
     while IFS="$FSEP" read -r fid fs fc fm fd ft fconf fsup freason fioc fmod fts fpaths fcr find_ facls; do
         [ $first -eq 1 ] && first=0 || printf ','
         if [ -n "$ft" ]; then
@@ -2380,11 +2464,12 @@ EOF
         if [ -n "$evsec" ] && [ -n "$evfile" ]; then
             evj="[{\"file\":\"$(json_escape "$evfile")\",\"section\":\"$(json_escape "$evsec")\"}]"
         else evj="[]"; fi
-        printf '{"id":"%s","severity":"%s","category":"%s","technique":%s,"message":"%s","detail":"%s","confidence":%s,"confidenceReason":"%s","suppressed":%s,"suppressReason":"%s","iocMatch":%s,"iocIndicator":"%s","module":"%s","artifactClass":"%s","collected_at":"%s","paths":%s,"fingerprint":"%s","contentHash":"%s","evidence":%s,"recommendation":"%s"}' \
+        relj="[${frel[$fid]:-}]"
+        printf '{"id":"%s","severity":"%s","category":"%s","technique":%s,"message":"%s","detail":"%s","confidence":%s,"confidenceReason":"%s","suppressed":%s,"suppressReason":"%s","iocMatch":%s,"iocIndicator":"%s","module":"%s","artifactClass":"%s","collected_at":"%s","paths":%s,"fingerprint":"%s","contentHash":"%s","evidence":%s,"recommendation":"%s","relatedIds":%s}' \
             "$(json_escape "$fid")" "$(json_escape "$fs")" "$(json_escape "$fc")" "$techjson" \
             "$(json_escape "$fm")" "$(json_escape "$fd")" "$fconf" "$(json_escape "$fcr")" \
             "${fsup:-false}" "$(json_escape "$freason")" "$fioc" "$(json_escape "$find_")" \
-            "$(json_escape "$fmod")" "$(json_escape "${facls:-unknown}")" "$(json_escape "$fts")" "$pathsjson" "$fpr" "$fch" "$evj" "$(json_escape "$(recommendation_for "$fc")")"
+            "$(json_escape "$fmod")" "$(json_escape "${facls:-unknown}")" "$(json_escape "$fts")" "$pathsjson" "$fpr" "$fch" "$evj" "$(json_escape "$(recommendation_for "$fc")")" "$relj"
     done < "$f2"
 }
 

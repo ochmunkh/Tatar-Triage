@@ -12,13 +12,13 @@ Compared: heading counts per level, table rows, fenced code blocks.
 
 Usage:  python3 .github/scripts/check_readme_parity.py --pairs          every EN/MN file pair
         python3 .github/scripts/check_readme_parity.py EN.md MN.md     one pair
-        python3 .github/scripts/check_readme_parity.py linux/README.md  a file with both halves
+        python3 .github/scripts/check_readme_parity.py FILE.md          a file with both halves
 Exit :  0 in sync, 1 drifted, 2 could not read the file / find the sections.
 
-The accepted asymmetry is PER FILE (see ACCEPTED_DELTA): README.md carries a
-recorded English-only surplus, linux/README.md is a 1:1 mirror. A file that is
-not listed is held to an exact mirror, which is the right default -- a new
-bilingual document should not inherit another one's backlog.
+The accepted asymmetry is PER FILE (see ACCEPTED_DELTA). A file that is not
+listed is held to an exact mirror, which is the right default -- a new
+bilingual document should not inherit another one's backlog. linux/README.md
+kept both halves in one file until 1.16.0; it is now a pair like the rest.
 """
 
 import re
@@ -81,18 +81,7 @@ LABELS = {
 # Keyed by the file's repo-relative path. A file that is NOT listed is held to
 # an exact mirror (all zeros), so a new bilingual document starts with no
 # backlog instead of silently inheriting this one's.
-ACCEPTED_DELTA_BY_FILE = {
-    # Written 2026-09-30 as a full mirror: the Linux collector had no Mongolian
-    # documentation at all, which docs/TRANSLATION_NEEDED.md called the largest
-    # genuine gap in the repo -- a Mongolian-speaking responder on a Linux host
-    # was the only user of this toolkit with nothing in their language. Starting
-    # it at zero is the point; there is no backlog to record.
-    "linux/README.md": {
-        "headings": 0,
-        "table_rows": 0,
-        "code_blocks": 0,
-    },
-}
+ACCEPTED_DELTA_BY_FILE = {}
 NO_DELTA = {k: 0 for k in LABELS}
 
 
@@ -125,6 +114,7 @@ PAIRS = [
     ("docs/OPERATIONS.md", "docs/OPERATIONS.mn.md"),
     ("docs/AFTER-COLLECTION.md", "docs/AFTER-COLLECTION.mn.md"),
     ("docs/TOOLS.md", "docs/TOOLS.mn.md"),
+    ("linux/README.md", "linux/README.mn.md"),
 ]
 # Recorded English-only / Mongolian-only surplus per PAIR (EN minus MN). Zero is
 # an exact mirror, the default. The README was split by language and by topic

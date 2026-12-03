@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-S0JTFvPpWS52wLbrE2dRdkZjMw1uQ3yiRN8+rzE+2wQ='; style-src 'sha256-J51LYcle+EG1wgN7YSRDK8yC2TSujFvaYtq/Sq789Oc='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MXej8nIM6XG4QWrDbN5U3sU4r8w1yPkGwrJlZTrWA8A='; style-src 'sha256-BdAKRwyuSdF7fnSoE8wBbxNqNqkVVKVFfVB28WgkK2Q='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -52,7 +52,11 @@ ul.paths{margin:4px 0;padding-left:20px;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;margin-top:6px}
 th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-size:13px}
 .foot{font-size:13px;border-top:1px solid var(--bd);margin-top:18px}
-.foot b{color:var(--ac);float:right;letter-spacing:.1em}</style>
+.foot b{color:var(--ac);float:right;letter-spacing:.1em}
+.btn2{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+.df-new{color:var(--ok)}.df-changed{color:var(--rv)}
+button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-radius:6px;padding:0 8px;margin:2px 6px 2px 0;cursor:pointer;font:inherit;font-size:13px}
+#diff h3{margin:0 0 8px;font-size:15px}</style>
 </head>
 <body>
 <header class="top">
@@ -64,15 +68,19 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
     <label for="file" class="btn">Choose a file</label>
     <input id="file" type="file" accept=".json,application/json" class="hidden">
     <span class="muted">or drop it here</span>
+    <label for="base" id="baseLbl" class="btn btn2 hidden">Compare with an earlier scan</label>
+    <input id="base" type="file" accept=".json,application/json" class="hidden">
     <p id="msg" class="msg" role="status"></p>
   </section>
   <section id="summary" class="panel hidden" aria-label="Run summary"></section>
+  <section id="diff" class="panel hidden" aria-label="Compared with an earlier scan"></section>
   <section id="controls" class="panel hidden" aria-label="Filters">
     <label>Search <input id="q" type="search" autocomplete="off"></label>
     <label>Severity <select id="fsev"></select></label>
     <label>Confidence <select id="fconf"></select></label>
     <label>Module <select id="fmod"></select></label>
     <label>Class <select id="fcls"></select></label>
+    <label id="fdiffLbl" class="hidden">Change <select id="fdiff"></select></label>
     <label class="check"><input id="fsup" type="checkbox"> show suppressed</label>
     <span id="count" class="muted"></span>
   </section>
@@ -184,6 +192,13 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
   "look": "The jump list files under the filesystem artifacts; parse them on your own machine and compare with the timeline.",
   "benign": "Recent-file history of normal work.",
   "escalate": "Entries for files that no longer exist or that sit in unusual folders show activity that has since been cleaned up."
+ },
+ "kernel-driver": {
+  "title": "Kernel driver or module",
+  "ask": "Who installed this driver, when, and is it meant to be on this host?",
+  "look": "The path, state and signature in the finding; its hash against a known-vulnerable driver list (LOLDrivers) on your own machine; the service or package that owns it.",
+  "benign": "Vendor drivers for graphics, virtualisation and storage are often out-of-tree on Linux; developer machines may run with test signing on purpose.",
+  "escalate": "A driver loading from a user or temp folder, a known-vulnerable signed driver, a forced or unsigned module nobody installed, or signing turned off without a reason: keep the evidence and treat the host as compromised at kernel level."
  },
  "logon-failure": {
   "title": "Failed logons",
@@ -425,7 +440,7 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
   var SEV_ORDER = { High: 0, Review: 1 };
   var LV_ORDER = { IOC: 0, Correlated: 1, High: 2, Review: 3 };
   var TECH_RE = /^T\d{4}(\.\d{3})?$/;
-  var state = { doc: null, items: [], truncated: 0 };
+  var state = { doc: null, base: null, items: [], truncated: 0 };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -548,6 +563,7 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
     var sm = el('summary');
     sm.appendChild(el('span', 'chip sev-' + (it.sev === 'High' ? 'High' : 'Review'), it.sev || 'Review'));
     sm.appendChild(el('span', 'chip lv-' + it.lv, it.lv));
+    if (it.df === 'new' || it.df === 'changed') { sm.appendChild(el('span', 'chip df-' + it.df, it.df)); }
     sm.appendChild(el('span', 'cls', it.cls));
     sm.appendChild(el('span', 'fmsg', it.msg));
     d.appendChild(sm);
@@ -564,7 +580,23 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
     m('Why this confidence', s(f.confidenceReason, 300));
     if (it.sup) { m('Suppressed by allowlist', s(f.suppressReason, 300) || 'yes'); }
     if (f.iocMatch === true) { m('IOC indicator', s(f.iocIndicator, 200)); }
+    m('Fingerprint', s(f.fingerprint, 40));
+    var evs = Array.isArray(f.evidence) ? f.evidence : [];
+    m('Evidence', evs.slice(0, 10).filter(function (e) { return e && typeof e === 'object'; }).map(function (e) { return s(e.file, 200) + (e.section ? ', section ' + s(e.section, 200) : ''); }).join('; '));
     b.appendChild(meta);
+    var rel = Array.isArray(f.relatedIds) ? f.relatedIds.filter(function (r) { return typeof r === 'string'; }) : [];
+    if (rel.length) {
+      var rp = el('p');
+      rp.appendChild(el('span', 'muted', 'Linked by correlation: '));
+      rel.slice(0, 20).forEach(function (r) {
+        var id = s(r, 40);
+        var bt = el('button', 'rel', id);
+        bt.type = 'button';
+        bt.addEventListener('click', function () { showId(id); });
+        rp.appendChild(bt);
+      });
+      b.appendChild(rp);
+    }
     var paths = Array.isArray(f.paths) ? f.paths : [];
     if (paths.length) {
       b.appendChild(el('div', 'muted', 'Paths named by this finding'));
@@ -609,7 +641,7 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
 
   function apply() {
     var q = $('q').value.toLowerCase();
-    var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, showSup = $('fsup').checked;
+    var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, fd = $('fdiff').value, showSup = $('fsup').checked;
     var list = $('list');
     list.textContent = '';
     var shown = 0, hiddenSup = 0;
@@ -619,6 +651,7 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
       if (fc && it.lv !== fc) { return; }
       if (fm && it.mod !== fm) { return; }
       if (fl && it.cls !== fl) { return; }
+      if (fd && it.df !== fd) { return; }
       if (q && it.hay.indexOf(q) < 0) { return; }
       list.appendChild(card(it));
       shown++;
@@ -643,7 +676,10 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
         cls: s(f.artifactClass, 60) || 'unknown',
         msg: s(f.message, 600),
         detail: s(f.detail, MAX_TEXT),
-        sup: f.suppressed === true
+        sup: f.suppressed === true,
+        fp: s(f.fingerprint, 40),
+        ch: s(f.contentHash, 40),
+        df: ''
       };
       it.hay = (it.msg + ' ' + it.detail + ' ' + it.cls + ' ' + it.mod + ' ' + s(f.id, 40) + ' ' + (Array.isArray(f.paths) ? f.paths.map(function (p) { return s(p, 400); }).join(' ') : '')).toLowerCase();
       return it;
@@ -662,9 +698,74 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
     fillSelect($('fcls'), 'any', uniq(state.items.map(function (i) { return i.cls; })));
     $('q').value = '';
     $('fsup').checked = false;
+    state.base = null;
+    computeDiff();
+    $('baseLbl').classList.remove('hidden');
     $('controls').classList.remove('hidden');
     apply();
   }
+  // Comparison with an earlier scan of the same host, by fingerprint (schema
+  // 1.7): new, changed (same fingerprint, different contentHash), unchanged,
+  // and gone (in the earlier scan only). The same rule as tools/tatar-diff.py,
+  // in this page, on the analyst's machine.
+  function computeDiff() {
+    var p = $('diff');
+    p.textContent = '';
+    if (!state.base) {
+      state.items.forEach(function (it) { it.df = ''; });
+      p.classList.add('hidden');
+      $('fdiffLbl').classList.add('hidden');
+      $('fdiff').value = '';
+      return;
+    }
+    var barr = Array.isArray(state.base.findings) ? state.base.findings.slice(0, MAX_FINDINGS) : [];
+    var bmap = {}, cur = {};
+    barr.forEach(function (f) { if (f && typeof f === 'object' && typeof f.fingerprint === 'string') { bmap[f.fingerprint] = f; } });
+    var n = { 'new': 0, changed: 0, unchanged: 0, unknown: 0 };
+    state.items.forEach(function (it) {
+      if (!it.fp) { it.df = 'unknown'; }
+      else if (!Object.prototype.hasOwnProperty.call(bmap, it.fp)) { it.df = 'new'; }
+      else if (s(bmap[it.fp].contentHash, 40) !== it.ch) { it.df = 'changed'; }
+      else { it.df = 'unchanged'; }
+      if (it.fp) { cur[it.fp] = 1; }
+      n[it.df]++;
+    });
+    var gone = barr.filter(function (f) { return f && typeof f === 'object' && typeof f.fingerprint === 'string' && !Object.prototype.hasOwnProperty.call(cur, f.fingerprint); });
+    p.appendChild(el('h3', '', 'Compared with an earlier scan'));
+    var dl = el('dl', 'kv');
+    kv(dl, 'Earlier scan', (s(state.base.host, 200) || '-') + ', ' + (s(state.base.started || state.base.generated, 60) || 'time unknown'));
+    kv(dl, 'New', String(n['new']));
+    kv(dl, 'Changed', String(n.changed));
+    kv(dl, 'Unchanged', String(n.unchanged));
+    kv(dl, 'Gone', String(gone.length));
+    p.appendChild(dl);
+    if (s(state.base.host, 200) !== s(state.doc.host, 200)) {
+      p.appendChild(el('p', 'warn', 'The two files are from different hosts. A fingerprint names a finding on one host; across hosts, "new" only means "not on the other host".'));
+    }
+    if (n.unknown) {
+      p.appendChild(el('p', 'warn', n.unknown + ' finding(s) carry no fingerprint (a collector older than 1.9.0) and cannot be compared.'));
+    }
+    if (gone.length) {
+      p.appendChild(el('div', 'muted', 'In the earlier scan only (no longer raised, or no longer present):'));
+      var ul = el('ul', 'paths');
+      gone.slice(0, 200).forEach(function (f) { ul.appendChild(el('li', '', '[' + s(f.severity, 20) + '] ' + s(f.message, 400))); });
+      p.appendChild(ul);
+      if (gone.length > 200) { p.appendChild(el('p', 'muted', (gone.length - 200) + ' more not listed.')); }
+    }
+    p.classList.remove('hidden');
+    fillSelect($('fdiff'), 'any', ['new', 'changed', 'unchanged']);
+    $('fdiffLbl').classList.remove('hidden');
+  }
+
+  function showId(id) {
+    ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff'].forEach(function (x) { $(x).value = ''; });
+    $('q').value = id;
+    $('fsup').checked = true;
+    apply();
+    var c = $('list').firstChild;
+    if (c) { c.open = true; c.scrollIntoView(); }
+  }
+
 
   function readFile(file) {
     if (!file) { return; }
@@ -679,12 +780,29 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
     });
   }
 
+  function readBase(file) {
+    if (!file || !state.doc) { return; }
+    if (file.size > MAX_BYTES) { setMsg('That file is larger than 100 MB; it was not opened.', true); return; }
+    file.text().then(function (text) {
+      var doc;
+      try { doc = JSON.parse(text); } catch (e) { throw new Error('The earlier scan is not valid JSON.'); }
+      if (!doc || !Array.isArray(doc.findings)) { throw new Error('The earlier scan has no "findings" array.'); }
+      state.base = doc;
+      computeDiff();
+      apply();
+      setMsg('Compared with ' + s(file.name, 120) + '.', false);
+    }).catch(function (e) {
+      setMsg(s(e && e.message ? e.message : 'Could not open the file.', 200), true);
+    });
+  }
+
   $('file').addEventListener('change', function (e) { readFile(e.target.files && e.target.files[0]); });
+  $('base').addEventListener('change', function (e) { readBase(e.target.files && e.target.files[0]); e.target.value = ''; });
   var drop = $('drop');
   ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
   drop.addEventListener('drop', function (e) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
-  ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fsup'].forEach(function (id) { $(id).addEventListener('input', apply); $(id).addEventListener('change', apply); });
+  ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff', 'fsup'].forEach(function (id) { $(id).addEventListener('input', apply); $(id).addEventListener('change', apply); });
   // Test hook is deliberately absent: the page exposes nothing to its own scripts.
 })();</script>
 </body>

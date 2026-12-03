@@ -38,3 +38,7 @@ windows	indicators	Unsigned or untrusted binary in a user folder (unsigned): C:\
 windows	indicators	ML model file runs code when loaded (pickle calls os.system): C:\Users\a\Downloads\m.pt	-	ml-model	the model file, not the folder it sits in
 linux	indicators	ML model chat template reaches Python internals (__class__): /home/a/.cache/huggingface/x/tokenizer_config.json	-	ml-model	same class on Linux
 linux	indicators	ML model chat template carries command or instruction text (curl -): /home/a/Downloads/writable/m.gguf	-	ml-model	a path that says writable does not make it a writable-path finding
+windows	drivers	Kernel driver loads from a user-writable folder: gdrv	C:\Windows\Temp\gdrv.sys | state Running	kernel-driver	a driver, wherever it sits, is a kernel-driver finding
+windows	drivers	Driver signature enforcement weakened: test signing is on	-	kernel-driver	the signing policy is about drivers too
+linux	kernelmods	Kernel module is out-of-tree or unsigned: evil (OE)	-	kernel-driver	one class for both editions
+linux	kernelmods	Loaded kernel module has no file under /lib/modules/6.8.0: evil	insmod from a temp folder	kernel-driver	a temp path in the detail does not make it a temp-executable

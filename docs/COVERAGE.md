@@ -43,6 +43,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Interactive activity | Recycle Bin | Report (`recyclebin.csv`) |
 | Interactive activity | UserAssist, MUICache, RunMRU, mark-of-the-web | Report, and Judged for the executables that came from the internet (current user only) |
 | Interactive activity | Office documents with a VBA macro (Downloads, Desktop, Documents, Temp, startup folders) | Judged from the bytes (`vbaProject.bin`, `_VBA_PROJECT`); never opened |
+| System configuration | Kernel drivers (running and auto-start) | Judged: loaded from a user-writable or shared folder, no valid signature, file missing; test signing, disabled integrity checks and a disabled vulnerable-driver blocklist; hashed for a known-vulnerable driver feed |
 | Interactive activity | Binaries in Downloads, Desktop, Public, the Startup folder and temp | Judged for an unsigned, self-signed or untrusted Authenticode signature (150 files at most) |
 | Applications | Machine-learning model files (Downloads, Desktop, Hugging Face, Ollama and LM Studio caches) | Judged from the bytes: a pickle that calls a command-running function, a chat template that reaches Python internals or carries command text; never loaded |
 | Interactive activity | Windows Timeline (activities cache), Search index, RDP bitmap cache, Office autosave | No |
@@ -78,7 +79,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | System configuration | passwd, group, `sshd_config` | Report (sshd settings: the key ones only) |
 | System configuration | sudoers | Judged for `NOPASSWD`; a note says so when the file is not readable without root |
 | System configuration | shadow | Judged for empty passwords; not copied |
-| System configuration | Kernel modules | Report (`lsmod`) |
+| System configuration | Kernel modules | Report (`lsmod`), and Judged from `/proc/sys/kernel/tainted` and `/proc/modules`: a forced, out-of-tree or unsigned module, or one with no file under `/lib/modules` |
 | System configuration | `ld.so.preload` | Judged (High) when it names a library |
 | System configuration | PAM, sysctl, fstab, packages sources, kernel module restrictions | No |
 | System configuration | Critical-file integrity | SHA-256 of passwd, shadow, group, sudoers, crontab, `sshd_config` |
