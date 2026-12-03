@@ -65,7 +65,7 @@ Mongolian way in to the two security pages below.
 | Low | `docs/VALIDATION.md` | 4,264 | Measured runs on real and sandboxed hosts. A record, read by reviewers. |
 | Low | `docs/COVERAGE.md` | 1,369 | What each edition collects, side by side. |
 | Low | `docs/COMPARISON.md` | 598 | How the tool compares with other collectors. |
-| Low | `docs/DESIGN-artifact-engine.md` | 520 | A design note for contributors. |
+| Low | `docs/DESIGN-artifact-engine.md` | 520 | A design note for contributors; the engine was decided against in 1.16, so translating it has the lowest value. |
 
 ## Deliberately *not* a gap
 

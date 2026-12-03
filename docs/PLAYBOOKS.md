@@ -61,6 +61,11 @@ Escalate when the same finding is on more than one host, when the file or entry 
 2. Check whether it was opened or run afterwards (`useractivity` and `prefetch` on Windows).
 3. A downloaded executable that was then run is worth more attention than a document that was only saved.
 
+### drivers
+1. Hash the driver and compare it, on your own machine, with a known-vulnerable driver list such as LOLDrivers; `binary_hashes.txt` holds every running and auto-start driver.
+2. Find the service that loads it, who installed it and when (the service key, the install log, the timeline).
+3. A driver loading from a user or temp folder, a known-vulnerable signed driver, or signing turned off without a reason: escalate and treat the host as compromised at kernel level.
+
 ### network
 1. Compare the entry with what this host is meant to use; a hosts-file override or a changed resolver can redirect traffic.
 2. Read `hosts.txt`, `dns_cache.txt` and `ipconfig.txt` together.
@@ -104,6 +109,11 @@ Review the evidence section named in the finding and confirm with the owner whet
 ### bashhistory
 1. Read the surrounding commands and timestamps for downloads, credential use and cleanup.
 2. Remember that history is the user's own record and can be edited or turned off.
+
+### kernelmods
+1. Find which package owns the module (`dpkg -S`, `rpm -qf` on its file) and whether it is meant to be loaded.
+2. Compare its file with the vendor build before unloading anything; unloading destroys the state you are looking at.
+3. A force-loaded module, or a loaded module with no file under `/lib/modules` that nobody installed: escalate.
 
 ### context
 1. Confirm whether this host is meant to run containers or is inside one.

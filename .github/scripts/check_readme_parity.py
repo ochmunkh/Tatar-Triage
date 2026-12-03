@@ -115,6 +115,11 @@ PAIRS = [
     ("docs/AFTER-COLLECTION.md", "docs/AFTER-COLLECTION.mn.md"),
     ("docs/TOOLS.md", "docs/TOOLS.mn.md"),
     ("linux/README.md", "linux/README.mn.md"),
+    ("docs/IOC-FEEDS.md", "docs/IOC-FEEDS.mn.md"),
+    ("docs/PLAYBOOKS.md", "docs/PLAYBOOKS.mn.md"),
+    ("docs/WALKTHROUGH.md", "docs/WALKTHROUGH.mn.md"),
+    ("docs/REPORTING.md", "docs/REPORTING.mn.md"),
+    ("docs/SECURITY-MODEL.md", "docs/SECURITY-MODEL.mn.md"),
 ]
 # Recorded English-only / Mongolian-only surplus per PAIR (EN minus MN). Zero is
 # an exact mirror, the default. The README was split by language and by topic

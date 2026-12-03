@@ -1,7 +1,11 @@
 # Design: declarative artifacts and packs
 
-Status: design only, not implemented. Written down so the work can start from a
-fixed set of constraints instead of from a blank page.
+Status: **decided against (2026-12-02), not implemented.** An engine that runs
+checks from definitions widens what the collector can be made to do, and that
+pulls against the rules it keeps: fast, no administrator rights, nothing an
+antivirus reacts to, nothing that detects the collector itself, offline,
+read-only. New checks keep being added as code, with tests and a gate. The note
+stays as the record of the constraints that were weighed.
 
 ## Why
 

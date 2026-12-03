@@ -20,7 +20,7 @@ collector-т суугаагүй: холболт ч, сүлжээний дууд�
 | `findings.json` дахь technique id | ATT&CK матриц дээрх хамрах хүрээг харах | `tools/tatar-navigator.py`, дараа нь layer-ийг ATT&CK Navigator-т ачаална |
 | `binary_hashes.txt` | hash-ийг threat intelligence-тэй тулгах | lookup үйлчилгээ эсвэл өөрийн hash жагсаалт (файл нь энгийн `hash  path`) |
 | `external_ips.txt` | хостын холбогдож байсан нийтийн хаягийг шалгах | reputation үйлчилгээ эсвэл өөрийн жагсаалт (файл нь `address<TAB>port<TAB>process (PID)`); онлайн шалгалт бүрийг эхлээд харилцагчтай тохир |
-| `EventLogs\*.evtx` (`-ExportEvtx`-ээс) | бүтэн логийг унших, шүүх, ан хийх | EVTX задлагч, эсвэл EVTX уншдаг хэрэгслээр ажиллуулах Sigma дүрэм |
+| `EventLogs\*.evtx` (`-ExportEvtx`-ээс) | бүтэн логийг унших, шүүх, агнах (hunting) | EVTX задлагч, эсвэл EVTX уншдаг хэрэгслээр ажиллуулах Sigma дүрэм |
 | `RegistryHives\` (`-CollectHives`-ээс) | registry шинжилгээ | registry viewer эсвэл registry задлагч |
 | `MFT\` | файлын системийн timeline | MFT задлагч |
 | санах ойн image (`-MemoryDump`-аас) | санах ойн шинжилгээ | memory forensics framework |

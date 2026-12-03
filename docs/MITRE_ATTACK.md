@@ -278,7 +278,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `motw` | Интернетээс ирснийг заасан Zone.Identifier-тэй executable/контейнер, URL-тай нь | T1189 Drive-by Compromise · T1566.001 Spearphishing Attachment |
 | `motw` | VBA macro агуулсан Office баримт, байтаар нь танисан (хэзээ ч нээгдэхгүй) | T1204.002 User Execution: Malicious File · T1566.001 Spearphishing Attachment |
 | `indicators` | Downloads, Desktop, Public, Startup хавтас эсвэл temp дахь гарын үсэггүй, өөрөө гарын үсэг зурсан эсвэл итгэгдээгүй binary (гарын үсгийг уншина, файлыг хэзээ ч ажиллуулахгүй) | T1204.002 User Execution: Malicious File |
-| `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг, команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
+| `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг эсвэл команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
 | `useractivity` | Jump List-д UNC замаар нээсэн зүйл | T1021.002 SMB / Windows Admin Shares |
 
 #### Collection / C2 / Impact / Access
@@ -315,7 +315,7 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `bashhistory` | Анхаарал татах shell-ийн түүхийн команд (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | Бүх хэрэглэгч бичиж чадах системийн файл | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | `/tmp`, `/dev/shm`, `/var/tmp` доторх гүйцэтгэх файл | T1036 Masquerading |
-| `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг, команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
+| `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг эсвэл команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
 | `process` · `bashhistory` | Command line эсвэл shell-ийн түүх дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
 | `kernelmods` | Хүчээр ачаалсан, tree-ээс гадуурх эсвэл гарын үсэггүй kernel module; `/lib/modules`-д файлгүй ачаалагдсан module | T1547.006 Kernel Modules and Extensions · T1014 Rootkit |
 | `containers` | TATAR container ДОТОР ажиллаж байна (finding-ийн ангилал `context`) | T1610 Deploy Container |

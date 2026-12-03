@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+- **A stray carriage return in `Tatar.ps1`.** One blank line ended in two carriage returns, so Git stored the file with mixed line endings and the released copy differed by one byte from a checkout. No behaviour changed.
+
+### Documentation
+- **Mongolian review of every operator page.** Twelve wording fixes (a misspelt verb, an invented noun for "persistence", "ангилалаар" for "ангиллаар", and others), the informal "чи" replaced by "та" where four pages addressed the reader informally, and the new 1.15 and 1.16 paragraphs rewritten where they read as translated. No mixed Latin and Cyrillic letters, untranslated English sentences or missing suffix hyphens were found.
+- `docs/PLAYBOOKS.md` (English and Mongolian) gains the `drivers` and `kernelmods` playbooks, which had recommendations in the collectors but no page.
+- `check_readme_parity.py --pairs` now also holds IOC-FEEDS, PLAYBOOKS, WALKTHROUGH, REPORTING and SECURITY-MODEL to an exact mirror; all five already were.
+- `docs/DESIGN-artifact-engine.md` records that the engine was decided against, and why.
+
 ## [1.16.0] — 2026-12-03
 
 ### Added
