@@ -30,8 +30,8 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Execution | Amcache.hve | Copy, best effort (locked on a live host); not parsed |
 | Execution | SRUM database, SuperFetch, recent file cache, CCM RUA, crash dumps, Java cache, startup info | No (SRUM and Amcache are the admin and shadow-copy trade-off the project declined for the rest of this module) |
 | Execution | CIM repository | No (WMI event subscriptions are read live and judged, which is the part of it that matters most) |
-| Persistence | Scheduled tasks | Report: non-Microsoft tasks |
-| Persistence | Startup folders, Run keys, autoruns | Report |
+| Persistence | Scheduled tasks | Report: non-Microsoft tasks; Judged when a task starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin |
+| Persistence | Startup folders, Run keys, autoruns | Judged when an entry starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin, Report otherwise; Sysinternals Autoruns output only when the tool is supplied |
 | Persistence | WMI event subscriptions | Judged |
 | Persistence | IFEO, AppInit, Winlogon and similar ASEP values | Judged |
 | Persistence | BITS jobs (`Get-BitsTransfer`, current user) | Judged when a job runs a program on completion; read only when the BITS service is already running (asking a stopped service would start it); the queue database itself is not copied |
@@ -41,7 +41,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Interactive activity | Jump Lists | Report per file, and Judged for items opened over the network; the application ID is not decoded |
 | Interactive activity | Recent files | Copy |
 | Interactive activity | Recycle Bin | Report (`recyclebin.csv`) |
-| Interactive activity | UserAssist, MUICache, RunMRU, mark-of-the-web | Report, and Judged for the executables that came from the internet (current user only) |
+| Interactive activity | UserAssist, MUICache, RunMRU, mark-of-the-web | Report, and Judged (current user only): a script or unusual executable started from the shell (UserAssist), one that is no longer on disk (MUICache), a command typed into the Run dialog (RunMRU), an executable that came from the internet (mark-of-the-web) |
 | Interactive activity | Office documents with a VBA macro (Downloads, Desktop, Documents, Temp, startup folders) | Judged from the bytes (`vbaProject.bin`, `_VBA_PROJECT`); never opened |
 | System configuration | Kernel drivers (running and auto-start) | Judged: loaded from a user-writable or shared folder, no valid signature, file missing; test signing, disabled integrity checks and a disabled vulnerable-driver blocklist; hashed for a known-vulnerable driver feed |
 | Interactive activity | Binaries in Downloads, Desktop, Public, the Startup folder and temp | Judged for an unsigned, self-signed or untrusted Authenticode signature (150 files at most) |

@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - `docs/PLAYBOOKS.md` (English and Mongolian) gains the `drivers` and `kernelmods` playbooks, which had recommendations in the collectors but no page.
 - `check_readme_parity.py --pairs` now also holds IOC-FEEDS, PLAYBOOKS, WALKTHROUGH, REPORTING and SECURITY-MODEL to an exact mirror; all five already were.
 - `docs/DESIGN-artifact-engine.md` records that the engine was decided against, and why.
+- `docs/COVERAGE.md` understated three Windows rows: Run keys, Startup folders and scheduled tasks are judged when they start a program from a risky folder (since 1.11), and UserAssist, MUICache and RunMRU raise findings, not only reports. A reader comparing tools from that page saw "Report" where the collector judges.
 
 ## [1.16.0] — 2026-12-03
 
