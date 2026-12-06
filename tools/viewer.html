@@ -209,7 +209,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
  },
  "lsa-package": {
   "title": "LSA package",
-  "ask": "Is this authentication or security package a known vendor component?",
+  "ask": "Is this authentication or security package a known vendor component? For WDigest, who turned UseLogonCredential on?",
   "look": "The registry value named in the finding and the DLL it loads: path, signer, file times.",
   "benign": "Smart-card and single-sign-on products load their own packages.",
   "escalate": "An unsigned package, or one in a user-writable folder, can read credentials. Escalate immediately and treat credentials on the host as exposed."
@@ -282,7 +282,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
   "ask": "Which program does this URL scheme launch?",
   "look": "The registry entry and program named in the finding: path, signer, file times.",
   "benign": "Applications register their own schemes.",
-  "escalate": "A handler pointing at a script host or a user-writable folder is a lead."
+  "escalate": "A handler pointing at a script host or a user-writable folder is a lead. An ms-settings, mscfile or exefile handler under HKCU is the fodhelper / eventvwr UAC bypass: escalate."
  },
  "rdp": {
   "title": "Remote desktop evidence",

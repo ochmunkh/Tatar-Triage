@@ -35,18 +35,23 @@ technique without raising a finding for it.
 | Module | Evidence | Technique |
 |---|---|---|
 | `persistence` | HKCU/HKLM Run / RunOnce keys, Startup | T1547.001 Registry Run Keys / Startup Folder |
+| `persistence` | `RunOnceEx` entries; a script (`.vbs`, `.bat`, `.ps1` and similar) in either Startup folder | T1547.001 Registry Run Keys / Startup Folder |
 | `persistence` | Run key, Startup folder or scheduled task starting from `Users\Public`, `Windows\Temp`, user Temp, Downloads, Recycle Bin | T1547.001 · T1053.005 Scheduled Task |
 | `persistence` | BITS job that runs a program on completion | T1197 BITS Jobs |
 | `persistence` | PowerShell profile with download or decode patterns | T1546.013 PowerShell Profile |
 | `firewall` | Defender real-time protection off; exclusions on risky folders | T1685 Disable or Modify Tools |
+| `eventlogs` | What Microsoft Defender itself detected (events 1116, 1117), one finding per threat and path | none: the antivirus's verdict, not a technique |
 | `persistence` | Non-Microsoft scheduled tasks | T1053.005 Scheduled Task |
 | `services` | Service name / binary / start mode | T1543.003 Windows Service |
 | `lateral` | WMI event subscription persistence | T1546.003 WMI Event Subscription |
 | `persistence` | Image File Execution Options (IFEO) debugger; SilentProcessExit monitor | T1546.012 IFEO Injection |
 | `persistence` | `AppInit_DLLs` | T1546.010 AppInit DLLs |
 | `persistence` | `AppCertDLLs` | T1546.009 AppCert DLLs |
-| `persistence` | Winlogon `Shell` / `Userinit` | T1547.004 Winlogon Helper DLL |
+| `persistence` | Winlogon `Shell` / `Userinit` (HKLM, and HKCU, where any value is a lead) | T1547.004 Winlogon Helper DLL |
 | `persistence` | LSA authentication / notification packages | T1547.005 Security Support Provider · T1556.002 Password Filter DLL |
+| `persistence` | LSA security package (`Lsa` or `Lsa\OSConfig`) that is not a Windows one, judged by its DLL's signature | T1547.005 Security Support Provider |
+| `persistence` | WDigest `UseLogonCredential = 1` (logon passwords kept in LSASS) | T1112 Modify Registry · T1003.001 LSASS Memory |
+| `persistence` | Service installed (event 7045) that runs a shell or script host, starts from a user-writable folder, or carries a credential dump or encoded URL | T1543.003 Windows Service |
 | `persistence` | Print Processors / Monitors | T1547.012 Print Processors |
 | `persistence` | COM hijack — a CLSID registered under **both** HKCU and HKLM | T1546.015 COM Hijacking |
 | `persistence` | netsh helper DLL in a user-writable location | T1546.007 Netsh Helper DLL |
@@ -59,6 +64,7 @@ technique without raising a finding for it.
 | `privesc` | Unquoted service paths with spaces | T1574.009 Path Interception (unquoted path) |
 | `privesc` | Service binary in a user-writable directory | T1574.010 Services File Permissions Weakness |
 | `privesc` | `AlwaysInstallElevated` (HKLM/HKCU) | T1548 Abuse Elevation Control Mechanism · T1548.002 Bypass UAC |
+| `privesc` | `ms-settings`, `mscfile`, `exefile` or `Launcher.SystemSettings` handler overridden under HKCU (the fodhelper / eventvwr bypass) | T1548.002 Bypass UAC |
 | `privesc` | Other local privilege-escalation exposure | T1068 Exploitation for Privilege Escalation |
 | `privesc` | Token privileges (`whoami /priv`) | T1134 Access Token Manipulation |
 | `drivers` | Running or auto-start kernel driver that loads from a user-writable or shared folder, or carries no valid signature; every such driver is also hashed into `binary_hashes.txt` for a known-vulnerable driver feed | T1543.003 Windows Service · T1068 Exploitation for Privilege Escalation |
@@ -72,7 +78,8 @@ technique without raising a finding for it.
 | `drivers` | Test signing or disabled integrity checks in the boot options | T1553.006 Code Signing Policy Modification |
 | `drivers` | Microsoft vulnerable driver blocklist turned off | T1685 Disable or Modify Tools |
 | `drivers` | Running kernel driver whose file is no longer on disk | T1014 Rootkit |
-| `eventlogs` | Event ID 1102 (Security log cleared) | T1685.005 Clear Windows Event Logs |
+| `eventlogs` | Event ID 1102 (Security log cleared), event 104 (any other log cleared) | T1685.005 Clear Windows Event Logs |
+| `users` | Member added to a privileged group (events 4728, 4732, 4756; Administrator) | T1098 Account Manipulation |
 | `network` | `hosts` file tampering (`hosts.txt`, non-default entries flagged) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32` proxy execution | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
 | `indicators` | Executables in temp/appdata; services in user-writable paths | T1036 Masquerading · T1574 Hijack Execution Flow · T1105 Ingress Tool Transfer |
@@ -129,7 +136,7 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `persistence` | Cron entry or systemd unit starting from `/tmp`, `/dev/shm`, `/var/tmp` | T1053.003 Cron · T1543.002 Systemd Service |
 | `persistence` | Non-empty `/etc/ld.so.preload` | T1574.006 Dynamic Linker Hijacking |
 | `persistence` | Download-and-run or reverse-shell line in a shell startup file | T1546.004 Unix Shell Configuration Modification |
-| `users` | sudoers `NOPASSWD` | T1548.003 Sudo and Sudo Caching |
+| `users` | sudoers `NOPASSWD`; `timestamp_timeout` below 0 or `!tty_tickets` | T1548.003 Sudo and Sudo Caching |
 | `suid` | SUID/SGID binary outside the standard paths | T1548.001 Setuid and Setgid |
 | `sshkeys` | `root` `authorized_keys`, `sshd_config` key settings | T1098.004 SSH Authorized Keys |
 | `bashhistory` | Notable shell-history command (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
@@ -225,18 +232,23 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | Модуль | Нотолгоо | Техник |
 |---|---|---|
 | `persistence` | HKCU/HKLM Run / RunOnce түлхүүр, Startup | T1547.001 Registry Run Keys / Startup Folder |
+| `persistence` | `RunOnceEx`-ийн бичлэг; аль нэг Startup хавтас дахь script (`.vbs`, `.bat`, `.ps1` г.м.) | T1547.001 Registry Run Keys / Startup Folder |
 | `persistence` | `Users\Public`, `Windows\Temp`, хэрэглэгчийн Temp, Downloads, Recycle Bin-аас эхлэх Run key, Startup folder, scheduled task | T1547.001 · T1053.005 Scheduled Task |
 | `persistence` | Дууссаны дараа програм ажиллуулдаг BITS job | T1197 BITS Jobs |
 | `persistence` | Татаж авах/декод хийх хэв маягтай PowerShell profile | T1546.013 PowerShell Profile |
 | `firewall` | Defender бодит цагийн хамгаалалт унтраалттай; эрсдэлтэй хавтас дахь exclusion | T1685 Disable or Modify Tools |
+| `eventlogs` | Microsoft Defender-ийн өөрөө илрүүлсэн зүйл (event 1116, 1117), аюул ба зам тус бүрт нэг finding | байхгүй: техник биш, антивирусын дүгнэлт |
 | `persistence` | Microsoft-ийн бус төлөвлөгдсөн даалгавар | T1053.005 Scheduled Task |
 | `services` | Service-ийн нэр / binary / эхлэх горим | T1543.003 Windows Service |
 | `lateral` | WMI event subscription-ээр тогтвортой байх | T1546.003 WMI Event Subscription |
 | `persistence` | Image File Execution Options (IFEO) debugger; SilentProcessExit monitor | T1546.012 IFEO Injection |
 | `persistence` | `AppInit_DLLs` | T1546.010 AppInit DLLs |
 | `persistence` | `AppCertDLLs` | T1546.009 AppCert DLLs |
-| `persistence` | Winlogon `Shell` / `Userinit` | T1547.004 Winlogon Helper DLL |
+| `persistence` | Winlogon `Shell` / `Userinit` (HKLM, мөн HKCU, тэнд ямар ч утга байвал дохио) | T1547.004 Winlogon Helper DLL |
 | `persistence` | LSA-гийн authentication / notification package | T1547.005 Security Support Provider · T1556.002 Password Filter DLL |
+| `persistence` | Windows-ийнх биш LSA security package (`Lsa` эсвэл `Lsa\OSConfig`), DLL-ийн гарын үсгээр дүгнэнэ | T1547.005 Security Support Provider |
+| `persistence` | WDigest `UseLogonCredential = 1` (нэвтрэх нууц үгийг LSASS-д хадгална) | T1112 Modify Registry · T1003.001 LSASS Memory |
+| `persistence` | Shell эсвэл script host ажиллуулдаг, хэрэглэгч бичиж чадах хавтаснаас эхэлдэг, эсвэл credential dump, encoded URL агуулсан суулгасан service (event 7045) | T1543.003 Windows Service |
 | `persistence` | Print Processor / Monitor | T1547.012 Print Processors |
 | `persistence` | COM hijack — HKCU **ба** HKLM хоёуланд бүртгэгдсэн CLSID | T1546.015 COM Hijacking |
 | `persistence` | Хэрэглэгч бичих боломжтой байрлалын netsh helper DLL | T1546.007 Netsh Helper DLL |
@@ -249,6 +261,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `privesc` | Хашилтгүй, зайтай service зам | T1574.009 Path Interception (unquoted path) |
 | `privesc` | Хэрэглэгч бичиж чадах хавтас дахь service binary | T1574.010 Services File Permissions Weakness |
 | `privesc` | `AlwaysInstallElevated` (HKLM/HKCU) | T1548 Abuse Elevation Control Mechanism · T1548.002 Bypass UAC |
+| `privesc` | HKCU-д дарж бичсэн `ms-settings`, `mscfile`, `exefile`, `Launcher.SystemSettings` handler (fodhelper / eventvwr bypass) | T1548.002 Bypass UAC |
 | `privesc` | Бусад локал эрх ахиулах эмзэг байдал | T1068 Exploitation for Privilege Escalation |
 | `privesc` | Token-ий эрхүүд (`whoami /priv`) | T1134 Access Token Manipulation |
 | `drivers` | Хэрэглэгч бичиж чадах эсвэл дундын хавтаснаас ачаалагддаг, эсвэл хүчинтэй гарын үсэггүй, ажиллаж буй буюу автоматаар эхэлдэг kernel driver; ийм driver бүрийг мэдэгдэж буй эмзэг driver-ийн feed-д зориулж `binary_hashes.txt`-д hash хийнэ | T1543.003 Windows Service · T1068 Exploitation for Privilege Escalation |
@@ -262,7 +275,8 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `drivers` | Boot тохиргоонд test signing эсвэл integrity шалгалт унтраалттай | T1553.006 Code Signing Policy Modification |
 | `drivers` | Microsoft-ийн эмзэг driver-ийн blocklist унтраалттай | T1685 Disable or Modify Tools |
 | `drivers` | Файл нь диск дээр байхгүй болсон, ажиллаж буй kernel driver | T1014 Rootkit |
-| `eventlogs` | Event ID 1102 (Security лог цэвэрлэгдсэн) | T1685.005 Clear Windows Event Logs |
+| `eventlogs` | Event ID 1102 (Security лог цэвэрлэгдсэн), event 104 (бусад лог цэвэрлэгдсэн) | T1685.005 Clear Windows Event Logs |
+| `users` | Эрх бүхий бүлэгт гишүүн нэмсэн (event 4728, 4732, 4756; Administrator) | T1098 Account Manipulation |
 | `network` | `hosts` файлын өөрчлөлт (`hosts.txt`, стандарт бус бичлэг тэмдэглэгдэнэ) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32`-оор дамжуулан ажиллуулах | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
 | `indicators` | temp/appdata доторх гүйцэтгэх файл; хэрэглэгч бичиж чадах зам дахь service | T1036 Masquerading · T1574 Hijack Execution Flow · T1105 Ingress Tool Transfer |
@@ -319,7 +333,7 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `persistence` | `/tmp`, `/dev/shm`, `/var/tmp`-аас эхэлдэг cron бичлэг эсвэл systemd unit | T1053.003 Cron · T1543.002 Systemd Service |
 | `persistence` | Хоосон биш `/etc/ld.so.preload` | T1574.006 Dynamic Linker Hijacking |
 | `persistence` | Shell startup файл дахь татаж ажиллуулах эсвэл reverse shell мөр | T1546.004 Unix Shell Configuration Modification |
-| `users` | sudoers `NOPASSWD` | T1548.003 Sudo and Sudo Caching |
+| `users` | sudoers `NOPASSWD`; 0-ээс бага `timestamp_timeout` эсвэл `!tty_tickets` | T1548.003 Sudo and Sudo Caching |
 | `suid` | Стандарт замаас гадуурх SUID/SGID binary | T1548.001 Setuid and Setgid |
 | `sshkeys` | `root`-ийн `authorized_keys`, `sshd_config`-ийн түлхүүрийн тохиргоо | T1098.004 SSH Authorized Keys |
 | `bashhistory` | Анхаарал татах shell-ийн түүхийн команд (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |

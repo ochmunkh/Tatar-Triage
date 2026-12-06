@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Added
+- **Six persistence and credential settings the Atomic Red Team round showed were not read (Windows).** A Winlogon `Shell` or `Userinit` value in the user's own hive, which Windows uses instead of the machine one (High, T1547.004; HKLM was the only place read). An LSA security package that is not a Windows one, from `Lsa` or `Lsa\OSConfig`: High when its DLL is missing or not validly signed, Review when it is signed, since some security products add one (T1547.005; the list was reported but never judged, and `OSConfig` was not read). WDigest `UseLogonCredential = 1`, which keeps logon passwords in LSASS and is usually set just before a dump (High, T1112 and T1003.001). An `ms-settings`, `mscfile`, `exefile` or `Launcher.SystemSettings` handler under HKCU, the fodhelper and eventvwr UAC bypass (High, T1548.002). Every `RunOnceEx` entry, at most ten (Review, T1547.001). A script (`.vbs`, `.js`, `.bat`, `.cmd`, `.ps1`, `.hta` and similar) in either Startup folder, where programs put a shortcut (Review, T1547.001; it was listed only). All are reads a standard user can make; HKCU is the collecting user's hive, as for the Run keys.
+- **Three event readings, after a comparison with Chainsaw's built-in hunts (Windows).** A service installed (event 7045) whose image path runs a shell or script host (`cmd /c`, `%COMSPEC%`, PowerShell, mshta, rundll32, regsvr32, wscript, cscript), starts from a user-writable folder, or carries a credential dump or encoded URL, at most ten (High, T1543.003); on a developer workstation none of 65 installed services matched. What Microsoft Defender itself detected (events 1116 and 1117): one finding per threat and path, at most ten, with the first and last time and the action Defender reported, and every detection in `EventLogs\evt_defender_detections.csv` (High; no technique, it is the antivirus's verdict). With Administrator, a member added to a privileged group (events 4728, 4732, 4756; Administrators, Backup Operators, Remote Desktop Users, Domain, Enterprise and Schema Admins and similar), a local member named from the local account list rather than a lookup (Review, T1098). The first two need no Administrator. Nothing is copied from Chainsaw, whose code and rules are GPL-3.0; only the choice of what to look at.
+- **Event 104 (Windows).** Clearing any log other than Security writes event 104 to the System log; it is now High like 1102 and names the logs cleared. Atomic Red Team T1685.005-2 clears System and Application and was found only through the Security log before.
+- **sudo credential caching (Linux).** A `timestamp_timeout` below 0 or `!tty_tickets` in sudoers keeps a sudo password cached for good or across the user's terminals (Review, T1548.003, next to the `NOPASSWD` check).
+
+### Fixed
+- **`evt_7045.csv` was empty on every host (Windows).** Event 7045 (service installed) was read from the Security log; it is written to the System log. Found while comparing with Chainsaw.
+
+### Tests
+- The Sandbox lab gains W41 to W49, one stand-in for each new check (the LSA package one in `Lsa`, because `Lsa\OSConfig` is writable only by TrustedInstaller); all nine raise their finding. `tests/test-linux-detections.sh` gains the sudo caching case and its control run.
+
 ## [1.16.1] — 2026-12-06
 
 ### Added

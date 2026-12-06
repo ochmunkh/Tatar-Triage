@@ -72,6 +72,13 @@ if [ "$(id -u)" = 0 ] && [ "${TATAR_LAB:-}" = disposable ]; then
     run indicators sudo
     check "sudoers NOPASSWD is reported" "$([ "$(count 'sudoers grants NOPASSWD')" -ge 1 ] && echo 1 || echo 0)"
     rm -f /etc/sudoers.d/tatar-lab; CLEAN=""
+    # sudoers credential caching
+    printf 'Defaults timestamp_timeout=-1\nDefaults !tty_tickets\n' > /etc/sudoers.d/tatar-lab; chmod 440 /etc/sudoers.d/tatar-lab; CLEAN="$CLEAN /etc/sudoers.d/tatar-lab"
+    run indicators sudocache
+    check "sudoers credential caching is reported" "$([ "$(count 'sudoers keeps sudo credentials cached')" -ge 2 ] && echo 1 || echo 0)" "got $(count 'sudoers keeps sudo credentials cached')"
+    rm -f /etc/sudoers.d/tatar-lab; CLEAN=""
+    run indicators sudocache-ctl
+    check "control run: no credential-caching finding" "$([ "$(count 'sudoers keeps sudo credentials cached')" = 0 ] && echo 1 || echo 0)"
     # finding ids: two findings raised from pipelines in one run must not share an id
     printf '* * * * * root /tmp/tatar-lab-cron.sh\n' > /etc/cron.d/tatar-lab; CLEAN="$CLEAN /etc/cron.d/tatar-lab"
     printf '[Service]\nExecStart=/tmp/tatar-lab-unit\n' > /etc/systemd/system/tatar-lab.service; CLEAN="$CLEAN /etc/systemd/system/tatar-lab.service"

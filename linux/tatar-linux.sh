@@ -1732,6 +1732,17 @@ m_indicators() {
             done
         fi
     done
+    # sudo keeps a password it was given for a while; these two settings make
+    # that last forever (timestamp_timeout -1) or let any terminal of the user
+    # reuse it (!tty_tickets), so code running as the user gets root without
+    # asking again (T1548.003).
+    for sdf in /etc/sudoers /etc/sudoers.d/*; do
+        [ -f "$sdf" ] && [ -r "$sdf" ] || continue
+        grep -E 'timestamp_timeout[[:space:]]*=[[:space:]]*-[0-9]|![[:space:]]*tty_tickets' "$sdf" 2>/dev/null | grep -vE '^[[:space:]]*#' | head -n 5 | while read -r sdl; do
+            echo "[$sdf] $sdl" >> "$REPORT"
+            add_finding "Review" "users" "sudoers keeps sudo credentials cached in ${sdf##*/}" "$sdf: $sdl | timestamp_timeout -1 never expires the cached password and !tty_tickets shares it across terminals, so anything running as that user can use sudo without a password; neither is a distribution default" "T1548.003"
+        done
+    done
     [ "$sdn" -eq 0 ] && add_note "sudoers was NOT readable (needs root): NOPASSWD rules were not checked"
     echo "-- firewall rules --" >> "$REPORT"
     # The firewall CONFIGURATION is read from its files. The live ruleset is not asked

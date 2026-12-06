@@ -84,7 +84,13 @@ Escalate when the same finding is on more than one host, when the file or entry 
 ### eventlogs
 1. Check whether the log was cleared or stopped on purpose.
 2. Compare it with a copy forwarded to a collector, if one exists.
-3. A cleared security log is high interest on its own; look at what happened just before the clearing time.
+3. A cleared security log (1102) or any other cleared log (104) is high interest on its own; look at what happened just before the clearing time.
+4. A service installed that runs a shell (7045) is how remote execution tools and loaders start; find the account and the source host from the logon events at the same time.
+
+### firewall (Windows)
+1. A Defender detection: open `EventLogs\evt_defender_detections.csv` and note the threat, the path and the action Defender took.
+2. A quarantine does not undo what ran before it: find how the file arrived (download, mail, USB) and whether it was run.
+3. Real-time protection off or an exclusion on a user folder: find who changed it and when, and turn it back.
 
 ### ioc
 1. A match from your own indicator list: confirm it is not a coincidence.

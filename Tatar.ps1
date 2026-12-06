@@ -2141,7 +2141,130 @@ function Collect-Persistence {
     } catch { Add-Err "Persistence failed: $_" }
     # Three more techniques, same module: see Collect-PersistenceExtra.
     Collect-PersistenceExtra
+    Collect-PersistenceMore
 
+}
+
+function Collect-PersistenceMore {
+    <#
+        Six places an Atomic Red Team test left persistence, or a credential
+        setting, that this module did not read (added in 1.17.0). All are reads
+        a standard user can make. HKCU is the collecting user's hive only, like
+        the Run keys above (PE-2).
+    #>
+    try {
+        # ---- Winlogon Shell / Userinit in the user's own hive (T1547.004) ----
+        # Windows reads a per-user value before the machine one; the HKLM check
+        # above never saw it.
+        $wlu = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        if (Test-PathSafe $wlu) {
+            $wup = Get-ItemProperty $wlu -ErrorAction SilentlyContinue
+            foreach ($vn in 'Shell', 'Userinit') {
+                $v = [string]$wup.$vn
+                if (-not $v) { continue }
+                Add-Report ("[Winlogon HKCU] {0} = {1}" -f $vn, $v)
+                Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'winlogon' -Technique @('T1547.004') `
+                    -Message ("Winlogon {0} is set in the user's own hive (HKCU)" -f $vn) `
+                    -Detail ("$wlu $vn = $v | Windows uses a per-user $vn instead of the machine one, so this runs at every logon of '$env:USERNAME'. A kiosk set up the old way can have an HKCU Shell; anything else is unexpected.")
+            }
+        }
+
+        # ---- LSA security packages that are not Windows ones (T1547.005) ----
+        # Read from both places Windows takes them from: Lsa and Lsa\OSConfig.
+        # The list was reported before but never judged.
+        $msSsp = @('kerberos', 'msv1_0', 'schannel', 'wdigest', 'tspkg', 'pku2u', 'cloudap', 'negoexts', 'livessp', 'msoidssp', 'negotiate', 'credssp')
+        foreach ($lk in 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa', 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa\OSConfig') {
+            if (-not (Test-PathSafe $lk)) { continue }
+            $pk = @((Get-ItemProperty $lk -Name 'Security Packages' -ErrorAction SilentlyContinue).'Security Packages')
+            if ($lk -like '*OSConfig') { Add-Report ("[LSA OSConfig] Security Packages = {0}" -f ($pk -join ', ')) }
+            foreach ($pkg in $pk) {
+                $name = ([string]$pkg).Trim().Trim('"')
+                if (-not $name -or ($msSsp -contains $name.ToLower())) { continue }
+                $leaf = if ($name -match '\.dll$') { $name } else { "$name.dll" }
+                $dll = if ($name -match '[\\/]') { $name } else { Join-WinPath $script:SysRoot ("system32\" + $leaf) }
+                $verdict = 'the DLL is not there'
+                if (Test-PathSafe $dll) {
+                    try {
+                        $sig = Get-AuthenticodeSignature -LiteralPath $dll -ErrorAction Stop
+                        $verdict = Get-SignatureVerdict -Status ([string]$sig.Status) -Subject ([string]$sig.SignerCertificate.Subject) -Issuer ([string]$sig.SignerCertificate.Issuer)
+                    } catch { $verdict = 'no readable signature' }
+                }
+                $sev = if ($verdict) { 'High' } else { 'Review' }
+                $why = if ($verdict) { "$verdict; " } else { 'validly signed; ' }
+                Add-Finding -Severity $sev -Category 'persistence' -ArtifactClass 'lsa-package' -Technique @('T1547.005') `
+                    -Message ("LSA security package that is not a Windows one: {0}" -f $name) `
+                    -Detail ("$lk Security Packages lists '$name' (${dll}: " + $why + "The Local Security Authority loads every listed package at boot, with access to logon secrets. Some security products add one; confirm the vendor.)")
+            }
+        }
+
+        # ---- WDigest keeping passwords in memory (T1112, T1003.001) ----
+        # UseLogonCredential = 1 makes the Local Security Authority keep a reversible copy of every
+        # logon password, which is what a later memory dump is after.
+        $wd = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest'
+        if (Test-PathSafe $wd) {
+            $ulc = (Get-ItemProperty $wd -Name UseLogonCredential -ErrorAction SilentlyContinue).UseLogonCredential
+            if ($null -ne $ulc) { Add-Report ("[WDigest] UseLogonCredential = {0}" -f $ulc) }
+            if ((Get-IfeoNumber $ulc) -eq 1) {
+                Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'lsa-package' -Technique @('T1112', 'T1003.001') `
+                    -Message 'WDigest keeps logon passwords in memory (UseLogonCredential = 1)' `
+                    -Detail "$wd UseLogonCredential = 1 | Off by default since Windows 8.1; turned on, the password of everyone who logs on afterwards can be read from the memory of the Local Security Authority. Usually set just before a credential dump. Find out who set it and when."
+            }
+        }
+
+        # ---- Shell handlers overridden in the user's hive (UAC bypass, T1548.002) ----
+        # fodhelper.exe and computerdefaults.exe start elevated without a prompt
+        # and open ms-settings; eventvwr.exe opens mscfile. A command under HKCU
+        # wins over the machine's, so it runs elevated.
+        foreach ($cls in 'ms-settings', 'mscfile', 'exefile', 'Launcher.SystemSettings') {
+            $ck = "HKCU:\Software\Classes\$cls\shell\open\command"
+            if (-not (Test-PathSafe $ck)) { continue }
+            $cp = Get-ItemProperty $ck -ErrorAction SilentlyContinue
+            $cmd = [string]$cp.'(default)'
+            $de = if (@($cp.PSObject.Properties.Name) -contains 'DelegateExecute') { ' (with an empty DelegateExecute value, the known form of this bypass)' } else { '' }
+            Add-Report ("[HKCU Classes] {0}\shell\open\command = {1}{2}" -f $cls, $cmd, $de)
+            Add-Finding -Severity 'High' -Category 'privesc' -ArtifactClass 'protocol-handler' -Technique @('T1548.002') `
+                -Message ("The {0} handler is overridden in the user's hive (UAC bypass)" -f $cls) `
+                -Detail ("$ck = '$cmd'$de | Programs that Windows starts elevated without a prompt open $cls through this key, so the command above runs as administrator. No installed program needs this key under HKCU.")
+        }
+
+        # ---- RunOnceEx (T1547.001) ----
+        # Rarely used by current installers; runonce.exe also loads a 'Depend'
+        # DLL into its own process. Each entry is a lead, at most ten.
+        $rxn = 0
+        foreach ($rx in 'HKLM:\Software\Microsoft\Windows\CurrentVersion\RunOnceEx', 'HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\RunOnceEx', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnceEx') {
+            if (-not (Test-PathSafe $rx)) { continue }
+            foreach ($sk in @(Get-ChildItem $rx -Recurse -ErrorAction SilentlyContinue)) {
+                $rp = Get-ItemProperty $sk.PSPath -ErrorAction SilentlyContinue
+                foreach ($pn in @($rp.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' -and @('(default)', 'Title', 'Flags') -notcontains $_.Name })) {
+                    $val = [string]$pn.Value
+                    if (-not $val) { continue }
+                    $rxn++
+                    Add-Report ("[RunOnceEx] {0} {1} = {2}" -f $sk.Name, $pn.Name, $val)
+                    if ($rxn -gt 10) { continue }
+                    Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'run-key' -Technique @('T1547.001') `
+                        -Message ("RunOnceEx entry runs at the next logon: {0}" -f $val) `
+                        -Detail ("{0} {1} = {2} | RunOnceEx is rarely used by current installers, and runonce.exe loads a DLL named under a Depend key into itself. Check who added it." -f $sk.Name, $pn.Name, $val)
+                }
+            }
+        }
+        if ($rxn -gt 10) { Add-Report ("({0} RunOnceEx entries; only the first 10 are raised as findings.)" -f $rxn) }
+
+        # ---- Scripts in the Startup folders (T1547.001) ----
+        # Programs put a shortcut (.lnk) here. A script runs at every logon
+        # with no program installed to explain it.
+        $scriptExt = @('.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.hta', '.bat', '.cmd', '.ps1', '.scr', '.pif')
+        $sfs = @()
+        if ($env:APPDATA)     { $sfs += , @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'), "user's Startup folder") }
+        if ($env:ProgramData) { $sfs += , @((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\StartUp'), 'all-users Startup folder') }
+        foreach ($pair in $sfs) {
+            if (-not (Test-PathSafe $pair[0])) { continue }
+            @(Get-ChildItem -LiteralPath $pair[0] -File -Force -ErrorAction SilentlyContinue | Where-Object { $scriptExt -contains $_.Extension.ToLower() }) | Select-Object -First 10 | ForEach-Object {
+                Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'startup-folder' -Technique @('T1547.001') `
+                    -Message ("Script in the {0}: {1}" -f $pair[1], $_.Name) `
+                    -Detail ("{0} (written {1:yyyy-MM-dd HH:mm}, {2} bytes) | Windows runs it at every logon. Programs put a shortcut (.lnk) here, not a script." -f $_.FullName, $_.LastWriteTime, $_.Length)
+            }
+        }
+    } catch { Add-Err "Persistence (more) failed: $_" }
 }
 
 function Collect-PersistenceExtra {
@@ -2974,11 +3097,100 @@ function Write-LoggingCoverage {
     Add-Report ("Logging gaps: {0} (listed under moduleLimitations)." -f $gaps.Count)
 }
 
+function Invoke-EventJudgement {
+    <#
+        Three readings of events the collector already lists (1.17.0, after a
+        comparison with Chainsaw's built-in hunts): what a newly installed
+        service runs, what Microsoft Defender itself detected, and who was added
+        to a privileged group. The first two need no Administrator.
+    #>
+    param([bool]$IsAdmin)
+    # ---- Services installed (event 7045) that run a shell or start from a user folder (T1543.003) ----
+    try {
+        $sv = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7045 } -MaxEvents 500 -ErrorAction Stop)
+        $seen = @{}; $hits = 0
+        $shellRx = '(?i)(^|[\\/"\s])(cmd(\.exe)?["\s]+/[ckr]|%comspec%|powershell(\.exe)?|pwsh(\.exe)?|mshta(\.exe)?|rundll32(\.exe)?|regsvr32(\.exe)?|wscript(\.exe)?|cscript(\.exe)?)(["\s]|$)'
+        foreach ($e in $sv) {
+            if ($e.Properties.Count -lt 2) { continue }
+            $sn = [string]$e.Properties[0].Value; $ip = [string]$e.Properties[1].Value
+            if (-not $ip -or $seen.ContainsKey("$sn|$ip")) { continue }
+            $seen["$sn|$ip"] = $true
+            $why = $null; $sev = 'High'
+            $ti = Get-TextIndicator $ip
+            if ($ti) { $why = $ti.Label; $sev = $ti.Severity }
+            elseif ($ip -match $shellRx) { $why = 'runs a shell or script host' }
+            else { $rf = Get-RiskyAutostartFolder $ip; if ($rf) { $why = "starts from $rf" } }
+            if (-not $why) { continue }
+            $hits++; if ($hits -gt 10) { continue }
+            $show = $ip; if ($show.Length -gt 300) { $show = $show.Substring(0, 300) + '...' }
+            Add-Finding -Severity $sev -Category 'persistence' -ArtifactClass 'service' -Technique @('T1543.003') `
+                -Message ("Service installed that {0}: {1} (event 7045 at {2:yyyy-MM-dd HH:mm} UTC)" -f $why, $sn, $e.TimeCreated.ToUniversalTime()) `
+                -Detail ("ImagePath = $show | Remote execution tools and loaders install a short-lived service like this; a real service runs its own program. The service may already be gone: the event stays.")
+        }
+        Add-Report ("Event 7045: {0} service installation(s) checked, {1} finding(s)." -f $sv.Count, [Math]::Min($hits, 10))
+        if ($hits -gt 10) { Add-Report ("({0} more service installations matched; only the first 10 are raised as findings.)" -f ($hits - 10)) }
+    } catch { if (-not (Test-NoMatchingEvents $_)) { Add-Report ("Event 7045 was not checked: {0}" -f $_.Exception.Message) } }
+
+    # ---- What Microsoft Defender detected (events 1116 and 1117) ----
+    # The antivirus's own record. Readable by a standard user; one finding per
+    # threat and path, at most ten, with the action Defender reported.
+    try {
+        $dl = 'Microsoft-Windows-Windows Defender/Operational'
+        $de = @(Get-WinEvent -FilterHashtable @{ LogName = $dl; Id = 1116, 1117 } -MaxEvents 300 -ErrorAction Stop)
+        $groups = [ordered]@{}
+        foreach ($e in $de) {
+            $d = @{}
+            try { foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$n.Name] = [string]$n.'#text' } } catch { continue }
+            $tn = $d['Threat Name']; if (-not $tn) { continue }
+            $path = ([string]$d['Path']) -replace '^(file|process|regkey|containerfile):_', ''
+            $k = "$tn|$path"
+            if (-not $groups.Contains($k)) { $groups[$k] = [pscustomobject]@{ Threat = $tn; Path = $path; Severity = $d['Severity Name']; First = $e.TimeCreated; Last = $e.TimeCreated; Count = 0; Actions = New-Object System.Collections.Generic.List[string] } }
+            $g = $groups[$k]; $g.Count++
+            if ($e.TimeCreated -lt $g.First) { $g.First = $e.TimeCreated }
+            if ($e.TimeCreated -gt $g.Last) { $g.Last = $e.TimeCreated }
+            if ($e.Id -eq 1117 -and $d['Action Name'] -and -not $g.Actions.Contains($d['Action Name'])) { $g.Actions.Add($d['Action Name']) }
+        }
+        $groups.Values | Select-Object Threat, Severity, Path, First, Last, Count, @{ N = 'Actions'; E = { $_.Actions -join '; ' } } | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path (Join-Path $script:OutDir 'EventLogs') 'evt_defender_detections.csv')
+        $gi = 0
+        foreach ($g in $groups.Values) {
+            $gi++; if ($gi -gt 10) { break }
+            $act = if ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } else { 'no action event (1117) was found for it' }
+            Add-Finding -Severity 'High' -Category 'firewall' -ArtifactClass 'event-log' `
+                -Message ("Microsoft Defender detected {0}" -f $g.Threat) `
+                -Detail ("{0} | severity {1}; first {2:yyyy-MM-dd HH:mm}, last {3:yyyy-MM-dd HH:mm} UTC, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, $g.First.ToUniversalTime(), $g.Last.ToUniversalTime(), $g.Count, $act)
+        }
+        Add-Report ("Microsoft Defender: {0} detection event(s), {1} threat(s) and path(s)." -f $de.Count, $groups.Count)
+        if ($groups.Count -gt 10) { Add-Report ("({0} more threats; only the first 10 are raised as findings, all are in evt_defender_detections.csv.)" -f ($groups.Count - 10)) }
+    } catch { if (-not (Test-NoMatchingEvents $_)) { Add-Report ("Microsoft Defender detections were not read: {0}" -f $_.Exception.Message) } }
+
+    # ---- Members added to a privileged group (events 4728, 4732, 4756; T1098) ----
+    if ($IsAdmin) {
+        try {
+            $ge = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4728, 4732, 4756 } -MaxEvents 300 -ErrorAction Stop)
+            $priv = '^(S-1-5-32-(544|551|555|562|578|580)|S-1-5-21-.+-(512|518|519|520))$'
+            $gh = 0
+            # A local member is logged by SID only; name it from the local account list (no lookup leaves the host).
+            $localSid = @{}; try { foreach ($lu in @(Get-LocalUser -ErrorAction Stop)) { $localSid[[string]$lu.SID] = [string]$lu.Name } } catch { }
+            foreach ($e in $ge) {
+                $d = @{}
+                try { foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$n.Name] = [string]$n.'#text' } } catch { continue }
+                if ($d['TargetSid'] -notmatch $priv) { continue }
+                $gh++; if ($gh -gt 10) { continue }
+                $who = if ($d['MemberName'] -and $d['MemberName'] -ne '-') { $d['MemberName'] } elseif ($localSid.ContainsKey($d['MemberSid'])) { "{0} ({1})" -f $localSid[$d['MemberSid']], $d['MemberSid'] } else { $d['MemberSid'] }
+                Add-Finding -Severity 'Review' -Category 'users' -ArtifactClass 'admin-group' -Technique @('T1098') `
+                    -Message ("{0} was added to {1} (event {2} at {3:yyyy-MM-dd HH:mm} UTC)" -f $who, $d['TargetUserName'], $e.Id, $e.TimeCreated.ToUniversalTime()) `
+                    -Detail ("By {0}\{1}. Confirm the change was requested; an attacker who gets in adds an account to keep the access." -f $d['SubjectDomainName'], $d['SubjectUserName'])
+            }
+            Add-Report ("Privileged group changes: {0} event(s) read, {1} to a privileged group." -f $ge.Count, $gh)
+        } catch { if (-not (Test-NoMatchingEvents $_)) { Add-Report ("Privileged group changes were not read: {0}" -f $_.Exception.Message) } }
+    }
+}
+
 function Collect-EventLogs {
     Add-Section '25 Key event summary (+ optional EVTX export)'
     try {
         $ev = New-SubDir 'EventLogs'
-        $map = @{ '4688'='Process creation'; '7045'='Service install'; '4720'='User created'; '4672'='Special privileges'; '1102'='Security log cleared'; '4104'='PS scriptblock'; '4698'='Scheduled task created'; '4699'='Scheduled task deleted'; '4719'='Audit policy changed'; '4648'='Logon w/ explicit creds'; '4768'='Kerberos TGT'; '4769'='Kerberos svc ticket'; '4776'='NTLM auth'; '5140'='Net share access'; '4627'='Group membership' }
+        $map = @{ '4688'='Process creation'; '7045'='Service install'; '4720'='User created'; '4672'='Special privileges'; '1102'='Security log cleared'; '4104'='PS scriptblock'; '4698'='Scheduled task created'; '4699'='Scheduled task deleted'; '4719'='Audit policy changed'; '4648'='Logon w/ explicit creds'; '4768'='Kerberos TGT'; '4769'='Kerberos svc ticket'; '4776'='NTLM auth'; '5140'='Net share access'; '4627'='Group membership'; '104'='Event log cleared (System log)' }
         # PowerShell logs a script block it rates as suspicious even with
         # script-block logging off, and this collector names the tools it looks
         # for (mimikatz, PsExec...), so its own code lands in event 4104. Read
@@ -2989,7 +3201,9 @@ function Collect-EventLogs {
         $ownCode = ''
         try { if ($PSCommandPath) { $ownCode = ([IO.File]::ReadAllText($PSCommandPath)) -replace "`r", '' } } catch { }
         foreach ($id in $map.Keys) {
-            $log = if ($id -eq '4104') { 'Microsoft-Windows-PowerShell/Operational' } else { 'Security' }
+            # 7045 and 104 are written to the System log, not Security: read from
+            # Security, evt_7045.csv was empty on every host.
+            $log = if ($id -eq '4104') { 'Microsoft-Windows-PowerShell/Operational' } elseif ($id -in @('7045', '104')) { 'System' } else { 'Security' }
             try {
                 if ($id -eq '4104' -and $ownCode) {
                     $all  = @(Get-WinEvent -FilterHashtable @{LogName=$log; Id=4104} -MaxEvents 500 -ErrorAction Stop)
@@ -3007,9 +3221,14 @@ function Collect-EventLogs {
                 if ($id -eq '1102' -and @($evts).Count -gt 0) {
                     Add-Finding -Severity 'High' -Category 'eventlogs' -Message ("Security log cleared - event 1102 present ({0} occurrence(s))" -f @($evts).Count) -Detail 'See EventLogs\evt_1102.csv - log clearing is a strong anti-forensics indicator (T1685.005)'
                 }
+                if ($id -eq '104' -and @($evts).Count -gt 0) {
+                    $which = @($evts | ForEach-Object { if ($_.Properties.Count -gt 2) { [string]$_.Properties[2].Value } } | Where-Object { $_ } | Sort-Object -Unique)
+                    Add-Finding -Severity 'High' -Category 'eventlogs' -Message ("Event log cleared - event 104 present ({0} occurrence(s))" -f @($evts).Count) -Detail ("Logs cleared: {0}. See EventLogs\evt_104.csv - the System log records every log that is cleared except Security, which has 1102 (T1685.005)" -f $(if ($which.Count) { $which -join ', ' } else { 'not named in the event' }))
+                }
             } catch {}
         }
         Add-Report "Key event CSVs saved (IDs: $($map.Keys -join ', '))."
+        Invoke-EventJudgement -IsAdmin $isAdmin
         # Process-creation events carry the command lines of programs that have
         # already exited - a credential dump runs for seconds, so this is where
         # it is usually still visible. The command line is a field of the event

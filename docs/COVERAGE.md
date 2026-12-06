@@ -33,7 +33,9 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Persistence | Scheduled tasks | Report: non-Microsoft tasks; Judged when a task starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin |
 | Persistence | Startup folders, Run keys, autoruns | Judged when an entry starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin, Report otherwise; Sysinternals Autoruns output only when the tool is supplied |
 | Persistence | WMI event subscriptions | Judged |
-| Persistence | IFEO (debugger and SilentProcessExit monitor), AppInit, Winlogon and similar ASEP values | Judged |
+| Persistence | IFEO (debugger and SilentProcessExit monitor), AppInit, Winlogon (HKLM and the user's HKCU), LSA security packages (`Lsa` and `Lsa\OSConfig`), WDigest `UseLogonCredential` and similar ASEP values | Judged |
+| Persistence | `RunOnceEx`; scripts in the Startup folders | Judged: every `RunOnceEx` entry, and every script (`.vbs`, `.bat`, `.ps1` and similar) in either Startup folder, is a lead |
+| Privilege escalation | Shell handlers under HKCU (`ms-settings`, `mscfile`, `exefile`) | Judged: any override is the fodhelper / eventvwr UAC bypass |
 | Persistence | BITS jobs (`Get-BitsTransfer`, current user) | Judged when a job runs a program on completion; read only when the BITS service is already running (asking a stopped service would start it); the queue database itself is not copied |
 | Persistence | PowerShell profiles | Judged for download and decode patterns |
 | Persistence | Group-policy startup and logon scripts | Report |
@@ -53,9 +55,10 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | File system | `$MFT` and `$LogFile` | No (an offline tool reads these from an image or a shadow copy) |
 | Network | hosts file, firewall rules | Report, hosts overrides Judged |
 | Network | Firewall log | No |
-| Security agents | Defender and other antivirus logs and quarantine | No |
+| Security agents | Microsoft Defender detections (events 1116, 1117) | Judged: one finding per threat and path, with the action Defender took; all in `evt_defender_detections.csv` |
+| Security agents | Other antivirus logs, Defender quarantine contents | No |
 | System configuration | Registry hives (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Copy, only with `-CollectHives` (credential material; may alert an EDR); transaction logs and backups not collected |
-| System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing, failed logons and similar; full `.evtx` only with `-ExportEvtx` |
+| System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756) and similar; full `.evtx` only with `-ExportEvtx` |
 | System logs | User Access Logging | No |
 | History | PowerShell history | Report, and Judged for a credential dump, a URL written in hex or base64, or a URL to a bare public IP address |
 | Browser | History, extensions | Report: metadata only, no decryption |
@@ -65,8 +68,8 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 
 | Triage group | Artifact | Tatar |
 |---|---|---|
-| Persistence | cron tables and `cron.d` | Report, and Judged only for commands with download-and-run patterns |
-| Persistence | systemd services and timers | Report (listed, not judged) |
+| Persistence | cron tables and `cron.d` | Report, and Judged for download-and-run patterns and for a program started from `/tmp`, `/dev/shm` or `/var/tmp` (not a log written there) |
+| Persistence | systemd services and timers | Report, and Judged for a unit that starts a program from a temp folder or hands a script there to a shell |
 | Persistence | `rc.local`, shell profile scripts | Report (profile scripts: names and times, not content) |
 | Persistence | `at` jobs, anacron, XDG autostart, SysV init | No |
 | History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands and a URL to a bare public IP address |
@@ -77,7 +80,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | User configuration | `known_hosts` | Report: entry count per home |
 | User configuration | ssh user config | No |
 | System configuration | passwd, group, `sshd_config` | Report (sshd settings: the key ones only) |
-| System configuration | sudoers | Judged for `NOPASSWD`; a note says so when the file is not readable without root |
+| System configuration | sudoers | Judged for `NOPASSWD`, a `timestamp_timeout` below 0 and `!tty_tickets`; a note says so when the file is not readable without root |
 | System configuration | shadow | Judged for empty passwords; not copied |
 | System configuration | Kernel modules | Report (`lsmod`), and Judged from `/proc/sys/kernel/tainted` and `/proc/modules`: a forced, out-of-tree or unsigned module, or one with no file under `/lib/modules` |
 | System configuration | `ld.so.preload` | Judged (High) when it names a library |

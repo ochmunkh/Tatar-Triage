@@ -258,8 +258,24 @@ container as root.
   script there handed to a shell or interpreter, is reported now.
 - **A red Set-Acl error on a mapped output folder (Windows, fixed).**
 
-The fifteen missing checks are listed above as they are, not added: the tool is in a bug-fix-only
-phase, and each would be a new rule with its own false-positive cost.
+Of the fifteen missing Windows checks, seven were added in 1.17.0 together with sudo credential
+caching on Linux; the others were judged not worth their false-positive cost or are not
+reachable (see the re-run below).
+
+### Re-run with 1.17.0
+
+The same 60 Windows tests in a fresh Sandbox, with the 1.17.0 collector:
+
+| Result | Tests | Change |
+|---|---|---|
+| Finding | 16 | +8: Winlogon `Shell` and `Userinit` in HKCU (T1547.004-1, -2), WDigest (T1112-3), the `ms-settings` handler (T1548.002-3, -4, -5), `RunOnceEx` (T1547.001-2), the Startup-folder scripts (T1547.001-4, before reported only) |
+| Reported only | 4 | Run keys to a missing file and to `calc.exe` (T1547.001-1, T1112-2), scheduled tasks running `cmd.exe` (T1053.005-1, -2) |
+| Missed, a check is missing | 7 | Winlogon `Notify` (T1547.004-3, a Windows XP mechanism, left out), the AMSI provider key (T1685-17), the RDP port (T1021.001-2, -3), encoded commands kept in registry values (T1027-3, T1059.001-10), `cmd.exe` copied to `ProgramData` (T1036-1): each would cost more in false positives than it finds |
+| Missed, nothing left to find | 17 | As above |
+| The test did not do anything in the Sandbox | 16 | As above, and T1547.005-2: `Lsa\OSConfig` is writable only by TrustedInstaller, so the test's write failed even as administrator. The check reads it; the lab stand-in W42 uses `Lsa` |
+
+On Linux, T1548.003-3 and -5 (`timestamp_timeout=-1`, `!tty_tickets`) moved from reported only
+to Finding: 4 findings, 4 reported only, the rest as above.
 
 ### Limits
 
@@ -268,7 +284,35 @@ do what they are written to do. Each test ran once, for 20 seconds at most, and 
 collection followed straight after, so anything a test cleaned up after itself was not there to
 find. The Linux tests ran in a container without systemd or cron running.
 
-## Where the measured rates stand (1.16.0)
+## Detection round (1.17.0)
+
+One Sandbox stand-in for each check added in 1.17.0, in the same injection script as W01 to W40.
+None runs: each is a registry value, a file of text, a service that is never started, a cleared
+log or a local account.
+
+| ID | Technique | Stand-in | Result |
+|---|---|---|---|
+| W41 | T1547.004 | Winlogon `Shell` in HKCU | Finding (persistence, High) |
+| W42 | T1547.005 | A security package `tatarlabssp` with no DLL, in `Lsa` | Finding (persistence, High: the DLL is not there) |
+| W43 | T1112 | WDigest `UseLogonCredential = 1` | Finding (persistence, High) |
+| W44 | T1548.002 | `ms-settings\shell\open\command` under HKCU with an empty `DelegateExecute` | Finding (privesc, High) |
+| W45 | T1547.001 | `RunOnceEx\0001\Depend` naming a DLL in `Users\Public` | Finding (persistence, Review) |
+| W46 | T1547.001 | A `.vbs` in the all-users Startup folder | Finding (persistence, Review) |
+| W47 | T1543.003 | A service whose binary path is `cmd.exe /c echo`, never started | Finding (persistence, High, from event 7045) |
+| W48 | T1685.005 | The Application log cleared | Finding (eventlogs, High, event 104 naming Application and System) |
+| W49 | T1098 | A local account added to Administrators | Finding (users, Review, from event 4732, named from the local account list) |
+
+The first run missed W42 and the lab was at fault: the stand-in wrote to `Lsa\OSConfig`, which
+only TrustedInstaller can write, and the failure was not caught. It now writes to `Lsa`. The first
+run also showed the 4732 member as a bare SID, since Windows logs a local member by SID only; the
+finding now names it from the local account list. The W05 service (from 1.10) is not in event 7045
+because W22 clears the System log after it is created. With `-All` the run took 25 seconds.
+
+The Defender check cannot be tried in the Sandbox, where Defender does not run. On the developer
+workstation it read 300 detection events (the cap) and named the threats and paths Defender had
+quarantined, with the action taken; the 7045 rule matched none of the 65 services installed there.
+
+## Where the measured rates stand (1.17.0)
 
 False negatives are counted against planted stand-ins; false positives are counted against hosts where nothing was planted. Both are small numbers from a handful of hosts, not rates for the world, and each row says what was and was not re-measured.
 
@@ -279,7 +323,8 @@ False negatives are counted against planted stand-ins; false positives are count
 | Windows, first round (1.10.0) | 29 | 20 | 6 | 3 | Windows Sandbox, administrator |
 | Windows, 1.14.0 | 29 | 23 | 4 | 2 not reproducible in the Sandbox (no 4625 offline, Defender not running) | Windows Sandbox, administrator; see the re-measured round below |
 | Windows, 1.15.0 | 39 (the 29, W29 to W33 for 1.13 and 1.14, W34 to W38 for 1.15) | 33 | 4 | 2 not reproducible, as above | Windows Sandbox, administrator; see the 1.15.0 round below |
-| Windows, now (1.16.0) | 41 (the 39, W39 and W40 for the driver checks) | 35 | 4 | 2 not reproducible, as above | Windows Sandbox, administrator; see the 1.16.0 round below |
+| Windows, 1.16.0 | 41 (the 39, W39 and W40 for the driver checks) | 35 | 4 | 2 not reproducible, as above | Windows Sandbox, administrator; see the 1.16.0 round below |
+| Windows, now (1.17.0) | 50 (the 41, W41 to W49, and W18b counted on its own) | 45 | 2 | 2 missed (W20 RDP enabled, W28 Defender exclusion, not readable with Defender stopped) and 1 not reproducible (W23, no 4625 offline) | Windows Sandbox, administrator; see the 1.17.0 round above |
 
 | Host where nothing was planted | Findings | Judged |
 |---|---|---|
