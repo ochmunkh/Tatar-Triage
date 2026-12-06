@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Documentation
+- `docs/PLAYBOOKS.md` (English and Mongolian) gains a recipe for an incident on a container or pod: run the collector on the node, record `docker inspect`, `docker diff`, the logs and the pod before it restarts, hash it, then contain. The collector lists containers but does not judge each one; this covers the gap by hand.
+
 ## [1.17.0] — 2026-12-06
 
 ### Added

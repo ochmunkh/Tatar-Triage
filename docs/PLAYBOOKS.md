@@ -125,3 +125,53 @@ Review the evidence section named in the finding and confirm with the owner whet
 1. Confirm whether this host is meant to run containers or is inside one.
 2. Review the mounted paths and the privileges.
 3. Read the other findings from this host as findings about the container, not about the physical machine.
+
+## Incident on a container or pod
+
+Not a finding category: a recipe for when the alert is about one container. The collector
+lists the containers on a host but does not judge each one, and a pod that restarts takes its
+evidence with it, so collect first and contain afterwards. Every command below only reads.
+
+1. Run the collector on the node that hosts the container, not inside the container. Container
+   processes are host processes, so their command lines, connections and files in `/tmp` show
+   up there, and a run inside the container sees only the container.
+
+   ```sh
+   sudo ./tatar-linux.sh --all --output /media/usb --caseid IR-001
+   ```
+
+2. Before anyone restarts or deletes it, record the container. In `docker inspect`, look at
+   `Privileged`, `CapAdd`, `HostConfig.PidMode` and `NetworkMode`, and `Mounts` (a mounted
+   `/var/run/docker.sock` or host `/` is full control of the host). In `docker diff`, an `A`
+   line is a file added since the image, `C` one changed: a new executable is the lead.
+
+   ```sh
+   docker inspect <id> > inspect.json
+   docker diff <id> > diff.txt
+   docker logs --timestamps <id> > container.log 2>&1
+   docker top <id> > top.txt
+   docker export <id> > filesystem.tar
+   ```
+
+   On a node with containerd and no Docker, `crictl inspect <id>` and `crictl logs <id>` give
+   the same record.
+
+3. On Kubernetes, also record the pod and what happened around it. `--previous` gives the log
+   of the container that ran before the last restart, which is often the one that matters.
+
+   ```sh
+   kubectl get pod <pod> -n <ns> -o yaml > pod.yaml
+   kubectl describe pod <pod> -n <ns> > describe.txt
+   kubectl logs <pod> -n <ns> --all-containers --previous > previous.log
+   kubectl get events -n <ns> --sort-by=.lastTimestamp > events.txt
+   ```
+
+   If the API server writes an audit log, take the lines for the pod's service account and
+   namespace from the time of the alert.
+
+4. Hash what you collected (`sha256sum *`) and keep it with the collector's output. Only then
+   contain: isolate the pod with a network policy or cordon the node, rather than deleting it.
+
+5. Afterwards, find how the container got what it used: a privileged pod, a host mount, a broad
+   service account. A posture scan of the cluster (Tatar-Kuber, or the scanners it runs) answers
+   that across every workload, not only this one.

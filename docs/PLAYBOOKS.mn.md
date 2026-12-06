@@ -125,3 +125,54 @@ Finding-д нэрлэсэн нотлох баримтын хэсгийг унш,
 1. Энэ хост контейнер ажиллуулах ёстой эсэх, эсвэл контейнер дотор байгаа эсэхийг батал.
 2. Холбосон замууд болон эрхийг хянах.
 3. Энэ хостын бусад finding-ийг биет машины бус контейнерийн тухай finding гэж унш.
+
+## Container эсвэл pod дээрх incident
+
+Энэ нь finding-ийн ангилал биш: дохио нэг container-ийн тухай байх үеийн жор. Collector хост
+дээрх container-уудыг жагсаадаг ч тус бүрийг дүгнэдэггүй, мөн дахин эхэлсэн pod нотлох
+баримтаа хамт устгадаг тул эхлээд цуглуулж, дараа нь хязгаарла. Доорх бүх команд зөвхөн уншина.
+
+1. Collector-ийг container дотор биш, түүнийг ажиллуулж буй node дээр ажиллуул. Container-ийн
+   процессууд хостын процесс тул тэдний command line, холболт, `/tmp` дахь файл тэнд харагдана,
+   харин container дотор ажиллуулбал зөвхөн container-ийг л харна.
+
+   ```sh
+   sudo ./tatar-linux.sh --all --output /media/usb --caseid IR-001
+   ```
+
+2. Хэн нэгэн дахин эхлүүлэх, устгахаас өмнө container-ийг бүртгэ. `docker inspect`-д
+   `Privileged`, `CapAdd`, `HostConfig.PidMode` ба `NetworkMode`, `Mounts`-ийг хар (холбосон
+   `/var/run/docker.sock` эсвэл хостын `/` нь хостыг бүрэн удирдах эрх). `docker diff`-д `A` мөр
+   нь image-ээс хойш нэмэгдсэн файл, `C` нь өөрчлөгдсөн файл: шинэ executable бол дохио.
+
+   ```sh
+   docker inspect <id> > inspect.json
+   docker diff <id> > diff.txt
+   docker logs --timestamps <id> > container.log 2>&1
+   docker top <id> > top.txt
+   docker export <id> > filesystem.tar
+   ```
+
+   Docker-гүй, containerd-тэй node дээр `crictl inspect <id>` ба `crictl logs <id>` ижил
+   бүртгэлийг өгнө.
+
+3. Kubernetes дээр мөн pod болон түүний эргэн тойронд юу болсныг бүртгэ. `--previous` нь сүүлийн
+   дахин эхлэлтээс өмнө ажилласан container-ийн логийг өгдөг бөгөөд ихэвчлэн чухал нь тэр байдаг.
+
+   ```sh
+   kubectl get pod <pod> -n <ns> -o yaml > pod.yaml
+   kubectl describe pod <pod> -n <ns> > describe.txt
+   kubectl logs <pod> -n <ns> --all-containers --previous > previous.log
+   kubectl get events -n <ns> --sort-by=.lastTimestamp > events.txt
+   ```
+
+   API server audit log бичдэг бол дохионы үеийн pod-ийн service account ба namespace-ийн
+   мөрүүдийг ав.
+
+4. Цуглуулсан зүйлээ hash хий (`sha256sum *`) ба collector-ийн гаралттай хамт хадгал. Зөвхөн
+   үүний дараа хязгаарла: pod-ийг устгахын оронд network policy-гоор тусгаарла эсвэл node-ийг
+   cordon хий.
+
+5. Дараа нь container ашигласан эрхээ хаанаас авсныг ол: privileged pod, хостын mount, хэт өргөн
+   service account. Кластерын posture scan (Tatar-Kuber, эсвэл түүний ажиллуулдаг scanner-ууд)
+   үүнд зөвхөн энэ нэг биш, бүх workload-ийн хэмжээнд хариулна.
