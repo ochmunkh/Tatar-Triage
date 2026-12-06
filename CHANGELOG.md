@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.16.1] — 2026-12-06
+
 ### Added
 - **SilentProcessExit monitors (Windows).** `persistence` read the IFEO `Debugger` value but not the other way IFEO starts a program: a `MonitorProcess` under `SilentProcessExit\<program>`, which WER runs every time that program exits or is killed (T1546.012). One that is armed (the program's `GlobalFlag` has 0x200 and `ReportingMode` has bit 1) is High; one that is configured but not armed is Review; both are listed in the report. Found in the Atomic Red Team round: T1546.012-2 and -3 set such monitors on `notepad.exe` and `whoami.exe` and nothing was reported. `tests/Test-IfeoNumber.ps1` covers how the two values are read (DWORD, decimal or hex string).
 
