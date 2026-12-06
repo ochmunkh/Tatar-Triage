@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Windows (PowerShell) ба Linux (Bash)-д зориулсан хурдан, нэг файлтай DFIR triage цуглуулагч.</b>
+  <b>Windows (PowerShell) ба Linux (Bash)-д зориулсан хурдан, нэг файлтай DFIR triage: нотолгоог цуглуулж, дүгнэж, эхлээд хаашаа харахыг хэлнэ.</b>
 </p>
 <p align="center">
   <b><a href="README.md">English</a> · Монгол</b>
@@ -12,10 +12,8 @@
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
   <img src="https://img.shields.io/badge/version-1.16-blue" alt="v1.16">
-  <img src="https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
-  <img src="https://img.shields.io/badge/read--only-first-14b8a6" alt="read-only first">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
 </p>
 
@@ -26,6 +24,10 @@
 > Хээрийн нөхцөлд, нэмэлт хамаарал багатай, triage логийг хурдан гаргах шаардлагатай эхний хариу арга хэмжээ авагч, шинжээчдэд зориулав.
 
 > **Юу ч машинаас гардаггүй.** Tatar Triage сүлжээний дуудлага хийдэггүй, телеметри илгээдэггүй, акаунт шаарддаггүй (AV-01). Энгийн хэрэглэгчээр ажиллаж, шалгаж буй хост дээр юуг ч өөрчилдөггүй, юу ч суулгадаггүй (AV-07, AV-08); устгадаг богино хугацааны түр файлаас бусад нь зөвхөн таны заасан нотлох хавтсанд бичдэг. EDR юуг анзаарч болох, амлалт бүр хэрхэн шалгагддаг талаар: [аюулгүй байдлын загвар](docs/SECURITY-MODEL.mn.md).
+
+<p align="center">
+  <img src="docs/how-it-works.mn.png" alt="Хэрхэн ажилладаг вэ: цуглуулах, дүгнэх, тайлбарлах" width="880">
+</p>
 
 ## Triage гэж юу вэ?
 
@@ -52,6 +54,20 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 `-List` / `--list` модулиудыг харуулна, `-DryRun` / `--dry-run` юу ч бичихгүйгээр төлөвлөгөөг шалгана. Run бүр exit code (0 цэвэр, 2 асуудалтай дууссан)-той дуусаж, [`viewer`](tools/viewer.html)-ээр offline нээх боломжтой хавтас үлдээнэ.
 
 Өөрийн indicator байгаа юу? SHA-256 hash, IP, domain, файлын нэрээ [`ioc.sample.json`](ioc.sample.json)-ийн хэлбэртэй JSON файлд хийж `-IOCFile feed.json` (Linux: `--iocfile feed.json`) гэж нэмнэ; sample нь хуулж авах загвар бөгөөд collector өөрийн feed-ийг яг ижилхэн уншина. Таарсан зүйл allowlist-д цэвэрлэгдсэн байсан ч IOC тэмдэгтэй High finding болно. Энэ нь баталгаажуулах lead бөгөөд дүгнэлт биш; [таарцыг хэрхэн хийдэг](docs/MODULES.mn.md).
+
+## Анхны triage
+
+Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хүчтэйгээсээ эхлэн жагсана, тус бүр модуль, ATT&CK техник, үндэслэсэн нотолгоотойгоо. Энэ хэсэг [VALIDATION.md](docs/VALIDATION.md)-ийн Windows Sandbox lab-аас авсан, тэнд stand-in-уудыг зориуд тарьсан:
+
+```text
+  [High] (drivers) [T1543.003,T1068] Kernel driver loads from a user-writable folder: tatarlabdrv
+        C:\Users\Public\tatarlabdrv.sys | state Stopped, start Auto | Loading a driver needs administrator rights ...
+  [High] (process) [T1059.001] Suspicious parent-child: winword.exe -> powershell.exe (PID 6504)
+  [High] (indicators) [T1195,T1059.006] ML model file runs code when loaded (pickle calls posix.system): ...\Downloads\lab-model.pkl
+  [Review] (process) [T1105] Command line carries a URL to a bare public IP address (9.9.9.9) in PowerShell history, line 2
+```
+
+Дараа нь `summary.json`-ийг офлайн [`viewer`](tools/viewer.html)-ээр нээж finding бүрийн дараагийн алхмыг хар, `tatar.log`-оос юу цуглуулж чадаагүйг унш. Finding бол шалгах lead, дүгнэлт биш.
 
 ## Юу өгдөг вэ
 

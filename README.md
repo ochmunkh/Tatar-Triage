@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Fast, single-file DFIR triage collector for Windows (PowerShell) and Linux (Bash).</b>
+  <b>Fast, single-file DFIR triage for Windows (PowerShell) and Linux (Bash): it collects the evidence, judges it, and says where to look first.</b>
 </p>
 <p align="center">
   <b>English · <a href="README.mn.md">Монгол</a></b>
@@ -12,10 +12,8 @@
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
   <img src="https://img.shields.io/badge/version-1.16-blue" alt="v1.16">
-  <img src="https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
-  <img src="https://img.shields.io/badge/read--only-first-14b8a6" alt="read-only first">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
 </p>
 
@@ -26,6 +24,10 @@ When an endpoint shows signs of compromise you need to preserve evidence *quickl
 > Built for first responders and analysts who need triage logs **fast**, on-scene, with no dependencies.
 
 > **Nothing leaves the machine.** Tatar Triage makes no network calls, sends no telemetry and needs no account (AV-01). It runs as a standard user, changes nothing on the examined host and installs nothing (AV-07, AV-08); apart from short-lived scratch files that it removes, it writes only the evidence folder you point it at. What an EDR may still notice and how each claim is tested: [security model](docs/SECURITY-MODEL.md).
+
+<p align="center">
+  <img src="docs/how-it-works.png" alt="How it works: collect, judge, explain" width="880">
+</p>
 
 ## Quick start
 
@@ -48,6 +50,20 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 Add `-List` / `--list` to see the modules and `-DryRun` / `--dry-run` to check the plan without writing anything. Every run ends with an exit code (0 clean, 2 finished with issues) and a folder you can open with the offline [`viewer`](tools/viewer.html).
 
 Have your own indicators? Put SHA-256 hashes, IPs, domains and file names in a JSON file shaped like [`ioc.sample.json`](ioc.sample.json) and add `-IOCFile feed.json` (Linux: `--iocfile feed.json`); the sample is a template to copy, and the collector reads it the same way. A match becomes a High finding marked IOC, even if your allowlist had cleared it. It is a lead to confirm, not a verdict; [how matching works](docs/MODULES.md).
+
+## Your first triage
+
+Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its module, ATT&CK technique and the evidence behind it. This excerpt is from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
+
+```text
+  [High] (drivers) [T1543.003,T1068] Kernel driver loads from a user-writable folder: tatarlabdrv
+        C:\Users\Public\tatarlabdrv.sys | state Stopped, start Auto | Loading a driver needs administrator rights ...
+  [High] (process) [T1059.001] Suspicious parent-child: winword.exe -> powershell.exe (PID 6504)
+  [High] (indicators) [T1195,T1059.006] ML model file runs code when loaded (pickle calls posix.system): ...\Downloads\lab-model.pkl
+  [Review] (process) [T1105] Command line carries a URL to a bare public IP address (9.9.9.9) in PowerShell history, line 2
+```
+
+Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next step per finding, and read `tatar.log` for what the run could not collect. A finding is a lead to check, not a verdict.
 
 ## What you get
 
