@@ -132,6 +132,11 @@ jobs:
       - name: Kernel module unit tests
         run: bash tests/test-kernel-modules.sh
 
+      # Cron entries and systemd units that start a program from a temp folder:
+      # a log file or an argument in /tmp is not a launch.
+      - name: Temp-folder launch unit tests
+        run: bash tests/test-tmp-launch.sh
+
       # What counts as a custom hosts line: stock entries must not be reported,
       # and a line that merely CONTAINS a loopback address must not be hidden.
       - name: Hosts stock-line unit tests
@@ -340,6 +345,14 @@ jobs:
         shell: pwsh
         run: pwsh -File tests/Test-SignatureVerdict.ps1
 
+      - name: Bounded helper program unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-Bounded.ps1
+
+      - name: IFEO number unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-IfeoNumber.ps1
+
       - name: Driver location unit tests
         shell: pwsh
         run: pwsh -File tests/Test-Driver.ps1
@@ -524,6 +537,14 @@ jobs:
       - name: Signature verdict unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-SignatureVerdict.ps1
+
+      - name: Bounded helper program unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-Bounded.ps1
+
+      - name: IFEO number unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-IfeoNumber.ps1
 
       - name: Driver location unit tests
         shell: powershell

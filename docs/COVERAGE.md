@@ -33,7 +33,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Persistence | Scheduled tasks | Report: non-Microsoft tasks; Judged when a task starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin |
 | Persistence | Startup folders, Run keys, autoruns | Judged when an entry starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin, Report otherwise; Sysinternals Autoruns output only when the tool is supplied |
 | Persistence | WMI event subscriptions | Judged |
-| Persistence | IFEO, AppInit, Winlogon and similar ASEP values | Judged |
+| Persistence | IFEO (debugger and SilentProcessExit monitor), AppInit, Winlogon and similar ASEP values | Judged |
 | Persistence | BITS jobs (`Get-BitsTransfer`, current user) | Judged when a job runs a program on completion; read only when the BITS service is already running (asking a stopped service would start it); the queue database itself is not copied |
 | Persistence | PowerShell profiles | Judged for download and decode patterns |
 | Persistence | Group-policy startup and logon scripts | Report |

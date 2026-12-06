@@ -1353,6 +1353,62 @@ function Add-Err     {
     if ($script:ExecLog) { ("[{0}] [{1,-6}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), 'ERROR', $Msg) | Out-FileNoBom -FilePath $script:ExecLog -Append }
 }
 
+# A GlobalFlag or ReportingMode value as a number: a DWORD, or a string in decimal or 0x hex
+# (both forms are found in the wild). Anything else is 0.
+function Get-IfeoNumber {
+    param($Value)
+    if ($null -eq $Value) { return 0 }
+    $t = ([string]$Value).Trim()
+    try {
+        if ($t -match '^0x[0-9a-fA-F]+$') { return [Convert]::ToInt64($t.Substring(2), 16) }
+        if ($t -match '^\d+$') { return [int64]$t }
+    } catch { }
+    return 0
+}
+
+# Runs a console program with a time limit and returns its output lines (standard output,
+# then standard error). A program that does not finish is left behind and the collection
+# moves on; a note says its output is missing. Helpers such as whoami.exe can be made to
+# hang by a SilentProcessExit monitor set through Image File Execution Options (Atomic Red
+# Team T1546.012-3 sets one on whoami.exe), and a hung helper used to stop the whole
+# collection at that module. It is not killed: with such a monitor in place, terminating
+# the process makes the caller wait for the same monitor, so a kill would hang here too.
+function Invoke-Bounded {
+    param([string]$File, [string]$Arguments = '', [int]$Seconds = 30)
+    $p = $null
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $File
+        $psi.Arguments = $Arguments
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Console]::OutputEncoding
+        $psi.StandardErrorEncoding = [Console]::OutputEncoding
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $so = $p.StandardOutput.ReadToEndAsync()
+        $se = $p.StandardError.ReadToEndAsync()
+        $label = ("{0} {1}" -f $File, $Arguments).Trim()
+        if (-not $p.WaitForExit($Seconds * 1000)) {
+            Add-Note ("{0} did not finish in {1} s and was left running; its output is missing from the report. A SilentProcessExit monitor or debugger for {2} under Image File Execution Options can do this. If this run's output is captured through a pipe, the caller may keep waiting after the run ends, because {2} holds a copy of that pipe; write the output to a file or the console instead." -f $label, $Seconds, $File)
+            return @("[$label did not finish in $Seconds s; left running, output missing]")
+        }
+        # Do not wait without a limit for the pipes either: a process the helper started can hold them open.
+        if (-not [System.Threading.Tasks.Task]::WaitAll(@($so, $se), 5000)) {
+            Add-Note ("{0} exited but its output did not close within 5 s; what was read so far is kept." -f $label)
+        }
+        $text = ''
+        if ($so.IsCompleted) { $text += $so.Result }
+        if ($se.IsCompleted) { $text += $se.Result }
+        return @($text.TrimEnd("`r", "`n") -split "`r?`n")
+    } catch {
+        return @("[$File could not be run: $($_.Exception.Message)]")
+    } finally {
+        if ($p) { $p.Dispose() }
+    }
+}
+
 function Invoke-Ext {
     param([string]$File, [string[]]$Arguments, [string]$OutFile)
     try {
@@ -1567,12 +1623,12 @@ function Collect-Network {
             # non-English Windows first (N-2 in tests/WINDOWS_STATIC_REVIEW.md).
             Add-Note 'ListeningTcpPorts / EstablishedConnections were NOT measured on the netstat fallback path.'
             Add-Note 'external_ips.txt was NOT written on the netstat fallback path.'
-            cmd /c "netstat -ano" | Out-FileNoBom $script:ReportFile -Append
+            Invoke-Bounded 'netstat.exe' '-ano' 60 | Out-FileNoBom $script:ReportFile -Append
         }
-        arp -a | Out-FileNoBom (Join-Path $script:OutDir 'arp.txt')
-        route print | Out-FileNoBom (Join-Path $script:OutDir 'routes.txt')
-        ipconfig /displaydns | Out-FileNoBom (Join-Path $script:OutDir 'dns_cache.txt')
-        ipconfig /all | Out-FileNoBom (Join-Path $script:OutDir 'ipconfig.txt')
+        Invoke-Bounded 'arp.exe' '-a' | Out-FileNoBom (Join-Path $script:OutDir 'arp.txt')
+        Invoke-Bounded 'route.exe' 'print' | Out-FileNoBom (Join-Path $script:OutDir 'routes.txt')
+        Invoke-Bounded 'ipconfig.exe' '/displaydns' 60 | Out-FileNoBom (Join-Path $script:OutDir 'dns_cache.txt')
+        Invoke-Bounded 'ipconfig.exe' '/all' | Out-FileNoBom (Join-Path $script:OutDir 'ipconfig.txt')
         $hostsFile = Join-WinPath $script:SysRoot 'System32\drivers\etc\hosts'
         Get-Content $hostsFile -ErrorAction SilentlyContinue | Out-FileNoBom (Join-Path $script:OutDir 'hosts.txt')
         # Mirror of the Linux check: the file is already being collected, and a
@@ -1774,12 +1830,12 @@ function Collect-Sessions {
         # Home does not have. Calling it there threw CommandNotFound into the
         # catch below and skipped net session and the 4624/4625 queries too.
         if (Get-Command 'quser.exe' -CommandType Application -ErrorAction SilentlyContinue) {
-            (quser 2>&1) | Out-FileNoBom $script:ReportFile -Append
+            (Invoke-Bounded 'quser.exe') | Out-FileNoBom $script:ReportFile -Append
         } else {
             Add-Report 'quser.exe is not present on this Windows edition; interactive sessions were not listed.'
             Add-Note 'interactive sessions were NOT listed: quser.exe is not present on this Windows edition (Home has none)'
         }
-        (net session 2>&1) | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'net.exe' 'session') | Out-FileNoBom $script:ReportFile -Append
         # The cap was written three times - -MaxEvents, the report heading and
         # the saturation test - so it could be changed in one place and leave
         # the heading asserting a number that was never read.
@@ -1834,8 +1890,8 @@ function Collect-Services {
 function Collect-SysInfo {
     Add-Section '06 System information'
     try {
-        (hostname) | Out-FileNoBom $script:ReportFile -Append
-        (whoami /all 2>&1) | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'hostname.exe') | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'whoami.exe' '/all') | Out-FileNoBom $script:ReportFile -Append
         Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture, CSName, LastBootUpTime, InstallDate | Format-List | Out-String | Out-FileNoBom $script:ReportFile -Append
         Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer, Model, TotalPhysicalMemory, Domain, PartOfDomain | Format-List | Out-String | Out-FileNoBom $script:ReportFile -Append
         # DomainRole 4 and 5 are backup and primary domain controllers. Say so in the report and
@@ -1855,8 +1911,8 @@ function Collect-SysInfo {
 function Collect-Users {
     Add-Section '07 User accounts & admins'
     try {
-        (net user 2>&1) | Out-FileNoBom $script:ReportFile -Append
-        (net localgroup administrators 2>&1) | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'net.exe' 'user') | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'net.exe' 'localgroup administrators') | Out-FileNoBom $script:ReportFile -Append
         # Absent is not zero. -ErrorAction SilentlyContinue turned a FAILED query
         # into $null, the guard then left 'Accounts' out of summary.json, and a
         # consumer read that as 'this host has no local accounts' - off a query
@@ -2026,6 +2082,29 @@ function Collect-Persistence {
             Get-ChildItem $ifeo -ErrorAction SilentlyContinue | ForEach-Object {
                 $dbg = (Get-ItemProperty $_.PSPath -Name Debugger -ErrorAction SilentlyContinue).Debugger
                 if ($dbg) { Add-Report ("[IFEO] {0} Debugger = {1}" -f $_.PSChildName, $dbg); Add-Finding -Severity 'High' -Category 'persistence' -Message ("IFEO Debugger hijack on {0}" -f $_.PSChildName) -Detail ("Debugger = $dbg  (launches attacker binary when target runs)") }
+            }
+        }
+        # SilentProcessExit: a monitor program that WER starts whenever the named program exits or
+        # is terminated (T1546.012, like the Debugger value above). It is armed when the program's
+        # IFEO GlobalFlag has FLG_MONITOR_SILENT_PROCESS_EXIT (0x200) and ReportingMode has bit 1
+        # (launch the monitor); a monitor without both is configured but does not run.
+        $spe = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SilentProcessExit'
+        if (Test-PathSafe $spe) {
+            Get-ChildItem $spe -ErrorAction SilentlyContinue | ForEach-Object {
+                $img = $_.PSChildName
+                $sp = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+                $mon = [string]$sp.MonitorProcess
+                if ($mon) {
+                    $gf = Get-IfeoNumber (Get-ItemProperty (Join-Path $ifeo $img) -Name GlobalFlag -ErrorAction SilentlyContinue).GlobalFlag
+                    $rm = Get-IfeoNumber $sp.ReportingMode
+                    $armed = (($gf -band 0x200) -ne 0) -and (($rm -band 1) -ne 0)
+                    Add-Report ("[IFEO] {0} SilentProcessExit MonitorProcess = {1} (GlobalFlag 0x{2:X}, ReportingMode {3}, {4})" -f $img, $mon, $gf, $rm, $(if ($armed) { 'armed' } else { 'not armed' }))
+                    if ($armed) {
+                        Add-Finding -Severity 'High' -Category 'persistence' -Message ("IFEO SilentProcessExit monitor on {0}" -f $img) -Detail ("MonitorProcess = $mon  (WER starts it every time $img exits or is killed; GlobalFlag 0x200 and ReportingMode 1 are set. A hung $img during this run points here too)")
+                    } else {
+                        Add-Finding -Severity 'Review' -Category 'persistence' -Message ("IFEO SilentProcessExit monitor configured on {0}" -f $img) -Detail ("MonitorProcess = $mon  (not armed: GlobalFlag 0x" + ('{0:X}' -f $gf) + ", ReportingMode $rm; setting GlobalFlag 0x200 and ReportingMode 1 would make it run)")
+                    }
+                }
             }
         }
         foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows','HKLM:\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Windows') {
@@ -2240,7 +2319,7 @@ function Collect-Shares {
     Add-Section '10 SMB shares'
     try {
         Get-SmbShare -ErrorAction SilentlyContinue | Select-Object Name, Path, Description | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
-        (net share 2>&1) | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'net.exe' 'share') | Out-FileNoBom $script:ReportFile -Append
     } catch { Add-Err "Shares failed: $_" }
 }
 
@@ -2300,8 +2379,8 @@ function Collect-Firewall {
             Add-Report 'Enabled firewall rules saved to firewall_rules.txt.'
         } catch {
             Add-Note ("NetSecurity cmdlets unavailable ({0}); falling back to netsh." -f $_.Exception.Message)
-            (netsh advfirewall show allprofiles 2>&1) | Out-FileNoBom $script:ReportFile -Append
-            (netsh advfirewall firewall show rule name=all 2>&1) | Out-FileNoBom (Join-Path $script:OutDir 'firewall_rules.txt')
+            (Invoke-Bounded 'netsh.exe' 'advfirewall show allprofiles') | Out-FileNoBom $script:ReportFile -Append
+            (Invoke-Bounded 'netsh.exe' 'advfirewall firewall show rule name=all' 60) | Out-FileNoBom (Join-Path $script:OutDir 'firewall_rules.txt')
             Add-Report 'Firewall profiles and rules collected via netsh (localised text - NetSecurity was unavailable).'
         }
         # Whether the firewall keeps a log at all decides if there will be anything to read later.
@@ -2641,7 +2720,7 @@ function Collect-Lateral {
     Add-Section '19 Lateral movement artifacts'
     try {
         Add-Report '-- Mapped drives / SMB mappings --'
-        (net use 2>&1) | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'net.exe' 'use') | Out-FileNoBom $script:ReportFile -Append
         Get-SmbMapping -ErrorAction SilentlyContinue | Out-String | Out-FileNoBom $script:ReportFile -Append
         Add-Report '-- Inbound SMB sessions / open files --'
         Get-SmbSession -ErrorAction SilentlyContinue | Select-Object ClientComputerName, ClientUserName, NumOpens | Out-String | Out-FileNoBom $script:ReportFile -Append
@@ -2681,7 +2760,7 @@ function Collect-PrivEsc {
     Add-Section '20 Privilege-escalation indicators'
     try {
         Add-Report '-- Token privileges (whoami /priv) --'
-        (whoami /priv 2>&1) | Out-FileNoBom $script:ReportFile -Append
+        (Invoke-Bounded 'whoami.exe' '/priv') | Out-FileNoBom $script:ReportFile -Append
         Add-Report '-- Unquoted service paths (with spaces, outside System32) --'
         # The space has to be in the IMAGE PATH, not anywhere in the command
         # line. Testing the whole PathName flagged 'C:\Apps\svc.exe -k foo' -
@@ -2808,7 +2887,7 @@ function Collect-ShadowCopies {
         Add-Note 'shadow copies were NOT queried: listing them needs Administrator, so an empty section here does NOT mean there are none'
         return
     }
-    try { (vssadmin list shadows 2>&1) | Out-FileNoBom $script:ReportFile -Append } catch { Add-Err "ShadowCopies failed: $_" }
+    try { (Invoke-Bounded 'vssadmin.exe' 'list shadows' 60) | Out-FileNoBom $script:ReportFile -Append } catch { Add-Err "ShadowCopies failed: $_" }
     # vssadmin emits LOCALISED console text and nothing else, so on a Mongolian,
     # Russian or Japanese Windows the only record of which shadow copies existed
     # is unparseable by anything downstream - and shadow copies are often where
@@ -4487,7 +4566,7 @@ try {
         $acl = New-Object System.Security.AccessControl.DirectorySecurity
         $acl.SetAccessRuleProtection($true, $false)
         foreach ($sid in @('S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)) { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))) }
-        Set-Acl -LiteralPath $script:OutDir -AclObject $acl
+        Set-Acl -LiteralPath $script:OutDir -AclObject $acl -ErrorAction Stop
     } catch { }
 } catch {
     if (-not $Silent) { Write-Host "[x] FATAL: cannot create output directory ${script:OutDir}: $_" -ForegroundColor Red }

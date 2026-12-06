@@ -210,6 +210,64 @@ The same 14 stand-ins, run as root in a throwaway container (Ubuntu 24.04) with 
 
 The count reads the lines the module already collects, so it needs no extra privilege and no extra time. The threshold of ten is a starting point: a service account with a stale password can reach it without any attack.
 
+## Atomic Red Team round (after 1.16.0)
+
+The earlier rounds planted stand-ins written for this tool. This one ran tests written by someone
+else: [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team), the test library mapped
+to ATT&CK. Tests were chosen for the techniques the collector claims, then filtered to ones that
+run offline and need no downloaded binary: 60 Windows tests for 25 techniques and 30 Linux tests
+for 12. Each run was `-All` (or `--all`) before the tests and again after them, and a test counts
+as found when the second run raised a finding the first did not, with a technique of the test's
+own family. Windows ran in Windows Sandbox as its administrator account; Linux in a disposable
+container as root.
+
+### Windows (60 tests)
+
+| Result | Tests | Which |
+|---|---|---|
+| Finding | 8 | Security log cleared (T1685.005-1, -2, -4: one event 1102 finding); IFEO debugger on `calc.exe` (T1546.012-1); SilentProcessExit monitors on `notepad.exe` and `whoami.exe` (T1546.012-2, -3, after the check added in this round); a renamed payload with no signature in `Users\Public` (T1036-3); a decoded executable in temp (T1140-1, raised as an executable written to temp) |
+| Reported only | 5 | Run keys to a missing file and to `calc.exe` under a Windows Security entry name (T1547.001-1, T1112-2), scripts in both Startup folders (T1547.001-4), scheduled tasks running `cmd.exe` (T1053.005-1, -2). All listed in the report; the collector judges these only when the target is in a user-writable folder |
+| Missed, a check is missing | 15 | Winlogon `Shell`, `Userinit` and `Notify` under HKCU (T1547.004-1, -2, -3; only HKLM is read); `Lsa\OSConfig` security packages (T1547.005-2; only `Lsa` is read); WDigest `UseLogonCredential` (T1112-3); an `ms-settings` handler under HKCU for the fodhelper and ComputerDefaults UAC bypass (T1548.002-3, -4, -5); `RunOnceEx` (T1547.001-2); an AMSI provider key removed (T1685-17); the RDP port changed (T1021.001-2, -3); an encoded command kept in a registry value (T1027-3, T1059.001-10); `cmd.exe` copied to `ProgramData` (T1036-1) |
+| Missed, nothing left to find | 17 | Commands that run and leave no file, key or process (T1027-2, T1059.001-17, -18, T1059.003-2, -3, -6, T1218.005-2, -10, T1218.011-8, -9, T1105-22, T1021.002-2); DNS query patterns, with no network in the Sandbox (T1071.004-1, -2, -3); Quick Assist, not installed (T1219-15); a hidden-extension view setting (T1112-1). Script-block logging and command lines in 4688 would have kept most of these; the logging-gap notes said both were off |
+| The test did not do anything in the Sandbox | 15 | No LSASS dump was written (T1003.001-2, -13); remote host, share or WMI target needed (T1021.001-1, T1021.002-1, -4, T1047-4, -5, -6, T1053.005-3, T1105-11, -12); the service it changes does not exist (T1543.003-1, T1685-18); `bcdedit` refused (T1553.006-1); Defender is not running (T1685-19) |
+
+### Linux (30 tests)
+
+| Result | Tests | Which |
+|---|---|---|
+| Finding | 2 | SUID binaries in `/tmp` (T1548.001-1, -3) |
+| Reported only | 6 | Cron files that only write to `/tmp` (T1053.003-2, -3), a systemd unit that touches marker files (T1543.002-1), `timestamp_timeout=-1` and `!tty_tickets` in sudoers (T1548.003-3, -5), `authorized_keys` rewritten unchanged (T1098.004-1, already a finding before the test) |
+| Missed by design | 10 | A harmless line added to `.bashrc`, `.bash_profile` and `.shrc` (T1546.004-1, -2, -3; startup files are judged by pattern), shell scripts run from `/tmp` and gone or only counted (T1059.004-1, -5, -6), base64 decoding (T1140-5), `chmod` (T1222.002-1, -2, -3) |
+| The test did not run | 4 | No `crontab` command (T1053.003-1); no history file to search (T1552.003-1, -2, -3) |
+| Skipped | 8 | Deletes the whole filesystem (T1070.004-8), needs a remote host (T1105-3, -4, -5), FreeBSD only (T1140-6, T1543.002-2, T1548.001-2), opens an editor (T1548.003-1) |
+
+### What this found
+
+- **A hung helper stopped the collection (Windows, fixed).** T1546.012-3 puts a SilentProcessExit
+  monitor on `whoami.exe`. Together with T1546.012-1 (`cmd.exe` as the debugger of `calc.exe`),
+  `whoami` never exits: WER starts `cmd /c calc.exe`, which starts `cmd.exe calc.exe`, which waits
+  for input. The run after the tests stopped at `sysinfo` for good. Helpers now run with a time
+  limit and are left behind, not killed: terminating such a process makes the caller wait for the
+  same monitor, which the second lab run showed, and killing would break AV-07. The third run
+  finished in 75 seconds with two notes naming `whoami.exe`.
+- **SilentProcessExit monitors were not read (Windows, added).** The IFEO check read only the
+  `Debugger` value; T1546.012-2 and -3 were missed. They are now High when armed.
+- **A cron job or unit that only wrote to `/tmp` was reported (Linux, fixed).** T1053.003-3 and
+  T1543.002-1 were reported as starting a program from `/tmp` when they only redirect output or
+  pass a path as an argument, which real jobs do every day. Only a program in a temp folder, or a
+  script there handed to a shell or interpreter, is reported now.
+- **A red Set-Acl error on a mapped output folder (Windows, fixed).**
+
+The fifteen missing checks are listed above as they are, not added: the tool is in a bug-fix-only
+phase, and each would be a new rule with its own false-positive cost.
+
+### Limits
+
+The Sandbox has no network, no Defender and no domain, so a quarter of the Windows tests could not
+do what they are written to do. Each test ran once, for 20 seconds at most, and the second
+collection followed straight after, so anything a test cleaned up after itself was not there to
+find. The Linux tests ran in a container without systemd or cron running.
+
 ## Where the measured rates stand (1.16.0)
 
 False negatives are counted against planted stand-ins; false positives are counted against hosts where nothing was planted. Both are small numbers from a handful of hosts, not rates for the world, and each row says what was and was not re-measured.

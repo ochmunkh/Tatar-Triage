@@ -1471,14 +1471,15 @@ m_persistence() {
     grep -rhiE 'curl|wget|/dev/tcp/|base64|nc |ncat|python -c|bash -i' /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null | while read -r line; do
         add_finding "Review" "persistence" "Suspicious cron command" "$line"
     done
-    # Cron entries and systemd units that start something from a folder anyone can write to.
+    # Cron entries and systemd units that start something from a folder anyone can write to
+    # (the program itself, or a script handed to a shell; not a log file or an argument).
     local cl tdir ufile
-    grep -rhE '(^|[[:space:]=])(/tmp/|/dev/shm/|/var/tmp/)' /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null | grep -vE '^[[:space:]]*#' | head -n 20 | while read -r cl; do
+    grep -rHE '(^|[[:space:]=])(/tmp/|/dev/shm/|/var/tmp/)' /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null | tmp_launch_hits cron | head -n 20 | while read -r cl; do
         add_finding "Review" "persistence" "Cron entry runs a program from a temporary directory" "$cl"
     done
     for tdir in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system /root/.config/systemd/user /home/*/.config/systemd/user; do
         [ -d "$tdir" ] || continue
-        grep -rHE '^(ExecStart|ExecStartPre|ExecStartPost)=[-@+!]*[^#]*(/tmp/|/dev/shm/|/var/tmp/)' "$tdir" 2>/dev/null | head -n 20 | while read -r ufile; do
+        grep -rHE '^(ExecStart|ExecStartPre|ExecStartPost)=[-@+!:]*[^#]*(/tmp/|/dev/shm/|/var/tmp/)' "$tdir" 2>/dev/null | tmp_launch_hits unit | head -n 20 | while read -r ufile; do
             add_finding "Review" "persistence" "systemd unit starts a program from a temporary directory" "$ufile" "T1543.002"
         done
     done
@@ -1591,6 +1592,50 @@ m_bashhistory() {
         done
     done
     return 0
+}
+
+# tmp_launch_hits MODE -> reads "file:line" from grep -H on stdin and prints the
+# lines whose command STARTS a program kept in /tmp, /dev/shm or /var/tmp, or
+# hands such a file to a shell or script interpreter (sh /tmp/x.sh). A temp path
+# that is only a redirect target (> /tmp/job.log) or a plain argument
+# (rm -f /tmp/app.pid) is not a launch. MODE cron drops the schedule fields (and
+# the user field in /etc/crontab and /etc/cron.d); MODE unit reads the value of
+# an Exec*= line and drops its - @ + ! : prefixes.
+tmp_launch_hits() {
+    awk -v mode="$1" -v q="'" '
+    function istmp(t) { gsub("^[\"" q "(]+", "", t); return t ~ /^(\/tmp\/|\/dev\/shm\/|\/var\/tmp\/)/ }
+    {
+        p = index($0, ":"); if (p == 0) next
+        file = substr($0, 1, p - 1); s = substr($0, p + 1)
+        if (s ~ /^[[:space:]]*(#|$)/) next
+        if (mode == "unit") {
+            sub(/^[[:space:]]*Exec[A-Za-z]*=/, "", s); sub(/^[-@+!:]+/, "", s)
+        } else {
+            n = split(s, F, /[[:space:]]+/); k = 1; if (F[1] == "") k = 2
+            if (F[k] ~ /^[A-Za-z_][A-Za-z0-9_]*=/) next
+            drop = (F[k] ~ /^@/) ? 1 : 5
+            if (file == "/etc/crontab" || file ~ /^\/etc\/cron\.d\//) drop++
+            s = ""; for (i = k + drop; i <= n; i++) s = s " " F[i]
+        }
+        gsub(/[0-9&]?>>?[[:space:]]*[^[:space:]]+/, " ", s)
+        gsub(/<[[:space:]]*[^[:space:]]+/, " ", s)
+        gsub(/\|\||&&|[;|&]/, " ; ", s)
+        n = split(s, T, /[[:space:]]+/); start = 1; interp = 0; hit = 0
+        for (i = 1; i <= n; i++) {
+            t = T[i]; if (t == "") continue
+            if (t == ";") { start = 1; interp = 0; continue }
+            if (start) {
+                if (t ~ /^(env|nohup|sudo|nice|ionice|timeout|exec|setsid|stdbuf|command)$/ || t ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || t ~ /^-/ || t ~ /^[0-9.]+[smhd]?$/) continue
+                start = 0
+                if (istmp(t)) { hit = 1; break }
+                b = t; gsub("[\"" q "()]", "", b); sub(/.*\//, "", b)
+                interp = (b ~ /^(sh|bash|dash|zsh|ksh|ash|busybox|python[0-9.]*|perl|ruby|php|node|lua)$/)
+                continue
+            }
+            if (interp && t !~ /^-/) { if (istmp(t)) { hit = 1; break }; interp = 0 }
+        }
+        if (hit) print $0
+    }'
 }
 
 # taint_letters N -> the letters of the taint bits set in N, in the kernel's

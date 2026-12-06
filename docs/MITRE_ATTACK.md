@@ -42,7 +42,7 @@ technique without raising a finding for it.
 | `persistence` | Non-Microsoft scheduled tasks | T1053.005 Scheduled Task |
 | `services` | Service name / binary / start mode | T1543.003 Windows Service |
 | `lateral` | WMI event subscription persistence | T1546.003 WMI Event Subscription |
-| `persistence` | Image File Execution Options (IFEO) debugger | T1546.012 IFEO Injection |
+| `persistence` | Image File Execution Options (IFEO) debugger; SilentProcessExit monitor | T1546.012 IFEO Injection |
 | `persistence` | `AppInit_DLLs` | T1546.010 AppInit DLLs |
 | `persistence` | `AppCertDLLs` | T1546.009 AppCert DLLs |
 | `persistence` | Winlogon `Shell` / `Userinit` | T1547.004 Winlogon Helper DLL |
@@ -232,7 +232,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `persistence` | Microsoft-ийн бус төлөвлөгдсөн даалгавар | T1053.005 Scheduled Task |
 | `services` | Service-ийн нэр / binary / эхлэх горим | T1543.003 Windows Service |
 | `lateral` | WMI event subscription-ээр тогтвортой байх | T1546.003 WMI Event Subscription |
-| `persistence` | Image File Execution Options (IFEO) debugger | T1546.012 IFEO Injection |
+| `persistence` | Image File Execution Options (IFEO) debugger; SilentProcessExit monitor | T1546.012 IFEO Injection |
 | `persistence` | `AppInit_DLLs` | T1546.010 AppInit DLLs |
 | `persistence` | `AppCertDLLs` | T1546.009 AppCert DLLs |
 | `persistence` | Winlogon `Shell` / `Userinit` | T1547.004 Winlogon Helper DLL |
