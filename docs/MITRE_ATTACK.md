@@ -4,6 +4,11 @@ TATAR is a **detection / investigation** tool. The table below maps each collect
 module to the ATT&CK techniques whose evidence it captures, so analysts and SOC teams
 can pivot straight from an artifact to the technique it supports.
 
+> Technique IDs and tactic names follow Enterprise ATT&CK v20.1. That release moved
+> "Disable or Modify Tools" (was T1562.001) to T1685 and "Clear Windows Event Logs"
+> (was T1070.001) to T1685.005 under the new Defense Impairment tactic, and renamed
+> Defense Evasion to Stealth; the collectors emit the current IDs since 1.16.1.
+>
 > Mapping is for triage guidance — presence of an artifact is not proof of the
 > technique. Always corroborate.
 
@@ -33,7 +38,7 @@ technique without raising a finding for it.
 | `persistence` | Run key, Startup folder or scheduled task starting from `Users\Public`, `Windows\Temp`, user Temp, Downloads, Recycle Bin | T1547.001 · T1053.005 Scheduled Task |
 | `persistence` | BITS job that runs a program on completion | T1197 BITS Jobs |
 | `persistence` | PowerShell profile with download or decode patterns | T1546.013 PowerShell Profile |
-| `firewall` | Defender real-time protection off; exclusions on risky folders | T1562.001 Disable or Modify Tools |
+| `firewall` | Defender real-time protection off; exclusions on risky folders | T1685 Disable or Modify Tools |
 | `persistence` | Non-Microsoft scheduled tasks | T1053.005 Scheduled Task |
 | `services` | Service name / binary / start mode | T1543.003 Windows Service |
 | `lateral` | WMI event subscription persistence | T1546.003 WMI Event Subscription |
@@ -58,16 +63,16 @@ technique without raising a finding for it.
 | `privesc` | Token privileges (`whoami /priv`) | T1134 Access Token Manipulation |
 | `drivers` | Running or auto-start kernel driver that loads from a user-writable or shared folder, or carries no valid signature; every such driver is also hashed into `binary_hashes.txt` for a known-vulnerable driver feed | T1543.003 Windows Service · T1068 Exploitation for Privilege Escalation |
 
-### Defense Evasion
+### Stealth and Defense Impairment
 | Module | Evidence | Technique |
 |---|---|---|
 | `obfscan` | Base64 / `-enc` / IEX / DownloadString in scripts; in `.vbs .vbe .js .jse .wsf .hta` also WinHttp / MSXML2.XMLHTTP / ADODB.Stream downloads and a URL written in hex or base64 | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | URL written in hex or base64 in a running command line, the PowerShell history or event 4688 | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | URL whose host is a bare public IP address in a running command line, the PowerShell history or event 4688 | T1105 Ingress Tool Transfer |
 | `drivers` | Test signing or disabled integrity checks in the boot options | T1553.006 Code Signing Policy Modification |
-| `drivers` | Microsoft vulnerable driver blocklist turned off | T1562.001 Disable or Modify Tools |
+| `drivers` | Microsoft vulnerable driver blocklist turned off | T1685 Disable or Modify Tools |
 | `drivers` | Running kernel driver whose file is no longer on disk | T1014 Rootkit |
-| `eventlogs` | Event ID 1102 (Security log cleared) | T1070.001 Clear Windows Event Logs |
+| `eventlogs` | Event ID 1102 (Security log cleared) | T1685.005 Clear Windows Event Logs |
 | `network` | `hosts` file tampering (`hosts.txt`, non-default entries flagged) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32` proxy execution | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
 | `indicators` | Executables in temp/appdata; services in user-writable paths | T1036 Masquerading · T1574 Hijack Execution Flow · T1105 Ingress Tool Transfer |
@@ -181,6 +186,11 @@ for reference only.*
 
 ## 🇲🇳 Монгол хувилбар
 
+> Техникийн ID ба tactic-ийн нэр нь Enterprise ATT&CK v20.1-ийг дагана. Энэ хувилбарт
+> "Disable or Modify Tools" (өмнө T1562.001) T1685 болж, "Clear Windows Event Logs"
+> (өмнө T1070.001) шинэ Defense Impairment tactic-ийн дор T1685.005 болсон, Defense
+> Evasion-ийг Stealth гэж нэрлэсэн; collector-ууд 1.16.1-ээс эхлэн шинэ ID-г гаргана.
+
 TATAR бол **илрүүлэх / мөрдөн шалгах** хэрэгсэл. Доорх хүснэгт нь цуглуулагч
 модуль бүрийг, тухайн модулийн барьж авдаг нотолгоо нь ямар ATT&CK техникийг
 дэмжихтэй нь холбож харуулна. Ингэснээр шинжээч, SOC баг нь артефактаас шууд
@@ -218,7 +228,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `persistence` | `Users\Public`, `Windows\Temp`, хэрэглэгчийн Temp, Downloads, Recycle Bin-аас эхлэх Run key, Startup folder, scheduled task | T1547.001 · T1053.005 Scheduled Task |
 | `persistence` | Дууссаны дараа програм ажиллуулдаг BITS job | T1197 BITS Jobs |
 | `persistence` | Татаж авах/декод хийх хэв маягтай PowerShell profile | T1546.013 PowerShell Profile |
-| `firewall` | Defender бодит цагийн хамгаалалт унтраалттай; эрсдэлтэй хавтас дахь exclusion | T1562.001 Disable or Modify Tools |
+| `firewall` | Defender бодит цагийн хамгаалалт унтраалттай; эрсдэлтэй хавтас дахь exclusion | T1685 Disable or Modify Tools |
 | `persistence` | Microsoft-ийн бус төлөвлөгдсөн даалгавар | T1053.005 Scheduled Task |
 | `services` | Service-ийн нэр / binary / эхлэх горим | T1543.003 Windows Service |
 | `lateral` | WMI event subscription-ээр тогтвортой байх | T1546.003 WMI Event Subscription |
@@ -243,16 +253,16 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `privesc` | Token-ий эрхүүд (`whoami /priv`) | T1134 Access Token Manipulation |
 | `drivers` | Хэрэглэгч бичиж чадах эсвэл дундын хавтаснаас ачаалагддаг, эсвэл хүчинтэй гарын үсэггүй, ажиллаж буй буюу автоматаар эхэлдэг kernel driver; ийм driver бүрийг мэдэгдэж буй эмзэг driver-ийн feed-д зориулж `binary_hashes.txt`-д hash хийнэ | T1543.003 Windows Service · T1068 Exploitation for Privilege Escalation |
 
-#### Defense Evasion
+#### Stealth ба Defense Impairment
 | Модуль | Нотолгоо | Техник |
 |---|---|---|
 | `obfscan` | Скрипт доторх Base64 / `-enc` / IEX / DownloadString; `.vbs .vbe .js .jse .wsf .hta`-д мөн WinHttp / MSXML2.XMLHTTP / ADODB.Stream татах үйлдэл ба hex эсвэл base64-ээр бичсэн URL | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх hex эсвэл base64-ээр бичсэн URL | T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
 | `drivers` | Boot тохиргоонд test signing эсвэл integrity шалгалт унтраалттай | T1553.006 Code Signing Policy Modification |
-| `drivers` | Microsoft-ийн эмзэг driver-ийн blocklist унтраалттай | T1562.001 Disable or Modify Tools |
+| `drivers` | Microsoft-ийн эмзэг driver-ийн blocklist унтраалттай | T1685 Disable or Modify Tools |
 | `drivers` | Файл нь диск дээр байхгүй болсон, ажиллаж буй kernel driver | T1014 Rootkit |
-| `eventlogs` | Event ID 1102 (Security лог цэвэрлэгдсэн) | T1070.001 Clear Windows Event Logs |
+| `eventlogs` | Event ID 1102 (Security лог цэвэрлэгдсэн) | T1685.005 Clear Windows Event Logs |
 | `network` | `hosts` файлын өөрчлөлт (`hosts.txt`, стандарт бус бичлэг тэмдэглэгдэнэ) | T1565.001 Stored Data Manipulation |
 | `process` | `mshta` / `regsvr32` / `rundll32`-оор дамжуулан ажиллуулах | T1218.005 Mshta · T1218.010 Regsvr32 · T1218.011 Rundll32 |
 | `indicators` | temp/appdata доторх гүйцэтгэх файл; хэрэглэгч бичиж чадах зам дахь service | T1036 Masquerading · T1574 Hijack Execution Flow · T1105 Ingress Tool Transfer |

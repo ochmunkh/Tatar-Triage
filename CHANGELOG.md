@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 ## [Unreleased]
 
 ### Fixed
+- **Two technique IDs that ATT&CK has revoked (Windows).** Enterprise ATT&CK v20.1 moved "Disable or Modify Tools" from T1562.001 to T1685 and "Clear Windows Event Logs" from T1070.001 to T1685.005, under a new Defense Impairment tactic, and renamed Defense Evasion to Stealth. The Defender, blocklist and log-clearing findings carried the old IDs, which now only redirect; they carry the current ones. Found while matching the techniques to Atomic Red Team, whose index already uses the new IDs; checked against the ATT&CK STIX data (only these two of the 60 emitted IDs are revoked).
 - **A stray carriage return in `Tatar.ps1`.** One blank line ended in two carriage returns, so Git stored the file with mixed line endings and the released copy differed by one byte from a checkout. No behaviour changed.
 
 ### Documentation

@@ -297,7 +297,7 @@ function Get-Technique {
         'motw'       { if ($Message -match 'macro') { return @('T1204.002','T1566.001') } else { return @('T1189','T1566.001') } }
         'drivers'    {
             if     ($Message -match 'signature enforcement weakened') { return @('T1553.006') }
-            elseif ($Message -match 'blocklist is turned off')        { return @('T1562.001') }
+            elseif ($Message -match 'blocklist is turned off')        { return @('T1685') }
             elseif ($Message -match 'not on disk')                    { return @('T1014') }
             else                                                      { return @('T1543.003','T1068') }
         }
@@ -343,7 +343,7 @@ function Get-Technique {
             elseif ($Message -match 'Print')    { return @('T1547.012') }
             else { return @('T1547.001') }
         }
-        'eventlogs'  { return @('T1070.001') }
+        'eventlogs'  { return @('T1685.005') }
         'indicators' {
             if ($Message -match '^ML model file runs code') { return @('T1195','T1059.006') }
             elseif ($Message -match '^ML model chat template') { return @('T1195') }
@@ -2261,7 +2261,7 @@ function Collect-DefenderState {
             Add-Report ("AMRunningMode={0}  AntivirusEnabled={1}  RealTimeProtectionEnabled={2}  TamperProtected={3}" -f $st.AMRunningMode, $st.AntivirusEnabled, $st.RealTimeProtectionEnabled, $st.IsTamperProtected)
             $passive = ($st.AMRunningMode -and "$($st.AMRunningMode)" -ne 'Normal')
             if ($st.AntivirusEnabled -eq $true -and $st.RealTimeProtectionEnabled -eq $false -and -not $passive) {
-                Add-Finding -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1562.001' `
+                Add-Finding -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1685' `
                     -Message 'Microsoft Defender real-time protection is switched off' `
                     -Detail 'Defender is the active antivirus but does not scan files as they are used. Find out who turned it off and when (Microsoft-Windows-Windows Defender/Operational, event 5001).'
             }
@@ -2276,7 +2276,7 @@ function Collect-DefenderState {
                 foreach ($x in ($paths + $exts + $procs)) { Add-Report ("    {0}" -f $x) }
                 $hit = @($paths | Where-Object { Get-RiskyAutostartFolder ([string]$_ + '\') })
                 foreach ($x in ($hit | Select-Object -First 10)) {
-                    Add-Finding -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1562.001' `
+                    Add-Finding -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1685' `
                         -Message ("Microsoft Defender excludes a user-writable folder: {0}" -f $x) `
                         -Detail 'Files in an excluded folder are not scanned. Find out who added the exclusion and what is in the folder.'
                 }
@@ -2926,7 +2926,7 @@ function Collect-EventLogs {
                 }
                 $evts | Select-Object TimeCreated, Id, Message | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $ev ("evt_$id.csv"))
                 if ($id -eq '1102' -and @($evts).Count -gt 0) {
-                    Add-Finding -Severity 'High' -Category 'eventlogs' -Message ("Security log cleared - event 1102 present ({0} occurrence(s))" -f @($evts).Count) -Detail 'See EventLogs\evt_1102.csv - log clearing is a strong anti-forensics indicator (T1070.001)'
+                    Add-Finding -Severity 'High' -Category 'eventlogs' -Message ("Security log cleared - event 1102 present ({0} occurrence(s))" -f @($evts).Count) -Detail 'See EventLogs\evt_1102.csv - log clearing is a strong anti-forensics indicator (T1685.005)'
                 }
             } catch {}
         }
