@@ -393,6 +393,26 @@ pkg_owns() {  # $1=path -> 0 if the file belongs to an installed system package
     return 1
 }
 
+pkg_file_intact() {  # $1=path -> 0 if a package owns the file and its manager says the file matches the package
+    local p="$1" q pkg
+    [ -f "$p" ] || return 1
+    for q in "$p" "${p#/usr}"; do
+        [ -n "$q" ] || continue
+        if have dpkg-query && have dpkg; then
+            pkg=$(dpkg-query -S "$q" 2>/dev/null | grep -v '^diversion' | head -n 1 | cut -d: -f1)
+            [ -n "$pkg" ] || continue
+            # dpkg --verify lists only the files that differ from the package.
+            dpkg --verify "$pkg" 2>/dev/null | awk -v a="$p" -v b="$q" '$NF == a || $NF == b { bad = 1 } END { exit bad ? 0 : 1 }' && return 1
+            return 0
+        fi
+        if have rpm && rpm -qf "$q" >/dev/null 2>&1; then
+            rpm -Vf "$q" 2>/dev/null | awk -v a="$p" -v b="$q" '$NF == a || $NF == b { bad = 1 } END { exit bad ? 0 : 1 }' && return 1
+            return 0
+        fi
+    done
+    return 1
+}
+
 al_paths_of() {  # $1=msg $2=detail -> EVERY absolute path token, one per line
     # The suppression pass has to see all of them: judging a finding by a single
     # token let `dpkg -S /tmp` allowlist an aggregate about files in /tmp.
@@ -1324,6 +1344,17 @@ m_process() {
         cmd=$(tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline")
         case "$exe" in
             *"(deleted)"*)
+                # A package upgrade replaces a binary while the old copy keeps
+                # running until a restart (agetty, sshd, systemd helpers after
+                # unattended-upgrades). When a file is back at the same path and
+                # the package manager says it is the package's own, that is the
+                # likely story: Review, not High. A file that is gone, or that
+                # differs from its package, stays High.
+                if pkg_file_intact "${exe% (deleted)}"; then
+                    echo "[i] PID $pid runs an older copy of ${exe% (deleted)}, replaced on disk by its package since it started | cmd: $cmd" >> "$REPORT"
+                    add_finding "Review" "process" "Running process from a deleted binary that its package has since replaced (PID $pid)" "$exe | the file now at that path belongs to a package and matches it, so this is most likely an upgrade waiting for a restart; restarting the service clears it | cmd: $cmd" "T1620 T1070.004"
+                    continue
+                fi
                 echo "[!] PID $pid deleted-binary exe: $exe | cmd: $cmd" >> "$REPORT"
                 add_finding "High" "process" "Running process from a DELETED binary (PID $pid)" "$exe | cmd: $cmd"
                 # Parity with the Windows edition's gated modules: what was NOT

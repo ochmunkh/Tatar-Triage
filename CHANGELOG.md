@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+- **A package upgrade made a running process look like a deleted-binary implant (Linux).** After `unattended-upgrades` replaced `/usr/sbin/agetty`, both running `agetty` processes were High "Running process from a DELETED binary": the kernel marks the old copy deleted until the process restarts. When a file is back at the same path, a package owns it and the package manager says it matches the package (`dpkg --verify`, `rpm -V`), the finding is now Review and says an upgrade is waiting for a restart. A binary that is gone, or whose replacement differs from its package, stays High. Found on the first run on a real Ubuntu 26.04 cloud server; `tests/test-linux-detections.sh` covers both cases.
+
 ### Documentation
 - `docs/PLAYBOOKS.md` (English and Mongolian) gains a recipe for an incident on a container or pod: run the collector on the node, record `docker inspect`, `docker diff`, the logs and the pod before it restarts, hash it, then contain. The collector lists containers but does not judge each one; this covers the gap by hand.
 

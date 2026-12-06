@@ -79,6 +79,19 @@ if [ "$(id -u)" = 0 ] && [ "${TATAR_LAB:-}" = disposable ]; then
     rm -f /etc/sudoers.d/tatar-lab; CLEAN=""
     run indicators sudocache-ctl
     check "control run: no credential-caching finding" "$([ "$(count 'sudoers keeps sudo credentials cached')" = 0 ] && echo 1 || echo 0)"
+    # deleted binary: replaced by its package (an upgrade) is Review, gone for good is High
+    if command -v dpkg >/dev/null 2>&1 && dpkg -S /usr/bin/sleep >/dev/null 2>&1; then
+        cp -p /usr/bin/sleep /usr/bin/.tatarlab-sleep
+        /usr/bin/sleep 90 & PIDS="$PIDS $!"; rp=$!
+        mv -f /usr/bin/.tatarlab-sleep /usr/bin/sleep
+        cp /usr/bin/sleep /usr/local/bin/tatarlab-gone; /usr/local/bin/tatarlab-gone 90 & PIDS="$PIDS $!"; gp=$!
+        rm -f /usr/local/bin/tatarlab-gone
+        sleep 1
+        run process deleted
+        check "binary replaced by its package (upgrade): Review" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if any(f["severity"]=="Review" and "its package has since replaced (PID "+sys.argv[2]+")" in f["message"] for f in d) else 0)' "$RUNJSON" "$rp")"
+        check "binary gone for good: High" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if any(f["severity"]=="High" and "DELETED binary (PID "+sys.argv[2]+")" in f["message"] for f in d) else 0)' "$RUNJSON" "$gp")"
+        kill -9 "$rp" "$gp" 2>/dev/null
+    fi
     # finding ids: two findings raised from pipelines in one run must not share an id
     printf '* * * * * root /tmp/tatar-lab-cron.sh\n' > /etc/cron.d/tatar-lab; CLEAN="$CLEAN /etc/cron.d/tatar-lab"
     printf '[Service]\nExecStart=/tmp/tatar-lab-unit\n' > /etc/systemd/system/tatar-lab.service; CLEAN="$CLEAN /etc/systemd/system/tatar-lab.service"
