@@ -329,6 +329,7 @@ False negatives are counted against planted stand-ins; false positives are count
 | Host where nothing was planted | Findings | Judged |
 |---|---|---|
 | Kali Rolling VM, root and not root (1.8 to 1.9) | 0 | 0 false positives |
+| Kali 2026.2 VM, root and not root (1.17.1) | 0 as a standard user, 2 as root | Expected: two `NOPASSWD` rules that Kali's own packages install (`kali-grant-root`, `ospd-openvas`), the case `packageOwned` in the allowlist is for. `--all` took 24 seconds on two CPUs |
 | Windows Sandbox, clean Windows 11 (1.9) | 1 | Expected: the Sandbox's own administrator account |
 | Windows 11 developer workstation, not elevated (1.9 to 1.11) | 34 to 39 Review leads | No true lead; every one traced to the machine's own tools, installers or scripts. This is the noise level to expect on a busy workstation, and the reason findings are leads and not verdicts |
 | Ubuntu 26.04 cloud server with Docker, root and not root (1.17.0) | 5 as root, 0 as a standard user | Two High for the two `agetty` processes, whose binary a package upgrade had replaced: a false positive, now Review (see the CHANGELOG). The rest expected: `NOPASSWD` for the two accounts cloud-init creates, and `root` has an `authorized_keys`. `--all` took 58 seconds and 39 MB on one CPU and 2 GB of memory |
