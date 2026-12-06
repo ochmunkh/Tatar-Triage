@@ -3131,32 +3131,40 @@ function Invoke-EventJudgement {
         if ($hits -gt 10) { Add-Report ("({0} more service installations matched; only the first 10 are raised as findings.)" -f ($hits - 10)) }
     } catch { if (-not (Test-NoMatchingEvents $_)) { Add-Report ("Event 7045 was not checked: {0}" -f $_.Exception.Message) } }
 
-    # ---- What Microsoft Defender detected (events 1116 and 1117) ----
+    # ---- What Microsoft Defender detected (events 1116 to 1119) ----
     # The antivirus's own record. Readable by a standard user; one finding per
-    # threat and path, at most ten, with the action Defender reported.
+    # threat and path, at most ten. High when Defender could not act on it
+    # (1118, 1119) or reported no action; Review when it quarantined, removed,
+    # cleaned or blocked it, which still means something reached the host.
     try {
         $dl = 'Microsoft-Windows-Windows Defender/Operational'
-        $de = @(Get-WinEvent -FilterHashtable @{ LogName = $dl; Id = 1116, 1117 } -MaxEvents 300 -ErrorAction Stop)
+        $de = @(Get-WinEvent -FilterHashtable @{ LogName = $dl; Id = 1116, 1117, 1118, 1119 } -MaxEvents 300 -ErrorAction Stop)
         $groups = [ordered]@{}
         foreach ($e in $de) {
             $d = @{}
             try { foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$n.Name] = [string]$n.'#text' } } catch { continue }
             $tn = $d['Threat Name']; if (-not $tn) { continue }
-            $path = ([string]$d['Path']) -replace '^(file|process|regkey|containerfile):_', ''
-            $k = "$tn|$path"
-            if (-not $groups.Contains($k)) { $groups[$k] = [pscustomobject]@{ Threat = $tn; Path = $path; Severity = $d['Severity Name']; First = $e.TimeCreated; Last = $e.TimeCreated; Count = 0; Actions = New-Object System.Collections.Generic.List[string] } }
+            # Path holds one or more items, each with a type prefix (file:_, webfile:_, CmdLine:_ ...).
+            $path = ([string]$d['Path']) -replace '(^|;\s*)[A-Za-z]+:_', '$1'
+            # One finding per threat and first item: the same file is often listed again with its container or download URL.
+            $k = "$tn|" + (($path -split ';\s*')[0])
+            if (-not $groups.Contains($k)) { $groups[$k] = [pscustomobject]@{ Threat = $tn; Path = $path; Severity = $d['Severity Name']; First = $e.TimeCreated; Last = $e.TimeCreated; Count = 0; Actions = New-Object System.Collections.Generic.List[string]; Failed = $false } }
             $g = $groups[$k]; $g.Count++
             if ($e.TimeCreated -lt $g.First) { $g.First = $e.TimeCreated }
             if ($e.TimeCreated -gt $g.Last) { $g.Last = $e.TimeCreated }
             if ($e.Id -eq 1117 -and $d['Action Name'] -and -not $g.Actions.Contains($d['Action Name'])) { $g.Actions.Add($d['Action Name']) }
+            if ($e.Id -in @(1118, 1119)) { $g.Failed = $true }
         }
-        $groups.Values | Select-Object Threat, Severity, Path, First, Last, Count, @{ N = 'Actions'; E = { $_.Actions -join '; ' } } | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path (Join-Path $script:OutDir 'EventLogs') 'evt_defender_detections.csv')
+        $groups.Values | Select-Object Threat, Severity, Path, First, Last, Count, @{ N = 'Actions'; E = { $_.Actions -join '; ' } }, @{ N = 'ActionFailed'; E = { $_.Failed } } | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path (Join-Path $script:OutDir 'EventLogs') 'evt_defender_detections.csv')
         $gi = 0
-        foreach ($g in $groups.Values) {
+        # Not stopped first, then the newest: the ten that matter most.
+        $ranked = @($groups.Values | Sort-Object @{ Expression = { $_.Failed -or (@($_.Actions | Where-Object { $_ -match '^(Quarantine|Remove|Clean|Block)' }).Count -eq 0) }; Descending = $true }, @{ Expression = 'Last'; Descending = $true })
+        foreach ($g in $ranked) {
             $gi++; if ($gi -gt 10) { break }
-            $act = if ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } else { 'no action event (1117) was found for it' }
-            Add-Finding -Severity 'High' -Category 'firewall' -ArtifactClass 'event-log' `
-                -Message ("Microsoft Defender detected {0}" -f $g.Threat) `
+            $stopped = (-not $g.Failed) -and (@($g.Actions | Where-Object { $_ -match '^(Quarantine|Remove|Clean|Block)' }).Count -gt 0)
+            $act = if ($g.Failed) { 'Defender reported that it could NOT complete its action (event 1118 or 1119)' } elseif ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } else { 'no action event (1117) was found for it' }
+            Add-Finding -Severity $(if ($stopped) { 'Review' } else { 'High' }) -Category 'firewall' -ArtifactClass 'event-log' `
+                -Message ("Microsoft Defender detected {0}{1}" -f $g.Threat, $(if ($stopped) { ' and stopped it' } else { '' })) `
                 -Detail ("{0} | severity {1}; first {2:yyyy-MM-dd HH:mm}, last {3:yyyy-MM-dd HH:mm} UTC, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, $g.First.ToUniversalTime(), $g.Last.ToUniversalTime(), $g.Count, $act)
         }
         Add-Report ("Microsoft Defender: {0} detection event(s), {1} threat(s) and path(s)." -f $de.Count, $groups.Count)

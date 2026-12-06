@@ -40,7 +40,7 @@ technique without raising a finding for it.
 | `persistence` | BITS job that runs a program on completion | T1197 BITS Jobs |
 | `persistence` | PowerShell profile with download or decode patterns | T1546.013 PowerShell Profile |
 | `firewall` | Defender real-time protection off; exclusions on risky folders | T1685 Disable or Modify Tools |
-| `eventlogs` | What Microsoft Defender itself detected (events 1116, 1117), one finding per threat and path | none: the antivirus's verdict, not a technique |
+| `eventlogs` | What Microsoft Defender itself detected (events 1116 to 1119), one finding per threat and file: High when not stopped, Review when stopped | none: the antivirus's verdict, not a technique |
 | `persistence` | Non-Microsoft scheduled tasks | T1053.005 Scheduled Task |
 | `services` | Service name / binary / start mode | T1543.003 Windows Service |
 | `lateral` | WMI event subscription persistence | T1546.003 WMI Event Subscription |
@@ -237,7 +237,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `persistence` | Дууссаны дараа програм ажиллуулдаг BITS job | T1197 BITS Jobs |
 | `persistence` | Татаж авах/декод хийх хэв маягтай PowerShell profile | T1546.013 PowerShell Profile |
 | `firewall` | Defender бодит цагийн хамгаалалт унтраалттай; эрсдэлтэй хавтас дахь exclusion | T1685 Disable or Modify Tools |
-| `eventlogs` | Microsoft Defender-ийн өөрөө илрүүлсэн зүйл (event 1116, 1117), аюул ба зам тус бүрт нэг finding | байхгүй: техник биш, антивирусын дүгнэлт |
+| `eventlogs` | Microsoft Defender-ийн өөрөө илрүүлсэн зүйл (event 1116–1119), аюул ба файл тус бүрт нэг finding: зогсоогоогүй бол High, зогсоосон бол Review | байхгүй: техник биш, антивирусын дүгнэлт |
 | `persistence` | Microsoft-ийн бус төлөвлөгдсөн даалгавар | T1053.005 Scheduled Task |
 | `services` | Service-ийн нэр / binary / эхлэх горим | T1543.003 Windows Service |
 | `lateral` | WMI event subscription-ээр тогтвортой байх | T1546.003 WMI Event Subscription |

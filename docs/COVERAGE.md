@@ -55,7 +55,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | File system | `$MFT` and `$LogFile` | No (an offline tool reads these from an image or a shadow copy) |
 | Network | hosts file, firewall rules | Report, hosts overrides Judged |
 | Network | Firewall log | No |
-| Security agents | Microsoft Defender detections (events 1116, 1117) | Judged: one finding per threat and path, with the action Defender took; all in `evt_defender_detections.csv` |
+| Security agents | Microsoft Defender detections (events 1116 to 1119) | Judged: one finding per threat and file, High when Defender did not stop it, Review when it quarantined, removed, cleaned or blocked it; all in `evt_defender_detections.csv` |
 | Security agents | Other antivirus logs, Defender quarantine contents | No |
 | System configuration | Registry hives (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Copy, only with `-CollectHives` (credential material; may alert an EDR); transaction logs and backups not collected |
 | System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756) and similar; full `.evtx` only with `-ExportEvtx` |

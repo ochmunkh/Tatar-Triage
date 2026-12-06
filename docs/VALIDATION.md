@@ -310,7 +310,7 @@ because W22 clears the System log after it is created. With `-All` the run took 
 
 The Defender check cannot be tried in the Sandbox, where Defender does not run. On the developer
 workstation it read 300 detection events (the cap) and named the threats and paths Defender had
-quarantined, with the action taken; the 7045 rule matched none of the 65 services installed there.
+quarantined, with the action taken; the 7045 rule matched none of the 65 services installed there. On a second test workstation, 300 detection events made 97 threats: 88 that Defender had stopped, now Review, and 9 it had not (7 with no action event, 2 whose action failed), now High and listed first. Before 1.17.1 all ten findings there were stopped ones.
 
 ## Where the measured rates stand (1.17.0)
 
