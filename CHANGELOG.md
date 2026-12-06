@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.1] — 2026-12-06
+
 ### Fixed
 - **Every Defender detection was High (Windows).** On a test workstation the ten findings were all detections Defender had already quarantined, ahead of the ones it had not dealt with. A detection is now Review when Defender quarantined, removed, cleaned or blocked it, and High when it reported that it could not act (events 1118 and 1119, now read too) or reported no action; the ten raised are the ones not stopped first, then the newest. The type prefixes in the path (`file:_`, `webfile:_`, `CmdLine:_`) are removed, and a file listed again with its archive or download URL is one finding, not two (97 instead of 120 on that machine). The CSV gains an `ActionFailed` column.
 - **A package upgrade made a running process look like a deleted-binary implant (Linux).** After `unattended-upgrades` replaced `/usr/sbin/agetty`, both running `agetty` processes were High "Running process from a DELETED binary": the kernel marks the old copy deleted until the process restarts. When a file is back at the same path, a package owns it and the package manager says it matches the package (`dpkg --verify`, `rpm -V`), the finding is now Review and says an upgrade is waiting for a restart. A binary that is gone, or whose replacement differs from its package, stays High. Found on the first run on a real Ubuntu 26.04 cloud server; `tests/test-linux-detections.sh` covers both cases.
