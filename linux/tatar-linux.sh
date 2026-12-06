@@ -1417,6 +1417,17 @@ m_process() {
     return 0
 }
 
+# ssh_guess_findings LINES WHERE LABEL: count "Failed password" lines per source address.
+# A password guess against sshd is the one brute-force trace that exists without root
+# (lastb needs it). Ten or more from one address in the lines read is a lead; the
+# threshold is a starting point, not proof.
+ssh_guess_findings() {
+    printf '%s\n' "$1" | grep -i 'failed password' | sed -n 's/.* from \([0-9A-Fa-f.:]\{3,45\}\)\( port.*\)\{0,1\}$/\1/p' | sort | uniq -c | sort -rn | head -n 3 | while read -r bn bip; do
+        [ "${bn:-0}" -ge 10 ] && add_finding "Review" "sessions" "Repeated failed SSH logons from ${bip}: ${bn} in the last 200 $3 lines" "Possible password guessing against sshd (T1110); check the source address in $2 and whether any logon from it succeeded"
+    done
+    return 0
+}
+
 m_sessions() {
     section "04 Logins & sessions (who, last, failed)"
     { echo "-- who --"; who 2>/dev/null; echo "-- w --"; w 2>/dev/null; } >> "$REPORT"
@@ -1434,15 +1445,16 @@ m_sessions() {
         echo "-- $al (accepted/failed/sudo, last 200) --" >> "$REPORT"
         local authl; authl=$(grep -iE 'accepted|failed password|sudo:|new user|useradd' "$al" 2>/dev/null | tail -n 200)
         printf '%s\n' "$authl" >> "$REPORT"
-        # The same lines, counted per source address: a password guess against sshd is the
-        # one brute-force trace that exists without root (lastb needs it). Ten or more from
-        # one address in the lines read is a lead; the threshold is a starting point, not proof.
-        printf '%s\n' "$authl" | grep -i 'failed password' | sed -n 's/.* from \([0-9A-Fa-f.:]\{3,45\}\)\( port.*\)\{0,1\}$/\1/p' | sort | uniq -c | sort -rn | head -n 3 | while read -r bn bip; do
-            [ "${bn:-0}" -ge 10 ] && add_finding "Review" "sessions" "Repeated failed SSH logons from ${bip}: ${bn} in the last 200 auth-log lines" "Possible password guessing against sshd (T1110); check the source address in $al and whether any logon from it succeeded"
-        done
+        ssh_guess_findings "$authl" "$al" "auth-log"
     elif have journalctl; then
-        echo "-- journalctl sshd (last 200) --" >> "$REPORT"
-        journalctl _COMM=sshd -n 200 --no-pager 2>/dev/null >> "$REPORT"
+        # Hosts that log only to the journal (Debian 12 and later, Fedora, Arch) have no
+        # auth.log, and lastb reads a btmp that wtmpdb systems no longer keep: the same
+        # count has to come from the journal, or a password guess there is never raised.
+        # OpenSSH 9.8 and later logs the authentication from sshd-session, not sshd.
+        echo "-- journal: sshd and sshd-session (accepted/failed, last 200) --" >> "$REPORT"
+        local authj; authj=$(jc _COMM=sshd _COMM=sshd-session -n 2000 --no-pager 2>/dev/null | grep -iE 'accepted|failed password' | tail -n 200)
+        printf '%s\n' "$authj" >> "$REPORT"
+        ssh_guess_findings "$authj" "the journal (journalctl _COMM=sshd _COMM=sshd-session)" "sshd journal"
     fi
     return 0
 }

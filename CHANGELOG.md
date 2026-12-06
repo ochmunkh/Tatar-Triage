@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+- **Password guessing against SSH was not counted on hosts that log only to the journal (Linux).** The per-source count of `Failed password` lines read `auth.log` or `/var/log/secure`; a host without either (Debian 12 and later, Fedora, Arch) only had the last sshd journal lines listed, and `lastb` finds nothing there because wtmpdb systems keep no `btmp`. The journal is now counted the same way, and read for `sshd-session` too, which logs the attempt since OpenSSH 9.8. Found on a Debian 13 test VM; `tests/test-ssh-guess.sh` covers both sources.
+
 ## [1.17.1] — 2026-12-06
 
 ### Fixed
