@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.16-blue" alt="v1.16">
+  <img src="https://img.shields.io/badge/version-1.17-blue" alt="v1.17">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">

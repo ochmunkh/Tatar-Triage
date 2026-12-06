@@ -95,7 +95,7 @@
 $ErrorActionPreference = 'Continue'
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.16.1'
+$script:ToolVersion = '1.17.0'
 
 # ---- manual argument parsing (-flag / --flag / /flag, case-insensitive) ----
 $All=$false; $Quick=$false; $List=$false; $Help=$false; $Compress=$false; $DryRun=$false
@@ -2148,7 +2148,7 @@ function Collect-Persistence {
 function Collect-PersistenceMore {
     <#
         Six places an Atomic Red Team test left persistence, or a credential
-        setting, that this module did not read (added in 1.17.0). All are reads
+        setting, that this module did not read (added in 1.17). All are reads
         a standard user can make. HKCU is the collecting user's hive only, like
         the Run keys above (PE-2).
     #>
@@ -3099,7 +3099,7 @@ function Write-LoggingCoverage {
 
 function Invoke-EventJudgement {
     <#
-        Three readings of events the collector already lists (1.17.0, after a
+        Three readings of events the collector already lists (1.17, after a
         comparison with Chainsaw's built-in hunts): what a newly installed
         service runs, what Microsoft Defender itself detected, and who was added
         to a privileged group. The first two need no Administrator.
