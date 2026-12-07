@@ -79,46 +79,37 @@ Not a sandbox, not a memory analyser, not full-disk forensics: it answers one qu
   <img src="docs/sample_summary.png" alt="Triage summary" width="760">
 </p>
 
-## How it differs
+## How it compares
 
-Other free collectors mainly copy files; Tatar Triage also judges them ([comparison](docs/COMPARISON.md)):
+Different tools answer different questions. From each project's own pages as of December 2026; sources, more tools and what each does better are in [Comparison](docs/COMPARISON.md).
 
-| | Typical file collector | Tatar Triage |
-|---|---|---|
-| Result | Files for a second tool to parse | Findings with evidence, ATT&CK ids and a next step, plus the files |
-| Privilege | Administrator or root, to read locked files | Standard user; privileged steps only when you ask |
-| Host | May write drivers, executables or a large archive | Read-only, offline, nothing installed, SHA-256 manifest |
-| Depth | Deep on the files it copies | Wide and shallow: it tells you whether the host is worth a deep look |
+| | KAPE | Velociraptor | UAC | Chainsaw · Hayabusa | **Tatar Triage** |
+|---|---|---|---|---|---|
+| What it is | Windows collector: copies files by target, runs parsers over them | Endpoint platform with a server; can also build an offline collector | Collector for Linux, macOS and other Unix-like systems | Hunts through Windows event logs with Sigma and its own rules | Live triage: collects, judges, and says what to look at first |
+| Runs on | Windows | Windows, Linux, macOS | Unix-like systems | Windows, Linux, macOS | Windows (PowerShell 5.1+), Linux (Bash) |
+| Form | Executable | Executable | Shell script | Executable | Script you can read |
+| Gives findings | Through the parsers it runs | Through the queries you choose, Sigma among them | No, it collects | Yes, rule hits | Yes, with ATT&CK, confidence, evidence and a next step |
+| Without administrator or root | Not stated | Not stated | Yes, with a flag, collecting less | Reads files you give it | Yes, by default, and says what it could not read |
+| Many hosts | Run on each host | Built for fleets | Run on each host | Hayabusa through Velociraptor | Run on each host; compare scans offline |
+| Licence | Free for internal use, licensed for third-party work | AGPL-3.0 | Apache-2.0 | GPL-3.0 · AGPL-3.0 | MIT |
 
-## Tested on
+They work together: Tatar Triage to decide whether a host matters, a collector to acquire it, an event-log hunter on the logs you exported.
 
-Each of these ran the collector and had its findings checked by hand; the details and the false positives found and fixed are in [VALIDATION.md](docs/VALIDATION.md).
+## Validation at a glance
 
-| System | Ran as | Result |
-|---|---|---|
-| Windows 11 workstation | Standard user | Clean after the 1.17.1 fixes; every remaining Review traced to the owner's own tools |
-| Windows Server 2019 Datacenter, unpatched, PowerShell 5.1 | Administrator | No findings, no errors |
-| Windows Sandbox (Windows 11) with 50 planted stand-ins and 60 Atomic Red Team tests | Administrator | 45 of the 50 stand-ins raised a finding |
-| Ubuntu 26.04 LTS cloud server with Docker | root and standard user | Clean after the 1.17.1 fix |
-| Debian 13 | root and standard user | Clean; a gap in journal-only SSH logging fixed in 1.17.2 |
-| Kali 2026.2, Rocky Linux 9 (SELinux enforcing), CentOS Stream 8 | root and standard user | Clean; only the images' own `NOPASSWD` rules and VirtualBox drivers, as Review |
-| CI on every commit: GitHub's Windows (PowerShell 5.1 and 7) and Ubuntu runners | Both | All suites |
+Measured on 1.17.2. These are lab and test-machine results, not a detection rate for real intrusions; every miss and its reason is in [Validation](docs/VALIDATION.md).
 
-**Not tested yet:** Windows 10, Windows Server 2016, 2022 and 2025 as an examined host, domain controllers and domain-joined machines, Windows on ARM, Red Hat Enterprise Linux itself, AlmaLinux, Fedora, SUSE, Alpine. macOS is not supported.
+| Measure | Result |
+|---|---|
+| Automated tests on every commit | 61 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
+| Planted stand-ins, Windows Sandbox | 45 of 50 raised a finding; 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline |
+| Atomic Red Team, Windows, 60 tests | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
+| Atomic Red Team, Linux, 30 tests | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
+| Real systems | 7, from Windows 11 and Server 2019 to Ubuntu, Debian, Kali, Rocky and CentOS ([Tested on](docs/TESTED.md)); 3 false positives or gaps found and fixed |
 
 ## Analysis tools
 
-Run on the analyst's machine, standard library only, offline ([details](docs/TOOLS.md)):
-
-| Tool | Answers |
-|---|---|
-| `tools/viewer.html` | Read a run in the browser, offline |
-| `tools/tatar-diff.py` | What changed since the baseline scan? |
-| `tools/tatar-timeline.py` | What happened, in what order? (Timesketch CSV) |
-| `tools/tatar-aggregate.py` | Which host differs from the rest? |
-| `tools/tatar-review.py` | Record what you decided about a finding, and hide what you already cleared |
-| `tools/tatar-siem.py` | Send the findings to a SIEM as ECS-style NDJSON |
-| `tools/tatar-navigator.py` | Show the findings' ATT&CK techniques as an ATT&CK Navigator layer |
+`tools/viewer.html` reads a run in the browser, offline. Six small Python tools, standard library only, compare scans with a baseline, build a timeline, find the host that differs from the rest, record what you decided, send findings to a SIEM and draw an ATT&CK Navigator layer ([Analysis tools](docs/TOOLS.md)).
 
 ## Documentation
 
@@ -137,7 +128,7 @@ Run on the analyst's machine, standard library only, offline ([details](docs/TOO
 | [Walkthrough](docs/WALKTHROUGH.md) · [Playbooks](docs/PLAYBOOKS.md) · [Reporting](docs/REPORTING.md) | A first investigation, what to do with each finding, how to carry findings into a report |
 | [Linux edition](linux/README.md) | The Bash collector on its own |
 | [Changelog](CHANGELOG.md) | Every release |
-| [Security testing](docs/SECURITY-TESTING.md) · [Validation](docs/VALIDATION.md) | How it is tested, lab results, an Atomic Red Team round |
+| [Security testing](docs/SECURITY-TESTING.md) · [Validation](docs/VALIDATION.md) · [Tested on](docs/TESTED.md) | How it is tested, lab results, an Atomic Red Team round, the systems it ran on |
 | [Coverage](docs/COVERAGE.md) · [After collection](docs/AFTER-COLLECTION.md) · [Comparison](docs/COMPARISON.md) | What is and is not collected, which tool reads which file, how it differs |
 
 Most documents have a Mongolian twin (`.mn.md`); coverage, after-collection, comparison, AV-safety, ATT&CK, tools, security-testing and validation are English only.

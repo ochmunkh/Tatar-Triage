@@ -6,8 +6,8 @@ Tatar Triage is one of several free tools that gather evidence from a live host.
 are not rivals so much as different answers to "what do I need in the first ten minutes,
 and what am I allowed to run?". This page describes the difference in plain terms. The
 descriptions of the other tools are taken from their public documentation as we understand
-it; each project changes, so check theirs before you rely on a row. We have not benchmarked
-any of them.
+it, as of December 2026 (sources at the end); each project changes, so check theirs before
+you rely on a row, and tell us when one is wrong. We have not benchmarked any of them.
 
 | Tool | Platform | What it is mainly for |
 |---|---|---|
@@ -18,6 +18,9 @@ any of them.
 | IREC | Windows | A collector with a wizard, including disk-level and memory acquisition |
 | UAC (Unix-like Artifacts Collector) | Linux, macOS and other Unix-like systems | Shell-based collection of files and command output, defined by artifact lists |
 | unix_collector | Linux and other Unix-like systems | A single shell script gathering commands and files |
+| Velociraptor | Windows, Linux, macOS | An endpoint platform with a server for querying and collecting across a fleet; it can also build a standalone offline collector |
+| Chainsaw | Runs on Windows, Linux, macOS; reads Windows artefacts | Hunting through event logs and other Windows artefacts already collected, with Sigma and its own rules |
+| Hayabusa | Reads Windows event logs | Sigma-based threat hunting and fast timelines from Windows event logs, on one host or many |
 | **Tatar Triage** | Windows (PowerShell 5.1+), Linux (Bash) | Triage: collect, judge, and say what to look at first |
 
 ## The differences that matter
@@ -45,6 +48,14 @@ dangerous, and it does not ship a driver or an executable by default
 does not copy the disk, parse the MFT, read SRUM or carve. Where a tool above collects a
 file and Tatar Triage lists it, that is the trade ([COVERAGE.md](COVERAGE.md)).
 
+## What the others do better
+
+- **Depth and acquisition.** KAPE, DFIR ORC and CyLR copy the files themselves, locked ones included, for deep analysis with mature parsers; Tatar Triage lists most of them instead.
+- **Fleets.** Velociraptor queries and collects across thousands of endpoints from one server, live; Tatar Triage runs on one host at a time and compares the results offline.
+- **Event-log hunting.** Chainsaw and Hayabusa apply thousands of Sigma rules to full event logs; Tatar Triage reads a fixed set of event IDs and judges a few of them.
+- **Memory.** UAC can acquire Linux memory with the tools it drives; Tatar Triage only does so on Windows, with a `winpmem` you supply.
+- **Platforms.** UAC covers macOS, the BSDs, Solaris, AIX and ESXi; Tatar Triage covers Windows and Linux.
+
 ## When to use something else
 
 Use a raw-acquisition collector (KAPE, DFIR ORC, CyLR) when you are allowed to be
@@ -54,3 +65,13 @@ the host matters, when you have an ordinary user session on a machine you may no
 administer, or when you need to compare many hosts quickly. Many teams will use both:
 Tatar Triage to decide, and a collector to acquire. What to do with each file afterwards
 is in [AFTER-COLLECTION.md](AFTER-COLLECTION.md).
+
+## Sources
+
+Read in December 2026. Where a page did not state something, the table on the README says "not stated" rather than guessing.
+
+- KAPE: [Kroll's KAPE page](https://www.kroll.com/en/services/cyber-risk/incident-response-litigation-support/kroll-artifact-parser-extractor-kape) (licensing and purpose)
+- Velociraptor: [repository](https://github.com/Velocidex/velociraptor), [licence](https://github.com/Velocidex/velociraptor/blob/master/LICENSE), [documentation](https://docs.velociraptor.app/), [offline collections](https://docs.velociraptor.app/docs/deployment/offline_collections/)
+- UAC: [repository](https://github.com/tclahr/uac), [documentation](https://tclahr.github.io/uac-docs/) (`--run-as-non-root`)
+- Chainsaw: [repository](https://github.com/WithSecureOpenSource/chainsaw)
+- Hayabusa: [repository](https://github.com/Yamato-Security/hayabusa)

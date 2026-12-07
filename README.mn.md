@@ -81,46 +81,37 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
   <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">
 </p>
 
-## Бусад хэрэгслээс юугаараа ялгаатай вэ
+## Бусад хэрэгсэлтэй харьцуулахад
 
-Бусад үнэгүй цуглуулагч ихэвчлэн файл хуулдаг; Tatar Triage нь бас дүгнэдэг ([харьцуулалт](docs/COMPARISON.md), англи хэлээр):
+Хэрэгсэл бүр өөр асуултад хариулдаг. 2026 оны 12-р сарын байдлаар төсөл бүрийн өөрийн хуудаснаас; эх сурвалж, бусад хэрэгсэл, тус бүр юугаараа илүү гэдгийг [харьцуулалт](docs/COMPARISON.md)-аас үзнэ үү (англи хэлээр).
 
-| | Ердийн файл цуглуулагч | Tatar Triage |
-|---|---|---|
-| Үр дүн | Өөр хэрэгслээр задлах файлууд | Нотолгоо, ATT&CK ID, дараагийн алхам бүхий finding, мөн файлууд |
-| Эрх | Түгжигдсэн файлыг уншихын тулд Administrator эсвэл root | Энгийн хэрэглэгч; эрх шаардах алхмыг зөвхөн та хүссэн үед |
-| Хост | Драйвер, executable эсвэл том архив бичиж болно | Зөвхөн унших, offline, юу ч суулгахгүй, SHA-256 manifest |
-| Гүн | Хуулсан файл дотор гүнзгий | Өргөн, гүехэн: хостод нарийвчилсан шалгалт хийх үнэтэй эсэхийг хэлнэ |
+| | KAPE | Velociraptor | UAC | Chainsaw · Hayabusa | **Tatar Triage** |
+|---|---|---|---|---|---|
+| Юу вэ | Windows цуглуулагч: target-аар файл хуулж, parser ажиллуулна | Сервертэй endpoint платформ; offline цуглуулагч ч үүсгэж чадна | Linux, macOS болон бусад Unix төст системийн цуглуулагч | Windows event log-ийг Sigma болон өөрийн дүрмээр хайна | Амьд triage: цуглуулж, дүгнэж, юуг эхэлж харахыг хэлнэ |
+| Ажилладаг систем | Windows | Windows, Linux, macOS | Unix төст систем | Windows, Linux, macOS | Windows (PowerShell 5.1+), Linux (Bash) |
+| Хэлбэр | Executable | Executable | Shell script | Executable | Уншиж болох script |
+| Finding өгөх эсэх | Ажиллуулсан parser-ээрээ | Таны сонгосон query-гээр, тэр дундаа Sigma | Үгүй, цуглуулна | Тийм, дүрмийн таарал | Тийм, ATT&CK, итгэлцэл, нотолгоо, дараагийн алхамтай |
+| Administrator, root-гүйгээр | Заагаагүй | Заагаагүй | Тийм, тугтай, бага цуглуулна | Өгсөн файлыг уншина | Тийм, анхдагчаар, юуг уншиж чадаагүйгээ хэлнэ |
+| Олон хост | Хост бүр дээр ажиллуулна | Флотод зориулсан | Хост бүр дээр ажиллуулна | Hayabusa нь Velociraptor-оор дамжин | Хост бүр дээр; scan-уудыг offline харьцуулна |
+| Лиценз | Дотоод хэрэглээнд үнэгүй, гуравдагч талын ажилд лиценз | AGPL-3.0 | Apache-2.0 | GPL-3.0 · AGPL-3.0 | MIT |
 
-## Туршсан орчин
+Тэд хамтран ажилладаг: Tatar Triage хост чухал эсэхийг шийдэж, цуглуулагч түүнийг бүрэн авч, event-log хайгч экспортолсон лог дээр ажиллана.
 
-Эдгээр бүрт collector-ийг ажиллуулж, finding-ийг нь гараар шалгасан; дэлгэрэнгүй болон олдож засагдсан хуурамч дохиог [VALIDATION.md](docs/VALIDATION.md)-д бичсэн (англи хэлээр).
+## Баталгаажуулалт товчоор
 
-| Систем | Эрх | Үр дүн |
-|---|---|---|
-| Windows 11 ажлын станц | Энгийн хэрэглэгч | 1.17.1-ийн засварын дараа цэвэр; үлдсэн Review бүр эзэмшигчийн өөрийн хэрэгсэл |
-| Windows Server 2019 Datacenter, шинэчлэлгүй, PowerShell 5.1 | Administrator | Finding байхгүй, алдаа байхгүй |
-| Windows Sandbox (Windows 11), 50 stand-in ба Atomic Red Team-ийн 60 тесттэй | Administrator | 50 stand-in-ийн 45 нь finding болсон |
-| Docker-тэй Ubuntu 26.04 LTS cloud сервер | root ба энгийн хэрэглэгч | 1.17.1-ийн засварын дараа цэвэр |
-| Debian 13 | root ба энгийн хэрэглэгч | Цэвэр; зөвхөн journal-д бичдэг хостын SSH-ийн цоорхой 1.17.2-т засагдсан |
-| Kali 2026.2, Rocky Linux 9 (SELinux enforcing), CentOS Stream 8 | root ба энгийн хэрэглэгч | Цэвэр; зөвхөн image-ийн өөрийн `NOPASSWD` дүрэм ба VirtualBox драйвер, Review |
-| Commit бүрт CI: GitHub-ийн Windows (PowerShell 5.1 ба 7) ба Ubuntu runner | Хоёулаа | Бүх тест |
+1.17.2 дээр хэмжсэн. Эдгээр нь лаб болон туршилтын машины үр дүн, бодит халдлагын илрүүлэлтийн хувь биш; илрүүлээгүй бүр ба шалтгаан нь [баталгаажуулалт](docs/VALIDATION.md)-д бий (англи хэлээр).
 
-**Хараахан туршаагүй:** Windows 10, шалгагдах хост болох Windows Server 2016, 2022, 2025, domain controller ба домэйнд нэгдсэн машин, ARM дээрх Windows, Red Hat Enterprise Linux өөрөө, AlmaLinux, Fedora, SUSE, Alpine. macOS дэмжигдэхгүй.
+| Хэмжилт | Үр дүн |
+|---|---|
+| Commit бүрт автомат тест | 61 тест script. Windows contract 238, Linux contract 45; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
+| Зориуд суулгасан stand-in, Windows Sandbox | 50-аас 45 нь finding болсон; 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй |
+| Atomic Red Team, Windows, 60 тест | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
+| Atomic Red Team, Linux, 30 тест | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |
+| Бодит систем | 7, Windows 11, Server 2019-өөс Ubuntu, Debian, Kali, Rocky, CentOS хүртэл ([туршсан орчин](docs/TESTED.mn.md)); 3 хуурамч дохио эсвэл цоорхой олдож засагдсан |
 
 ## Шинжилгээний хэрэгслүүд
 
-Шинжээчийн машин дээр, зөвхөн стандарт сангуудыг ашиглан offline ажиллана ([дэлгэрэнгүй](docs/TOOLS.mn.md)):
-
-| Хэрэгсэл | Хариулах асуулт |
-|---|---|
-| `tools/viewer.html` | Run-ийг хөтчөөр offline уншина |
-| `tools/tatar-diff.py` | Baseline scan-ээс хойш юу өөрчлөгдсөн бэ? |
-| `tools/tatar-timeline.py` | Юу, ямар дарааллаар болсон бэ? (Timesketch CSV) |
-| `tools/tatar-aggregate.py` | Аль хост бусдаасаа ялгаатай вэ? |
-| `tools/tatar-review.py` | Finding дээр гаргасан шийдвэрээ тэмдэглэж, аль хэдийн шалгасан зүйлээ нууна |
-| `tools/tatar-siem.py` | Finding-уудыг SIEM рүү ECS хэлбэрийн NDJSON-оор илгээнэ |
-| `tools/tatar-navigator.py` | Finding-уудын ATT&CK technique-ийг ATT&CK Navigator-ийн layer болгоно |
+`tools/viewer.html` нь run-ийг хөтчөөр offline уншина. Зөвхөн стандарт сан ашигладаг зургаан жижиг Python хэрэгсэл scan-ийг baseline-тай харьцуулж, timeline гаргаж, бусдаасаа ялгаатай хостыг олж, гаргасан шийдвэрээ тэмдэглэж, finding-ийг SIEM рүү илгээж, ATT&CK Navigator-ийн layer зурна ([шинжилгээний хэрэгслүүд](docs/TOOLS.mn.md)).
 
 ## Баримт бичиг
 
@@ -139,7 +130,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 | [Алхам алхмаар](docs/WALKTHROUGH.mn.md) · [Playbook](docs/PLAYBOOKS.mn.md) · [Тайлан](docs/REPORTING.mn.md) | Анхны шинжилгээ, finding бүртэй юу хийх, finding-ийг тайланд хэрхэн оруулах |
 | [Linux хувилбар](linux/README.mn.md) | Bash цуглуулагч тусдаа |
 | [Changelog](CHANGELOG.md) | Бүх release |
-| [Аюулгүй байдлын тест](docs/SECURITY-TESTING.md) · [Баталгаажуулалт](docs/VALIDATION.md) | Хэрхэн тестлэгддэг, лабораторийн үр дүн, Atomic Red Team-ийн шалгалт (англи хэлээр) |
+| [Аюулгүй байдлын тест](docs/SECURITY-TESTING.md) · [Баталгаажуулалт](docs/VALIDATION.md) · [Туршсан орчин](docs/TESTED.mn.md) | Хэрхэн тестлэгддэг, лабораторийн үр дүн, Atomic Red Team-ийн шалгалт, ажилласан системүүд (англи хэлээр) |
 | [Хамрах хүрээ](docs/COVERAGE.md) · [Цуглуулсны дараа](docs/AFTER-COLLECTION.mn.md) · [Харьцуулалт](docs/COMPARISON.md) | Юу цуглуулдаг, юу цуглуулдаггүй, аль хэрэгсэл аль файлыг уншдаг, юугаараа ялгаатай (англи хэлээр) |
 
 Баримт бүр англи хувьтай (`.md`).

@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Documentation
+- **README: how it compares, and validation at a glance.** A compact table against KAPE, Velociraptor, UAC and Chainsaw/Hayabusa (what each is, platforms, form, whether it gives findings, privilege, fleets, licence), taken from each project's own pages as of December 2026, with "not stated" where a page is silent; and the measured results in one table: the automated test counts, 45 of 50 planted stand-ins, the Atomic Red Team rounds counted against the tests that left something to find, and the real systems. The tested-systems table moved to `docs/TESTED.md` (English and Mongolian) and the analysis-tools table to a paragraph pointing at `docs/TOOLS.md`.
+- `docs/COMPARISON.md` adds Velociraptor, Chainsaw and Hayabusa, a section on what the other tools do better, and the sources with the date they were read.
+
+### Tests
+- `check_release_integrity.py` RI-11: the contract and security test counts on both READMEs must be the ones `docs/SECURITY-TESTING.md` records, so the front page cannot keep an old figure after a release. A mutation in `tests/test-release-integrity.py` confirms it fails.
+
 ## [1.17.2] — 2026-12-07
 
 ### Fixed

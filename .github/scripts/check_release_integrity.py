@@ -28,6 +28,9 @@ test of the collectors can see.
          CODE_OF_CONDUCT.md, CONTRIBUTING.md, dependabot.yml.
   RI-10  The analysis tools in tools/ import only the Python standard library,
          as docs/TOOLS.md promises (checked on the syntax tree, nothing runs).
+  RI-11  The test figures on the front page (README.md and README.mn.md) are
+         the ones docs/SECURITY-TESTING.md records for this release line: the
+         contract and security counts, so the README cannot keep an old number.
 
 Exit 0 = every rule holds, 1 = at least one failed.  Run from the repo root:
 
@@ -241,6 +244,37 @@ def ri10(root, files):
                     fail("RI-10", "%s:%d imports %s, which is not in the standard library" % (rel, node.lineno, top))
 
 
+def ri11(root):
+    st = read(root, "docs/SECURITY-TESTING.md")
+    want = {}
+    m = re.search(r"Windows contract (\d+)/\d+, Linux contract (\d+)/\d+", st)
+    if m:
+        want["Windows contract"], want["Linux contract"] = m.group(1), m.group(2)
+    m = re.search(r"`tests/test-security\.sh` \(Linux\) \| (\d+) passed", st)
+    if m:
+        want["Linux security"] = m.group(1)
+    m = re.search(r"`tests/Test-Security\.ps1` \(Windows\) \| (\d+) passed", st)
+    if m:
+        want["Windows security"] = m.group(1)
+    if len(want) < 4:
+        fail("RI-11", "docs/SECURITY-TESTING.md does not state the contract and security counts in the expected form")
+        return
+    for rel in ("README.md", "README.mn.md"):
+        t = read(root, rel)
+        if not t:
+            continue
+        got = {}
+        m = re.search(r"Windows contract (\d+), Linux contract (\d+)", t)
+        if m:
+            got["Windows contract"], got["Linux contract"] = m.group(1), m.group(2)
+        m = re.search(r" (\d+) \(Linux\) [^|]{1,12}? (\d+) \(Windows\)", t)
+        if m:
+            got["Linux security"], got["Windows security"] = m.group(1), m.group(2)
+        for k, v in want.items():
+            if got.get(k) != v:
+                fail("RI-11", "%s states %s %s; docs/SECURITY-TESTING.md records %s" % (rel, k, got.get(k, "nothing"), v))
+
+
 def main(argv):
     root = argv[1] if len(argv) > 1 else "."
     win_v, lin_v = versions(root)
@@ -253,6 +287,7 @@ def main(argv):
     ri08(root, files)
     ri09(root)
     ri10(root, files)
+    ri11(root)
     if FAILS:
         for f in FAILS:
             print("FAIL: " + f)
@@ -260,7 +295,8 @@ def main(argv):
         return 1
     print("OK: release integrity - version %s in both editions and the CHANGELOG, workflows pinned "
           "and least-privilege, sample logs and field names match the code, nothing local-only "
-          "tracked, the tools use only the standard library, no names kept out of the repository" % win_v)
+          "tracked, the tools use only the standard library, no names kept out of the repository, "
+          "the README states the recorded test counts" % win_v)
     return 0
 
 
