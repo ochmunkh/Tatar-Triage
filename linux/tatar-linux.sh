@@ -2358,6 +2358,8 @@ EOF
         echo "  2. Check tatar.log for FAILED/WARN steps (missing evidence)."
         echo "  3. Submit binary_hashes.txt to VirusTotal / IOC matching."
         echo "  4. Pivot on timeline.csv around confirmed finding timestamps."
+        echo "  5. Record your review and sign-off in your report, not in this folder:"
+        echo "     every file here is in the manifest (see docs/REPORTING.md)."
     } > "$S"
 
     local J="$OUTDIR/summary.json"

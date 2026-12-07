@@ -1232,7 +1232,18 @@ function ConvertTo-SafeCsv {
     process {
         if ($null -eq $InputObject) { return }
         $o = [ordered]@{}
-        foreach ($pr in $InputObject.PSObject.Properties) { $o[$pr.Name] = Protect-CsvCell $pr.Value }
+        # A date or a number is written in one form on every host: a date as UTC ISO 8601
+        # (2026-11-08T12:55:28Z) and a number with a point, whatever the host's culture.
+        # Left to the culture, an event time came out as '11/8/2026 8:55:28 PM' on an
+        # English host and '08.11.2026 20:55:28' on a German one, local and without a zone.
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        foreach ($pr in $InputObject.PSObject.Properties) {
+            $v = $pr.Value
+            if ($v -is [datetime]) { $v = $v.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $inv) }
+            elseif ($v -is [datetimeoffset]) { $v = $v.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $inv) }
+            elseif ($v -is [double] -or $v -is [single] -or $v -is [decimal]) { $v = $v.ToString($inv) }
+            $o[$pr.Name] = Protect-CsvCell $v
+        }
         $rows.Add([pscustomobject]$o)
     }
     end { if ($rows.Count -gt 0) { $rows.ToArray() | ConvertTo-Csv -NoTypeInformation } }
@@ -1912,7 +1923,12 @@ function Collect-Users {
     Add-Section '07 User accounts & admins'
     try {
         (Invoke-Bounded 'net.exe' 'user') | Out-FileNoBom $script:ReportFile -Append
-        (Invoke-Bounded 'net.exe' 'localgroup administrators') | Out-FileNoBom $script:ReportFile -Append
+        # The group is named by its SID: on a German or French Windows it is called
+        # Administratoren or Administrateurs, and 'net localgroup administrators' listed
+        # nothing there. Translating a built-in SID is a local lookup.
+        $admName = 'administrators'
+        try { $admName = ([Security.Principal.SecurityIdentifier]'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1] } catch { }
+        (Invoke-Bounded 'net.exe' ('localgroup "{0}"' -f $admName)) | Out-FileNoBom $script:ReportFile -Append
         # Absent is not zero. -ErrorAction SilentlyContinue turned a FAILED query
         # into $null, the guard then left 'Accounts' out of summary.json, and a
         # consumer read that as 'this host has no local accounts' - off a query
@@ -3965,6 +3981,8 @@ function Write-Summary {
     $L.Add('  2. Check tatar.log for FAILED/WARN collection steps (missing evidence).')
     $L.Add('  3. Submit binary_hashes.txt to VirusTotal / IOC matching.')
     $L.Add('  4. Pivot on timeline.csv around any confirmed finding timestamps.')
+    $L.Add('  5. Record your review and sign-off in your report, not in this folder:')
+    $L.Add('     every file here is in the manifest (see docs/REPORTING.md).')
     $L | Out-FileNoBom -FilePath (Join-Path $script:OutDir 'summary.txt')
 
     # ---------- summary.json ----------

@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 - **Password guessing against SSH was not counted on hosts that log only to the journal (Linux).** The per-source count of `Failed password` lines read `auth.log` or `/var/log/secure`; a host without either (Debian 12 and later, Fedora, Arch) only had the last sshd journal lines listed, and `lastb` finds nothing there because wtmpdb systems keep no `btmp`. The journal is now counted the same way, and read for `sshd-session` too, which logs the attempt since OpenSSH 9.8. Found on a Debian 13 test VM; `tests/test-ssh-guess.sh` covers both sources.
+- **Dates in the event CSVs followed the host's culture and time zone (Windows).** `evt_*.csv` and `evt_defender_detections.csv` wrote an event time as `11/8/2026 8:55:28 PM` on an English host and `08.11.2026 20:55:28` on a German one, in local time and without a zone, so files from two countries could not be put side by side. Every CSV now writes a date as UTC ISO 8601 (`2026-11-08T12:55:28Z`) and a number with a decimal point, whatever the host's culture, like `findings.json`, `summary.json` and `timeline.csv` already did. `tests/Test-CsvCell.ps1` checks it under a German culture.
+- **The Administrators list in the report was empty on a non-English Windows.** The report ran `net localgroup administrators`; on a German or French Windows the group is called Administratoren or Administrateurs, and the command listed nothing. The group is now named from its SID (S-1-5-32-544), a local lookup. The findings about administrators already used the SID and were not affected.
+
+### Documentation
+- **`docs/PRIVACY.md` (English and Mongolian): personal data and retention.** What in the output can be personal data and when it is collected, what the tool does not do, how to collect less, where the folder goes and who can read it, how long to keep it, and what the organisation that runs it is accountable for under the UK GDPR, the EU GDPR, the CCPA, Mongolia's Law on Personal Data Protection and similar law. Held to an exact mirror by `check_readme_parity.py --pairs`, and linked from the README's documentation table and Legal section.
+- **README: Tested on.** The systems the collector has been run and checked on, as which user and with what result, and the ones not tested yet, in English and Mongolian.
+- **Review and sign-off.** `docs/REPORTING.md` (English and Mongolian) gains a sign-off block for the analyst's report, and `summary.txt` reminds the reader to record the review in the report and not in the evidence folder, where any edit breaks the manifest check.
 
 ## [1.17.1] — 2026-12-06
 

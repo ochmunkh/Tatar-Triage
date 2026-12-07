@@ -52,6 +52,18 @@ $csv = @($rows | ConvertTo-SafeCsv)
 Check "ConvertTo-SafeCsv neutralises a formula in a real row" (($csv -join "`n") -match "'=cmd") ($csv -join ' | ')
 Check "and keeps the header and the ordinary columns" (($csv[0] -match 'Time') -and (($csv -join "`n") -match '2026-01-01'))
 
+# dates and numbers: one form on every host, whatever its culture
+$prev = [Threading.Thread]::CurrentThread.CurrentCulture
+try {
+    [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]'de-DE'
+    $utc = New-Object DateTime 2026, 11, 8, 12, 55, 28, ([DateTimeKind]::Utc)
+    $row = @([pscustomobject]@{ When = $utc; Local = $utc.ToLocalTime(); Ratio = 1.5 } | ConvertTo-SafeCsv)
+    $body = $row -join "`n"
+    Check "a UTC date is written as ISO 8601 with Z under a German culture" ($body -match '"2026-11-08T12:55:28Z","2026-11-08T12:55:28Z"') $body
+    Check "a local date is converted to the same UTC instant" (($body -split '"2026-11-08T12:55:28Z"').Count -eq 3) $body
+    Check "a number keeps a point, not a comma" ($body -match '"1\.5"') $body
+} finally { [Threading.Thread]::CurrentThread.CurrentCulture = $prev }
+
 Write-Host ''
 Write-Host ("csv cell safety: {0} passed, {1} failed" -f $pass, $fail)
 if ($fail -gt 0) { exit 1 }

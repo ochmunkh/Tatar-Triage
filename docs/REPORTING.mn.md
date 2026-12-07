@@ -39,7 +39,7 @@ Tatar Triage таны тайланг бичдэггүй. Буцаан мөшгө
 Finding-ийг хэл, нотлох баримтыг заа, өөрийн дүгнэлтийг тусад нь өг. Ингэвэл уншигч аль хэсэг нь хэрэгслээс, аль нь таных гэдгийг харна:
 
 ```text
-Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.12.2).
+Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.17.2).
 Evidence: TATAR_Report_HOST_2026-11-19_10-00-00.txt, the section named in the finding.
 Observation: the hosts file maps a login address to an unexpected IP address.
 Assessment (analyst): not approved by the owner; reason for escalation.
@@ -53,6 +53,20 @@ Fingerprint-тэй мөр нь дараагийн тайланд тухайн fi
 - Гүйлт эрхтэй байсан эсэхийг хэл. Administrator эсвэл root-гүй гүйлт бүгдийг уншиж чадахгүй бөгөөд дүгнэлт үүнийг хэлдэг.
 - `tatar.log`-оос юу цуглуулаагүй, логийн ямар сохор цэг байгааг хэл. Цэвэр үр дүн хост цэвэр гэдгийг батлахгүй.
 - Цагийн тэмдэглэлийг хэл: `chain_of_custody.txt` цагийн бүсийг тэмдэглэж, хостын цагийг гаднын цагтай тулгаагүй гэж заадаг. Өөрийнхөө хэмжсэн зөрүүг бич.
+
+## Хянан үзэж, гарын үсэг зурах
+
+Хяналтаа нотлох хавтсанд биш, өөрийн тайландаа бич: тэнд байгаа бүх файл `manifest_sha256.txt`-д бүртгэлтэй тул өөрчилбөл manifest-ийн шалгалт амжилтгүй болно. Цуглуулалт бүрт нэг ийм блок ихэнх тайлан, аудитад хангалттай:
+
+```text
+Collection    : HOST_2026-12-07_09-14-00 (tool 1.17.2), manifest checked: yes / no
+Reviewed by   :
+Role          :
+Date (UTC)    :
+Conclusion    : no evidence of compromise / leads to investigate / compromise confirmed
+Limits stated : privileged run yes / no; logging gaps listed in tatar.log
+Signature     :
+```
 
 ## Chain of custody
 

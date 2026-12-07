@@ -90,6 +90,22 @@ Other free collectors mainly copy files; Tatar Triage also judges them ([compari
 | Host | May write drivers, executables or a large archive | Read-only, offline, nothing installed, SHA-256 manifest |
 | Depth | Deep on the files it copies | Wide and shallow: it tells you whether the host is worth a deep look |
 
+## Tested on
+
+Each of these ran the collector and had its findings checked by hand; the details and the false positives found and fixed are in [VALIDATION.md](docs/VALIDATION.md).
+
+| System | Ran as | Result |
+|---|---|---|
+| Windows 11 workstation | Standard user | Clean after the 1.17.1 fixes; every remaining Review traced to the owner's own tools |
+| Windows Server 2019 Datacenter, unpatched, PowerShell 5.1 | Administrator | No findings, no errors |
+| Windows Sandbox (Windows 11) with 50 planted stand-ins and 60 Atomic Red Team tests | Administrator | 45 of the 50 stand-ins raised a finding |
+| Ubuntu 26.04 LTS cloud server with Docker | root and standard user | Clean after the 1.17.1 fix |
+| Debian 13 | root and standard user | Clean; a gap in journal-only SSH logging fixed in 1.17.2 |
+| Kali 2026.2, Rocky Linux 9 (SELinux enforcing), CentOS Stream 8 | root and standard user | Clean; only the images' own `NOPASSWD` rules and VirtualBox drivers, as Review |
+| CI on every commit: GitHub's Windows (PowerShell 5.1 and 7) and Ubuntu runners | Both | All suites |
+
+**Not tested yet:** Windows 10, Windows Server 2016, 2022 and 2025 as an examined host, domain controllers and domain-joined machines, Windows on ARM, Red Hat Enterprise Linux itself, AlmaLinux, Fedora, SUSE, Alpine. macOS is not supported.
+
 ## Analysis tools
 
 Run on the analyst's machine, standard library only, offline ([details](docs/TOOLS.md)):
@@ -117,6 +133,7 @@ Run on the analyst's machine, standard library only, offline ([details](docs/TOO
 | [Handling and limits](docs/OPERATIONS.md) | Operational notes, AV, known limitations |
 | [Feeds of known malware](docs/IOC-FEEDS.md) | Recognise known malware offline: what a feed catches, how large it can be, how to prepare one |
 | [Security model](docs/SECURITY-MODEL.md) | What it promises and does not, trust boundaries, how to check it yourself |
+| [Personal data and retention](docs/PRIVACY.md) | What in the output is personal data, collecting less, where it goes, how long to keep it |
 | [Walkthrough](docs/WALKTHROUGH.md) · [Playbooks](docs/PLAYBOOKS.md) · [Reporting](docs/REPORTING.md) | A first investigation, what to do with each finding, how to carry findings into a report |
 | [Linux edition](linux/README.md) | The Bash collector on its own |
 | [Changelog](CHANGELOG.md) | Every release |
@@ -130,6 +147,8 @@ Most documents have a Mongolian twin (`.mn.md`); coverage, after-collection, com
 For **authorized** use only: systems you own or have explicit written permission to examine. You are responsible for complying with applicable law and policy.
 
 The evidence folder holds sensitive information about the examined host (accounts, command lines, network connections, file names). Where a collection is part of a cyber security risk assessment or an information security audit in Mongolia, the Law on Cyber Security (articles 8.5 and 9.6) makes the resulting reports confidential. Treat the evidence folder the same way: keep it encrypted, pass it only to those entitled to it, and do not leave a copy on the examined host.
+
+The output contains personal data. What it contains, how to collect less, and the retention and accountability questions your organisation has to answer (UK GDPR, EU GDPR, CCPA and similar) are in [Personal data and retention](docs/PRIVACY.md).
 
 ## Contact
 

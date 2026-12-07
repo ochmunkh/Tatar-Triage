@@ -39,7 +39,7 @@ Tatar Triage does not write your report. It gives you evidence you can trace bac
 State the finding, point to the evidence and give your own judgement separately, so a reader can see which part came from the tool and which part is yours:
 
 ```text
-Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.12.2).
+Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.17.2).
 Evidence: TATAR_Report_HOST_2026-11-19_10-00-00.txt, the section named in the finding.
 Observation: the hosts file maps a login address to an unexpected IP address.
 Assessment (analyst): not approved by the owner; reason for escalation.
@@ -53,6 +53,20 @@ The line with the fingerprint is what lets a later report say "the same finding 
 - Say whether the run was privileged. A run without Administrator or root cannot read everything, and the summary says so.
 - Say what was not collected, and the logging gaps, from `tatar.log`. A clean result does not prove a clean host.
 - Say the clock note: `chain_of_custody.txt` records the time zone and states that the host clock was not compared with an outside time source. Write down the difference you measured yourself.
+
+## Review and sign-off
+
+Write the review in your report, not in the evidence folder: every file there is listed in `manifest_sha256.txt`, and an edit makes the manifest check fail. A block like this, one per collection, is enough for most reports and audits:
+
+```text
+Collection    : HOST_2026-12-07_09-14-00 (tool 1.17.2), manifest checked: yes / no
+Reviewed by   :
+Role          :
+Date (UTC)    :
+Conclusion    : no evidence of compromise / leads to investigate / compromise confirmed
+Limits stated : privileged run yes / no; logging gaps listed in tatar.log
+Signature     :
+```
 
 ## Chain of custody
 
