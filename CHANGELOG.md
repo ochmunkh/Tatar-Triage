@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.2] — 2026-12-07
+
 ### Fixed
 - **Password guessing against SSH was not counted on hosts that log only to the journal (Linux).** The per-source count of `Failed password` lines read `auth.log` or `/var/log/secure`; a host without either (Debian 12 and later, Fedora, Arch) only had the last sshd journal lines listed, and `lastb` finds nothing there because wtmpdb systems keep no `btmp`. The journal is now counted the same way, and read for `sshd-session` too, which logs the attempt since OpenSSH 9.8. Found on a Debian 13 test VM; `tests/test-ssh-guess.sh` covers both sources.
 - **Dates in the event CSVs followed the host's culture and time zone (Windows).** `evt_*.csv` and `evt_defender_detections.csv` wrote an event time as `11/8/2026 8:55:28 PM` on an English host and `08.11.2026 20:55:28` on a German one, in local time and without a zone, so files from two countries could not be put side by side. Every CSV now writes a date as UTC ISO 8601 (`2026-11-08T12:55:28Z`) and a number with a decimal point, whatever the host's culture, like `findings.json`, `summary.json` and `timeline.csv` already did. `tests/Test-CsvCell.ps1` checks it under a German culture.
