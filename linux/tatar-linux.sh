@@ -27,7 +27,7 @@
 # Do NOT 'set -e': a failing collector must never abort the whole run.
 set -o pipefail 2>/dev/null || true
 
-VERSION="1.17.2"
+VERSION="1.17.3"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the

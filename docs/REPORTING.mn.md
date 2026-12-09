@@ -39,7 +39,7 @@ Tatar Triage таны тайланг бичдэггүй. Буцаан мөшгө
 Finding-ийг хэл, нотлох баримтыг заа, өөрийн дүгнэлтийг тусад нь өг. Ингэвэл уншигч аль хэсэг нь хэрэгслээс, аль нь таных гэдгийг харна:
 
 ```text
-Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.17.2).
+Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.17.3).
 Evidence: TATAR_Report_HOST_2026-11-19_10-00-00.txt, the section named in the finding.
 Observation: the hosts file maps a login address to an unexpected IP address.
 Assessment (analyst): not approved by the owner; reason for escalation.
@@ -59,7 +59,7 @@ Fingerprint-тэй мөр нь дараагийн тайланд тухайн fi
 Хяналтаа нотлох хавтсанд биш, өөрийн тайландаа бич: тэнд байгаа бүх файл `manifest_sha256.txt`-д бүртгэлтэй тул өөрчилбөл manifest-ийн шалгалт амжилтгүй болно. Цуглуулалт бүрт нэг ийм блок ихэнх тайлан, аудитад хангалттай:
 
 ```text
-Collection    : HOST_2026-12-07_09-14-00 (tool 1.17.2), manifest checked: yes / no
+Collection    : HOST_2026-12-07_09-14-00 (tool 1.17.3), manifest checked: yes / no
 Reviewed by   :
 Role          :
 Date (UTC)    :

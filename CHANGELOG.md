@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.3] — 2026-12-09
+
 ### Added
 - `attackVersion` in `summary.json` and `findings.json` on both editions: the MITRE ATT&CK release the technique IDs follow (now 20.1), so a reader can tell which matrix a mapping was made against. Optional in both schemas; older output simply lacks it.
 

@@ -39,7 +39,7 @@ Tatar Triage does not write your report. It gives you evidence you can trace bac
 State the finding, point to the evidence and give your own judgement separately, so a reader can see which part came from the tool and which part is yours:
 
 ```text
-Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.17.2).
+Finding TTR-F-007, fingerprint 0123456789abcdef, severity Review (tool 1.17.3).
 Evidence: TATAR_Report_HOST_2026-11-19_10-00-00.txt, the section named in the finding.
 Observation: the hosts file maps a login address to an unexpected IP address.
 Assessment (analyst): not approved by the owner; reason for escalation.
@@ -59,7 +59,7 @@ The line with the fingerprint is what lets a later report say "the same finding 
 Write the review in your report, not in the evidence folder: every file there is listed in `manifest_sha256.txt`, and an edit makes the manifest check fail. A block like this, one per collection, is enough for most reports and audits:
 
 ```text
-Collection    : HOST_2026-12-07_09-14-00 (tool 1.17.2), manifest checked: yes / no
+Collection    : HOST_2026-12-07_09-14-00 (tool 1.17.3), manifest checked: yes / no
 Reviewed by   :
 Role          :
 Date (UTC)    :
