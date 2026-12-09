@@ -67,11 +67,12 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
   [Review] (process) [T1105] Command line carries a URL to a bare public IP address (9.9.9.9) in PowerShell history, line 2
 ```
 
-Дараа нь `summary.json`-ийг офлайн [`viewer`](tools/viewer.html)-ээр нээж finding бүрийн дараагийн алхмыг хар, `tatar.log`-оос юу цуглуулж чадаагүйг унш. Finding бол шалгах lead, дүгнэлт биш.
+Дараа нь `summary.json`-ийг офлайн [`viewer`](tools/viewer.html)-ээр нээж finding бүрийн дараагийн алхмыг хар, `tatar.log`-оос юу цуглуулж чадаагүйг унш. Finding бол шалгах lead, дүгнэлт биш: хэн ч халдаагүй машин дээр хэдэн Review finding гарах нь хэвийн, түгээмэл гардгийг нь [Цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md) жагсаасан.
 
 ## Юу өгдөг вэ
 
 - **Windows 33 / Linux 18 модуль**, RFC 3227 volatility-ийн дарааллаар, нэг output contract (`schemaVersion 1.9`)-той.
+- **Цаг биш, минут.** Туршсан Linux систем дээр бүтэн ажиллуулалт 10 секундээс 1 минут, Windows дээр 25 секундээс 3.5 минут үргэлжилсэн, хамгийн удаан нь том төслийн хавтастай хөгжүүлэгчийн машин; `-Quick` хэдхэн секунд ([туршсан орчин](docs/TESTED.mn.md)).
 - **Read-only-first.** Хүнд, эсвэл хост дээр өөрчлөлт хийж болзошгүй үйлдлүүд (memory dump, hive save, бүтэн EVTX) анхдагчаар унтраалттай. Нууц үг задлахгүй, тайлахгүй.
 - **Энгийн хэрэглэгч, offline, AV-д аюулгүй.** Сүлжээний дуудлага, обфускаци, AV/AMSI bypass үгүй. EDR-д мэдрэгдэж болох үйлдлүүд (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) таныг асуугаагүй цагт унтраалттай. [Амьд хост дээр юу хийдэг, юу хийдэггүй](docs/AV-SAFETY.md).
 - **Баталгаажуулж болох нотолгоо.** Файл бүрийн SHA-256 manifest, chain of custody, release attestation.
@@ -107,6 +108,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 | Зориуд суулгасан stand-in, Windows Sandbox | 50-аас 45 нь finding болсон; 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй |
 | Atomic Red Team, Windows, 60 тест | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |
+| Юу ч суулгаагүй хост | 7 систем: High finding байхгүй, 17 Review, тус бүр ердийн зүйл ([цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md)) |
 | Бодит систем | 7, Windows 11, Server 2019-өөс Ubuntu, Debian, Kali, Rocky, CentOS хүртэл ([туршсан орчин](docs/TESTED.mn.md)); 3 хуурамч дохио эсвэл цоорхой олдож засагдсан |
 
 ## Шинжилгээний хэрэгслүүд
@@ -126,6 +128,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 | [Хэрэглээ ба хязгаарлалт](docs/OPERATIONS.mn.md) | Анхаарах зүйл, AV, мэдэгдэж буй хязгаарлалт |
 | [Мэдэгдсэн malware-ийн feed](docs/IOC-FEEDS.mn.md) | Мэдэгдсэн malware-ийг офлайнаар таних: feed юуг барьдаг, хэр том байж болох, хэрхэн бэлдэх |
 | [Аюулгүй байдлын загвар](docs/SECURITY-MODEL.mn.md) | Юуг амладаг, амладаггүй, итгэлийн хил, өөрөө хэрхэн шалгах |
+| [Цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md) | Халдлагагүй машины гаргадаг Review finding, тэдгээрийг хэрхэн батлах, нуух |
 | [Хувийн мэдээлэл ба хадгалалт](docs/PRIVACY.mn.md) | Гаралтын аль нь хувийн мэдээлэл, бага цуглуулах, хаана очих, хэр удаан хадгалах |
 | [Алхам алхмаар](docs/WALKTHROUGH.mn.md) · [Playbook](docs/PLAYBOOKS.mn.md) · [Тайлан](docs/REPORTING.mn.md) | Анхны шинжилгээ, finding бүртэй юу хийх, finding-ийг тайланд хэрхэн оруулах |
 | [Linux хувилбар](linux/README.mn.md) | Bash цуглуулагч тусдаа |

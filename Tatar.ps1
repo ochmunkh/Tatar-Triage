@@ -96,6 +96,9 @@ $ErrorActionPreference = 'Continue'
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
 $script:ToolVersion = '1.17.2'
+# The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
+# and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
+$script:AttackVersion = '20.1'
 
 # ---- manual argument parsing (-flag / --flag / /flag, case-insensitive) ----
 $All=$false; $Quick=$false; $List=$false; $Help=$false; $Compress=$false; $DryRun=$false
@@ -3990,6 +3993,7 @@ function Write-Summary {
         tool            = 'TATAR Triage Toolkit'
         version         = $script:ToolVersion
         schemaVersion   = '1.9'
+        attackVersion   = $script:AttackVersion
         platform        = 'windows'
         host            = $hn
         os              = $osCap
@@ -4025,6 +4029,7 @@ function Write-Summary {
     $findObj = [pscustomobject]@{
         tool          = 'TATAR Triage Toolkit'
         schemaVersion = '1.9'
+        attackVersion = $script:AttackVersion
         platform      = 'windows'
         host          = $hn
         caseId        = $CaseId

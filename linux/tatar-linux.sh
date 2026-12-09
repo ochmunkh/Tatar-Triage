@@ -28,6 +28,8 @@
 set -o pipefail 2>/dev/null || true
 
 VERSION="1.17.2"
+# The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
+ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
 # discriminator, so a "(Linux)" suffix here breaks grouping by tool name in any
 # dashboard that ingests both editions. The edition stays visible to humans via
@@ -2368,6 +2370,7 @@ EOF
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
         printf '  "version": "%s",\n' "$VERSION"
         printf '  "schemaVersion": "1.9",\n'
+        printf '  "attackVersion": "%s",\n' "$ATTACK_VERSION"
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
         printf '  "os": "%s",\n' "$(json_escape "$os")"
@@ -2451,6 +2454,7 @@ EOMS
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
         printf '  "schemaVersion": "1.9",\n'
+        printf '  "attackVersion": "%s",\n' "$ATTACK_VERSION"
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
         printf '  "caseId": "%s",\n' "$(json_escape "$CASE_ID")"

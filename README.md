@@ -63,11 +63,12 @@ Run it, then open `summary.txt` in the evidence folder. Findings come first, str
   [Review] (process) [T1105] Command line carries a URL to a bare public IP address (9.9.9.9) in PowerShell history, line 2
 ```
 
-Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next step per finding, and read `tatar.log` for what the run could not collect. A finding is a lead to check, not a verdict.
+Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next step per finding, and read `tatar.log` for what the run could not collect. A finding is a lead to check, not a verdict: on a machine nobody attacked, expect a few Review findings, and [What a clean machine shows](docs/EXPECTED.md) lists the usual ones.
 
 ## What you get
 
 - **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.9`).
+- **Minutes, not hours.** A full run took 10 seconds to a minute on the Linux systems tested and 25 seconds to 3.5 minutes on Windows, the longest on a developer workstation with large project folders; `-Quick` takes seconds ([Tested on](docs/TESTED.md)).
 - **Read-only first.** Heavy or destructive actions (memory dump, hive save, full EVTX) are off unless you switch them on. It never extracts or decrypts passwords.
 - **Standard user, offline, AV-safe.** No network calls, no obfuscation, no AV/AMSI bypass. Actions an EDR can notice (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) are off unless you ask. [What it does and does not do on a live host](docs/AV-SAFETY.md).
 - **Evidence you can verify.** SHA-256 manifest of every file, chain of custody, release attestation.
@@ -105,6 +106,7 @@ Measured on 1.17.2. These are lab and test-machine results, not a detection rate
 | Planted stand-ins, Windows Sandbox | 45 of 50 raised a finding; 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline |
 | Atomic Red Team, Windows, 60 tests | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
 | Atomic Red Team, Linux, 30 tests | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
+| Hosts with nothing planted | 7 systems: no High finding, 17 Review, each traced to something ordinary ([what a clean machine shows](docs/EXPECTED.md)) |
 | Real systems | 7, from Windows 11 and Server 2019 to Ubuntu, Debian, Kali, Rocky and CentOS ([Tested on](docs/TESTED.md)); 3 false positives or gaps found and fixed |
 
 ## Analysis tools
@@ -124,6 +126,7 @@ Measured on 1.17.2. These are lab and test-machine results, not a detection rate
 | [Handling and limits](docs/OPERATIONS.md) | Operational notes, AV, known limitations |
 | [Feeds of known malware](docs/IOC-FEEDS.md) | Recognise known malware offline: what a feed catches, how large it can be, how to prepare one |
 | [Security model](docs/SECURITY-MODEL.md) | What it promises and does not, trust boundaries, how to check it yourself |
+| [What a clean machine shows](docs/EXPECTED.md) | The Review findings an unattacked machine raises, and how to confirm and quiet them |
 | [Personal data and retention](docs/PRIVACY.md) | What in the output is personal data, collecting less, where it goes, how long to keep it |
 | [Walkthrough](docs/WALKTHROUGH.md) · [Playbooks](docs/PLAYBOOKS.md) · [Reporting](docs/REPORTING.md) | A first investigation, what to do with each finding, how to carry findings into a report |
 | [Linux edition](linux/README.md) | The Bash collector on its own |

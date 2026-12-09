@@ -6,7 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Added
+- `attackVersion` in `summary.json` and `findings.json` on both editions: the MITRE ATT&CK release the technique IDs follow (now 20.1), so a reader can tell which matrix a mapping was made against. Optional in both schemas; older output simply lacks it.
+
 ### Documentation
+- **What a clean machine shows** (`docs/EXPECTED.md`, English and Mongolian): the Review findings an unattacked Linux or Windows machine usually raises (an image's `NOPASSWD` line, VirtualBox Guest Additions modules and helper, a cloud server's root key, an upgrade waiting for a restart, an extra Administrators member), with how to confirm each and how to quiet it. Linked from the README's first-triage section and documentation table.
+- **False positives per rule** in `docs/VALIDATION.md`: on the seven systems where nothing was planted, no High finding and 17 Review, counted rule by rule with their source. The README's validation table gains that row.
+- The README says how long a run takes, from the tested systems: 10 seconds to a minute on Linux, 25 seconds to 3.5 minutes on Windows.
+- `docs/MITRE_ATTACK.md` names the ATT&CK release and the new `attackVersion` field.
 - **README: how it compares, and validation at a glance.** A compact table against KAPE, Velociraptor, UAC and Chainsaw/Hayabusa (what each is, platforms, form, whether it gives findings, privilege, fleets, licence), taken from each project's own pages as of December 2026, with "not stated" where a page is silent; and the measured results in one table: the automated test counts, 45 of 50 planted stand-ins, the Atomic Red Team rounds counted against the tests that left something to find, and the real systems. The tested-systems table moved to `docs/TESTED.md` (English and Mongolian) and the analysis-tools table to a paragraph pointing at `docs/TOOLS.md`.
 - `docs/COMPARISON.md` adds Velociraptor, Chainsaw and Hayabusa, a section on what the other tools do better, and the sources with the date they were read.
 

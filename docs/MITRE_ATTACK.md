@@ -7,7 +7,8 @@ can pivot straight from an artifact to the technique it supports.
 > Technique IDs and tactic names follow Enterprise ATT&CK v20.1. That release moved
 > "Disable or Modify Tools" (was T1562.001) to T1685 and "Clear Windows Event Logs"
 > (was T1070.001) to T1685.005 under the new Defense Impairment tactic, and renamed
-> Defense Evasion to Stealth; the collectors emit the current IDs since 1.16.1.
+> Defense Evasion to Stealth; the collectors emit the current IDs since 1.16.1. Since 1.17.3
+> `summary.json` and `findings.json` name the release in `attackVersion`.
 >
 > Mapping is for triage guidance — presence of an artifact is not proof of the
 > technique. Always corroborate.
@@ -196,7 +197,8 @@ for reference only.*
 > Техникийн ID ба tactic-ийн нэр нь Enterprise ATT&CK v20.1-ийг дагана. Энэ хувилбарт
 > "Disable or Modify Tools" (өмнө T1562.001) T1685 болж, "Clear Windows Event Logs"
 > (өмнө T1070.001) шинэ Defense Impairment tactic-ийн дор T1685.005 болсон, Defense
-> Evasion-ийг Stealth гэж нэрлэсэн; collector-ууд 1.16.1-ээс эхлэн шинэ ID-г гаргана.
+> Evasion-ийг Stealth гэж нэрлэсэн; collector-ууд 1.16.1-ээс эхлэн шинэ ID-г гаргана. 1.17.3-аас
+> `summary.json` ба `findings.json` хувилбарыг `attackVersion`-д бичнэ.
 
 TATAR бол **илрүүлэх / мөрдөн шалгах** хэрэгсэл. Доорх хүснэгт нь цуглуулагч
 модуль бүрийг, тухайн модулийн барьж авдаг нотолгоо нь ямар ATT&CK техникийг

@@ -122,6 +122,7 @@ PAIRS = [
     ("docs/SECURITY-MODEL.md", "docs/SECURITY-MODEL.mn.md"),
     ("docs/PRIVACY.md", "docs/PRIVACY.mn.md"),
     ("docs/TESTED.md", "docs/TESTED.mn.md"),
+    ("docs/EXPECTED.md", "docs/EXPECTED.mn.md"),
 ]
 # Recorded English-only / Mongolian-only surplus per PAIR (EN minus MN). Zero is
 # an exact mirror, the default. The README was split by language and by topic

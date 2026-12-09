@@ -312,6 +312,22 @@ The Defender check cannot be tried in the Sandbox, where Defender does not run. 
 workstation it read 300 detection events (the cap) and named the threats and paths Defender had
 quarantined, with the action taken; the 7045 rule matched none of the 65 services installed there. On a second test workstation, 300 detection events made 97 threats: 88 that Defender had stopped, now Review, and 9 it had not (7 with no action event, 2 whose action failed), now High and listed first. Before 1.17.1 all ten findings there were stopped ones.
 
+## False positives on hosts where nothing was planted (1.17.2)
+
+The same seven systems as in [Tested on](TESTED.md) without a stand-in, counted per rule. Every finding here was traced to something ordinary; none was a real intrusion. [What a clean machine shows](EXPECTED.md) says how to confirm and quiet each one.
+
+| Rule | Hosts it fired on (of 7) | Findings | Severity | Source |
+|---|---|---|---|---|
+| `sudoers grants NOPASSWD` | 5 (Ubuntu, Debian, Kali, Rocky, CentOS) | 7 | Review | Image or cloud-init lines, Kali's own packages |
+| Kernel module out-of-tree or unsigned | 2 (Rocky, CentOS) | 4 | Review | VirtualBox Guest Additions |
+| SUID binary outside standard paths | 2 (Rocky, CentOS) | 2 | Review | VirtualBox Guest Additions under `/opt` |
+| Deleted binary replaced by its package | 1 (Ubuntu) | 2 | Review (High before 1.17.1) | An upgrade waiting for a restart |
+| `root has authorized_keys` | 1 (Ubuntu) | 1 | Review | A cloud server's key login |
+| Local Administrators member besides the built-in account | 1 (Windows Sandbox) | 1 | Review | The Sandbox's own account |
+| Every other rule | 0 | 0 | | |
+
+Seventeen Review findings on seven hosts, two to five on a Linux server or VM and none or one on Windows, and no High finding after the 1.17.1 fixes. The developer workstation is not counted here: it holds the owner's own tools and samples, and its Review findings were traced to them one by one.
+
 ## Where the measured rates stand (1.17.0)
 
 False negatives are counted against planted stand-ins; false positives are counted against hosts where nothing was planted. Both are small numbers from a handful of hosts, not rates for the world, and each row says what was and was not re-measured.
