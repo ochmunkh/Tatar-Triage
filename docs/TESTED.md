@@ -2,7 +2,7 @@
 
 [Монгол](TESTED.mn.md) · [← README](../README.md)
 
-Each of these ran the collector and had its findings checked by hand; the details and the false positives found and fixed are in [VALIDATION.md](VALIDATION.md).
+Each of these ran the collector and had its findings checked by hand; the details and the false positives found and fixed are in [VALIDATION.md](VALIDATION.md). The Review findings these machines raised without any attack, and how to confirm them, are in [What a clean machine shows](EXPECTED.md).
 
 | System | Ran as | Result |
 |---|---|---|

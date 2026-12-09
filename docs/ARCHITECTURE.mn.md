@@ -4,7 +4,7 @@
 
 ## Архитектур
 
-TATAR бол ижил үүрэгтэй хоёр хувилбар — `Tatar.ps1` (Windows, 33 модуль), `tatar-linux.sh` (Linux, 18 модуль) — боловч хоёул ижил гаралтын contract-тай. Ижил JSON schema (`schemaVersion 1.9`) гаргадаг тул SIEM/SOAR аль ч платформын үр дүнг ялгалгүй уншина.
+TATAR бол ижил үүрэгтэй хоёр хувилбар — `Tatar.ps1` (Windows, 33 модуль), `tatar-linux.sh` (Linux, 18 модуль) — боловч хоёул ижил гаралтын contract-тай. Ижил JSON schema (`schemaVersion 1.9`) гаргадаг тул SIEM/SOAR аль ч платформын үр дүнг ялгалгүй уншина. 1.17.3-аас эхлэн хоёулаа technique ID-ууд нь аль MITRE ATT&CK хувилбарт тулгуурласныг (`attackVersion`) бичдэг.
 
 ```
                     TATAR Triage

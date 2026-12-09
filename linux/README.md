@@ -106,7 +106,7 @@ Both paths are checked **before collection starts**. A path that cannot be read 
 
 A finding is only suppressed when **every** path it names is known-good. Judging it by one token meant an aggregate about files in `/tmp` was hidden because `dpkg -S /tmp` answers `base-files`, and a directory now never satisfies the package-ownership rule.
 
-Findings carry `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, and since schema 1.3 the evidence fields `confidenceReason`, `iocIndicator`, `module`, `collected_at` and `paths[]`; summaries gain `activeFindingsCount` / `suppressedCount` (`schemaVersion 1.9`, backward compatible — later additions are optional properties). Since 1.9 a finding also carries `relatedIds[]`: the ids of the findings a correlation rule linked to it.
+Findings carry `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, and since schema 1.3 the evidence fields `confidenceReason`, `iocIndicator`, `module`, `collected_at` and `paths[]`; summaries gain `activeFindingsCount` / `suppressedCount` (`schemaVersion 1.9`, backward compatible — later additions are optional properties). Since 1.9 a finding also carries `relatedIds[]`: the ids of the findings a correlation rule linked to it. Since 1.17.3 `summary.json` and `findings.json` carry `attackVersion`, the MITRE ATT&CK release the technique IDs follow.
 
 ---
 ## Evidence correlation

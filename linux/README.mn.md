@@ -108,7 +108,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 Finding нь өөрийн нэрлэсэн **бүх** зам цэвэр гэж батлагдсан үед л suppressed болно. Нэг л token-оор дүгнэдэг байсан үед `/tmp` доторх файлуудын тухай нэгтгэсэн finding далдлагдаж байсан — учир нь `dpkg -S /tmp` нь `base-files` гэж хариулдаг; одоо хавтас багцын эзэмшлийн дүрмийг хэзээ ч хангахгүй.
 
-Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.9`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id.
+Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.9`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id. 1.17.3-аас эхлэн `summary.json`, `findings.json` нь technique ID-ууд тулгуурласан MITRE ATT&CK хувилбарыг `attackVersion`-д бичнэ.
 
 ---
 ## Нотлох баримтын хамаарал
