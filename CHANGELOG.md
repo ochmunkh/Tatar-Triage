@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Documentation
+- **No single country's law is singled out.** The evidence-folder paragraph (README, `docs/ARCHITECTURE.md`, both languages) now refers to the law, contract or policy that governs the work, `docs/PRIVACY.md` names the GDPR and CCPA as examples only, and the standards map in `docs/SECURITY-TESTING.md` replaces the national-law rows with RFC 3227, NIST SP 800-61 Rev. 3 and ISO/IEC 27035.
+
 ## [1.17.3] — 2026-12-09
 
 ### Added
@@ -30,7 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - **The Administrators list in the report was empty on a non-English Windows.** The report ran `net localgroup administrators`; on a German or French Windows the group is called Administratoren or Administrateurs, and the command listed nothing. The group is now named from its SID (S-1-5-32-544), a local lookup. The findings about administrators already used the SID and were not affected.
 
 ### Documentation
-- **`docs/PRIVACY.md` (English and Mongolian): personal data and retention.** What in the output can be personal data and when it is collected, what the tool does not do, how to collect less, where the folder goes and who can read it, how long to keep it, and what the organisation that runs it is accountable for under the EU GDPR, the CCPA, Mongolia's Law on Personal Data Protection and similar law. Held to an exact mirror by `check_readme_parity.py --pairs`, and linked from the README's documentation table and Legal section.
+- **`docs/PRIVACY.md` (English and Mongolian): personal data and retention.** What in the output can be personal data and when it is collected, what the tool does not do, how to collect less, where the folder goes and who can read it, how long to keep it, and what the organisation that runs it is accountable for under the EU GDPR, the CCPA and similar law. Held to an exact mirror by `check_readme_parity.py --pairs`, and linked from the README's documentation table and Legal section.
 - **README: Tested on.** The systems the collector has been run and checked on, as which user and with what result, and the ones not tested yet, in English and Mongolian.
 - **Review and sign-off.** `docs/REPORTING.md` (English and Mongolian) gains a sign-off block for the analyst's report, and `summary.txt` reminds the reader to record the review in the report and not in the evidence folder, where any edit breaks the manifest check.
 
@@ -180,8 +183,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - **`docs/USAGE`** answers "Can I run it on a disk image or a memory dump?" (no: it collects from a running host) and **`docs/EVIDENCE`** gains a checklist for storing and handing over the evidence folder (copy first, verify the manifest, note the clock, encrypt, do not leave a copy on the host).
 - **`docs/SECURITY-TESTING.md`** maps ISO/IEC 27001:2022 Annex A 5.24, 5.26, 5.28, 5.31 and 8.15 and says a certificate belongs to an organisation's management system, never to a tool.
 - **README (both languages)** says the `Bypass` execution policy is set for that PowerShell window only; **`docs/ARCHITECTURE` (both languages)** says the allowlist and IOC feeds are read as data and never run.
-- **README and `docs/ARCHITECTURE` (both languages) say the evidence folder is confidential**: it holds sensitive information about the examined host, and where a collection is part of a risk assessment or audit under the Law on Cyber Security of Mongolia (articles 8.5 and 9.6) it should be handled like those reports.
-- **`docs/SECURITY-TESTING.md` maps the OWASP Top 10:2025 (A01-A10), CIS Controls v8.1 (by number and title) and the Law on Cyber Security** to what the tool does and does not do. Items that do not apply to a command-line collector (authentication, web access control) are marked as such.
+- **README and `docs/ARCHITECTURE` (both languages) say the evidence folder is confidential**: it holds sensitive information about the examined host, and where a collection is part of a risk assessment or audit it should be handled like those reports.
+- **`docs/SECURITY-TESTING.md` maps the OWASP Top 10:2025 (A01-A10), CIS Controls v8.1 (by number and title) and the applicable law** to what the tool does and does not do. Items that do not apply to a command-line collector (authentication, web access control) are marked as such.
 
 ## [1.12.2] — 2026-11-19
 

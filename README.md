@@ -140,7 +140,7 @@ Most documents have a Mongolian twin (`.mn.md`); coverage, after-collection, com
 
 For **authorized** use only: systems you own or have explicit written permission to examine. You are responsible for complying with applicable law and policy.
 
-The evidence folder holds sensitive information about the examined host (accounts, command lines, network connections, file names). Where a collection is part of a cyber security risk assessment or an information security audit in Mongolia, the Law on Cyber Security (articles 8.5 and 9.6) makes the resulting reports confidential. Treat the evidence folder the same way: keep it encrypted, pass it only to those entitled to it, and do not leave a copy on the examined host.
+The evidence folder holds sensitive information about the examined host (accounts, command lines, network connections, file names). Where a collection is part of a risk assessment, an audit or an incident investigation, the law, contract or policy that governs that work usually makes its reports confidential. Treat the evidence folder the same way: keep it encrypted, pass it only to those entitled to it, and do not leave a copy on the examined host.
 
 The output contains personal data. What it contains, how to collect less, and the retention and accountability questions your organisation has to answer (GDPR, CCPA and similar) are in [Personal data and retention](docs/PRIVACY.md).
 

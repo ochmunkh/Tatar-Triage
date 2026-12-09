@@ -45,7 +45,7 @@ An evidence folder from a real host contains personal data: the names of the peo
 
 ## How long to keep it
 
-The tool deletes nothing and sets no retention period. Keep the folder for as long as the investigation and any legal hold need it, then delete every copy and record the deletion next to the rest of the chain of custody (see [Reporting](REPORTING.md)). Data protection law (the EU GDPR, the CCPA, Mongolia's Law on Personal Data Protection and others) generally expects a stated purpose and a limited retention period; your organisation's policy sets both.
+The tool deletes nothing and sets no retention period. Keep the folder for as long as the investigation and any legal hold need it, then delete every copy and record the deletion next to the rest of the chain of custody (see [Reporting](REPORTING.md)). Data protection law (the EU GDPR, the CCPA and others) generally expects a stated purpose and a limited retention period; your organisation's policy sets both.
 
 ## Who is responsible
 
