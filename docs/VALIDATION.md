@@ -312,6 +312,14 @@ The Defender check cannot be tried in the Sandbox, where Defender does not run. 
 workstation it read 300 detection events (the cap) and named the threats and paths Defender had
 quarantined, with the action taken; the 7045 rule matched none of the 65 services installed there. On a second test workstation, 300 detection events made 97 threats: 88 that Defender had stopped, now Review, and 9 it had not (7 with no action event, 2 whose action failed), now High and listed first. Before 1.17.1 all ten findings there were stopped ones.
 
+## Pilot on real machines (1.17.3)
+
+Two rounds on machines in ordinary use, each run once as the logged-on user and once elevated.
+
+**Four game-centre PCs.** Every run finished without an error in 1.2 to 2.0 minutes. Each report held 4,300 to 4,450 High findings, 99% of them one rule: Java 8 had registered its `{CAFEEFAC-...}` CLSIDs in HKCU as well as HKLM, both naming the same DLL, and the COM hijack rule did not compare the two (fixed after this round). The rest were real: a KMS activation crack Defender had flagged and not stopped, IFEO entries that disabled Windows Update programs and `MpCmdRun.exe`, traces of a Defender removal tool and the vulnerable-driver blocklist turned off, and a hardware-monitoring kernel driver loading from a user temp folder on all four. Two smaller faults: the `IEX` pattern matched inside a longer identifier in a game's JavaScript, and IFEO entries that block a program were described as launching one.
+
+**A developer workstation** with SQL Server Express, Oracle Database XE, a Laravel project (`composer create-project`, 9,107 files under `vendor`) and `npm install` (3,388 files under `node_modules`) added to WSL2, Docker Desktop, Java, Go, VirtualBox and Android Studio already there. No High finding came from any of them; SQL Server raised two Review findings (its Launchpad service's arguments, and its service SID added to Backup Operators), Oracle and Laravel none. The round found that `obfscan` read only the 100 newest script files per folder, so the fresh `node_modules` files pushed out every script the run before had flagged (fixed after this round).
+
 ## False positives on hosts where nothing was planted (1.17.2)
 
 The same seven systems as in [Tested on](TESTED.md) without a stand-in, counted per rule. Every finding here was traced to something ordinary; none was a real intrusion. [What a clean machine shows](EXPECTED.md) says how to confirm and quiet each one.

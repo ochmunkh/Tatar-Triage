@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+- **COM hijack: a per-user registration that names the same server as the machine-wide one is no longer a finding (Windows).** Found on game-centre PCs: Java 8 had written its ~4,400 `{CAFEEFAC-...}` CLSIDs to HKCU as well as HKLM, each naming the same `jp2iexp.dll` under Program Files, and every one was a High: 99% of each report. The rule now compares the two values (environment variables expanded, quotes and arguments removed, case ignored) and raises a High only when HKCU names a different server; the report counts the ones that matched. `tests/Test-ComServerPath.ps1` covers the comparison.
+- **The script scan no longer goes blind after a package install (Windows).** `obfscan` read only the 100 newest script files under Downloads, the Desktop and the temp folder. Found on a developer PC: one `npm install` on the Desktop put 3,388 fresh files there, and the eleven scripts the run before had flagged were no longer read at all, with nothing to say so. Package trees (`node_modules`, `vendor`, `bower_components`, `.git`, virtual environments, `site-packages`, `__pycache__`, `.vs`) are no longer entered, the report names them, and when a folder still holds more recent scripts than the scan reads, a limitation says how many were left unread.
+
 ### Documentation
 - **No single country's law is singled out.** The evidence-folder paragraph (README, `docs/ARCHITECTURE.md`, both languages) now refers to the law, contract or policy that governs the work, `docs/PRIVACY.md` names the GDPR and CCPA as examples only, and the standards map in `docs/SECURITY-TESTING.md` replaces the national-law rows with RFC 3227, NIST SP 800-61 Rev. 3 and ISO/IEC 27035.
 

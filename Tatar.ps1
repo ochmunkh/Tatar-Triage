@@ -688,6 +688,22 @@ function Test-WritableByUsers {
         return $false
     } catch { return $null }
 }
+function Get-ComServerPath {
+    # A COM server value reduced to the file it names, for comparing the HKCU
+    # and HKLM registration of one CLSID: environment variables expanded,
+    # quotes and arguments removed, lower case. Pure, so the rule is tested
+    # without a registry. '' for an empty value.
+    param([object]$Value)
+    $v = ([Environment]::ExpandEnvironmentVariables([string]$Value)).Trim()
+    if (-not $v) { return '' }
+    if ($v.StartsWith('"')) {
+        $e = $v.IndexOf('"', 1)
+        if ($e -gt 1) { $v = $v.Substring(1, $e - 1) } else { $v = $v.Trim('"') }
+    } elseif ($v -match '^(?i)(.+?\.(exe|dll|ocx|cpl|sys))(\s|$)') {
+        $v = $Matches[1]
+    }
+    $v.Trim().ToLowerInvariant()
+}
 function Get-FilesByExtension {
     # Files under a folder whose extension is in a list, newer than a cutoff.
     # One directory walk, the extension tested afterwards. Get-ChildItem
@@ -2310,6 +2326,7 @@ function Collect-PersistenceExtra {
         # attack lives in HKCU by definition.
         $comRoot = 'HKCU:\Software\Classes\CLSID'
         $comHits = 0
+        $comSame = 0
         $hklmClsid = $null
         try { $hklmClsid = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('Software\Classes\CLSID') } catch {}
         if ((Test-PathSafe $comRoot) -and $hklmClsid) {
@@ -2331,14 +2348,23 @@ function Collect-PersistenceExtra {
                     $machineKey = $null
                     try { $machineKey = $hklmClsid.OpenSubKey("$($k.PSChildName)\$srv") } catch {}
                     if ($machineKey) {
+                        $machineDll = $null
+                        try { $machineDll = $machineKey.GetValue('') } catch {}
                         $machineKey.Close()
+                        # The same server in both hives shadows nothing. Found in a
+                        # pilot on game-centre PCs: Java 8 had written its ~4,400
+                        # CAFEEFAC CLSIDs to HKCU as well as HKLM, every one naming
+                        # the same jp2iexp.dll under Program Files, and each became
+                        # a High - 99% of every report. Only a per-user copy that
+                        # names a different server is the hijack.
+                        if ((Get-ComServerPath $dll) -eq (Get-ComServerPath $machineDll)) { $comSame++; continue }
                         Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
                             -Message ("COM CLSID registered per-user AND machine-wide: {0}" -f $k.PSChildName) `
                             -Detail ("HKCU {0} -> {1} . A per-user registration shadows the machine one, so this DLL loads instead of the system's. It needs no Administrator to plant, which is why it is used. Compare against the HKLM value before judging." -f $srv, $dll)
                     }
                 }
             }
-            Add-Report ("COM: {0} per-user CLSID server registration(s) examined." -f $comHits)
+            Add-Report ("COM: {0} per-user CLSID server registration(s) examined; {1} name the same server as the machine-wide one and raise nothing." -f $comHits, $comSame)
         }
         if ($hklmClsid) { $hklmClsid.Close() }
 
@@ -2735,9 +2761,22 @@ function Collect-ObfScan {
         # They stay in the report but raise no finding; the count is a Stat.
         $selfRoot = ''; try { if ($PSCommandPath) { $selfRoot = Split-Path -Parent $PSCommandPath } } catch {}
         $obfSelfCopies = 0
+        # Package trees are not entered, and the per-folder cap is stated when
+        # it is hit. Found in a pilot on a developer PC: the scan read only the
+        # 100 newest script files under each folder, and one `npm install` on
+        # the Desktop put 3,388 fresh files there - the eleven scripts the run
+        # before had flagged were no longer read at all, and nothing said so.
+        $obfSkipDirs = @('node_modules','vendor','bower_components','.git','.venv','venv','site-packages','__pycache__','.vs')
+        $obfCap = 100
+        $obfCapped = New-Object System.Collections.Generic.List[string]
         foreach ($base in $paths) {
             if (-not (Test-PathSafe $base)) { continue }
-            $files = Get-FilesByExtension -Path $base -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -Since $cutoff | Where-Object { $_.FullName -ne $PSCommandPath } | Sort-Object LastWriteTime -Descending | Select-Object -First 100
+            # Get-FilesFast returns its list as ONE object; held in a variable
+            # first, the pipeline below enumerates the files, not the list.
+            $scripts = Get-FilesFast -Path @($base) -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -SkipDir $obfSkipDirs
+            $recent = @($scripts | Where-Object { $_.LastWriteTime -ge $cutoff -and $_.FullName -ne $PSCommandPath } | Sort-Object LastWriteTime -Descending)
+            if ($recent.Count -gt $obfCap) { $obfCapped.Add(("{0} ({1} of {2})" -f $base, $obfCap, $recent.Count)) }
+            $files = @($recent | Select-Object -First $obfCap)
             foreach ($f in $files) {
                 $m = Select-String -Path $f.FullName -Pattern $patterns -List -ErrorAction SilentlyContinue
                 if ($m) {
@@ -2794,7 +2833,10 @@ function Collect-ObfScan {
                     -Detail  ("First {0} of {1}: {2} | line {3}: {4} | every match is listed individually in report section 17. Many copies of one file under temp directories is the shape of an installer unpacking itself; confirm the publisher before treating it as a lead." -f ([Math]::Min(3,$h.Count)), $h.Count, $sample, $first.Line, $first.Snip)
             }
         }
-        Add-Report ("Obfuscation scan complete: {0} match(es) in {1} finding group(s); {2} identical cop(ies) of the running collector skipped." -f $script:ObfHits.Count, $groups.Count, $obfSelfCopies)
+        Add-Report ("Obfuscation scan complete: {0} match(es) in {1} finding group(s); {2} identical cop(ies) of the running collector skipped. Folders not entered: {3}." -f $script:ObfHits.Count, $groups.Count, $obfSelfCopies, ($obfSkipDirs -join ', '))
+        if ($obfCapped.Count -gt 0) {
+            Add-Note ("ObfScan read only the {0} newest script files modified in the last 30 days under: {1}. The older ones were NOT scanned." -f $obfCap, ($obfCapped -join '; '))
+        }
     } catch { Add-Err "ObfScan failed: $_" }
 }
 

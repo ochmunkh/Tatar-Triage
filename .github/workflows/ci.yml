@@ -356,6 +356,9 @@ jobs:
       - name: IFEO number unit tests
         shell: pwsh
         run: pwsh -File tests/Test-IfeoNumber.ps1
+      - name: COM server path unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-ComServerPath.ps1
 
       - name: Driver location unit tests
         shell: pwsh
@@ -549,6 +552,9 @@ jobs:
       - name: IFEO number unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-IfeoNumber.ps1
+      - name: COM server path unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ComServerPath.ps1
 
       - name: Driver location unit tests
         shell: powershell
