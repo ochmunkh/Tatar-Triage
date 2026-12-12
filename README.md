@@ -102,7 +102,7 @@ Measured on 1.17.2. These are lab and test-machine results, not a detection rate
 
 | Measure | Result |
 |---|---|
-| Automated tests on every commit | 61 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
+| Automated tests on every commit | 62 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
 | Planted stand-ins, Windows Sandbox | 45 of 50 raised a finding; 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline |
 | Atomic Red Team, Windows, 60 tests | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
 | Atomic Red Team, Linux, 30 tests | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |

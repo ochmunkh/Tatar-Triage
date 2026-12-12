@@ -104,7 +104,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 | Хэмжилт | Үр дүн |
 |---|---|
-| Commit бүрт автомат тест | 61 тест script. Windows contract 238, Linux contract 45; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
+| Commit бүрт автомат тест | 62 тест script. Windows contract 238, Linux contract 45; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
 | Зориуд суулгасан stand-in, Windows Sandbox | 50-аас 45 нь finding болсон; 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй |
 | Atomic Red Team, Windows, 60 тест | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |
