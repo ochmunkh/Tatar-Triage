@@ -2609,8 +2609,10 @@ EOF
     # list under it. INVARIANT: att_count + norm_count == active_count.
     local att_count=0 norm_count=0 sup_suffix=""
     if [ -s "$F2" ]; then
-        local cfid cfs cfc cfm cfd cft cfconf cfsup cfreason cfioc cfmod cfts cfpaths cfcr cfind cfacls
-        while IFS="$FSEP" read -r cfid cfs cfc cfm cfd cft cfconf cfsup cfreason cfioc cfmod cfts cfpaths cfcr cfind cfacls; do
+        # Only id, severity, message and the suppressed flag are needed; the
+        # other columns are read into _ so the split stays aligned.
+        local cfid cfs cfm cfsup
+        while IFS="$FSEP" read -r cfid cfs _ cfm _ _ _ cfsup _; do
             [ -n "$cfid" ] || continue
             [ "$cfsup" = true ] && continue
             if [ "$(map_usually_normal "$cfs" "$cfm")" = true ]; then
@@ -2723,9 +2725,9 @@ EOF
         # Each module's coverage is derived from the limitations it already
         # recorded, so there is one source of truth. A module that crashed is
         # NOT a clean module: its empty section is missing evidence.
-        local cov_m cov_s cov_t cov_n cov_c cov_inc=0 cov_tot=0 cov_e cov_l
+        local cov_m cov_s cov_c cov_inc=0 cov_tot=0 cov_e cov_l
         for cov_e in ${MODSTATUS:-}; do
-            IFS=: read -r cov_m cov_s cov_t cov_n <<EOCOV
+            IFS=: read -r cov_m cov_s _ <<EOCOV
 $cov_e
 EOCOV
             cov_tot=$((cov_tot + 1))
@@ -2741,7 +2743,7 @@ EOCOV
             echo "  Collected = nothing got in the way. Anything else means this run did"
             echo "  NOT see all of it, so an empty section below is not evidence of absence."
             for cov_e in ${MODSTATUS:-}; do
-                IFS=: read -r cov_m cov_s cov_t cov_n <<EOCOV2
+                IFS=: read -r cov_m cov_s _ <<EOCOV2
 $cov_e
 EOCOV2
                 cov_c="$(map_module_coverage "$cov_s" "$(limits_for_module "$cov_m")")"
