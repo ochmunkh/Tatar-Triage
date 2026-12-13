@@ -86,9 +86,9 @@ def check_badge(name, text, pattern, expected):
 
 
 def tool_version(ps1, sh):
-    """The single version constant each collector carries, as major.minor."""
-    w = re.search(r"\$script:ToolVersion\s*=\s*'([0-9]+\.[0-9]+)\.[0-9]+'", ps1)
-    l = re.search(r'^VERSION="([0-9]+\.[0-9]+)\.[0-9]+"', sh, re.M)
+    """The single version constant each collector carries, in full (X.Y.Z)."""
+    w = re.search(r"\$script:ToolVersion\s*=\s*'([0-9]+\.[0-9]+\.[0-9]+)'", ps1)
+    l = re.search(r'^VERSION="([0-9]+\.[0-9]+\.[0-9]+)"', sh, re.M)
     if not w:
         fail("Tatar.ps1: could not read $script:ToolVersion")
     if not l:
@@ -398,8 +398,9 @@ def check_changelog_headings(root):
 def check_version_badge(name, text, expected):
     # The README version badge sat at 1.2 for the whole 1.3 line. A badge is
     # the first thing a reader believes, so it is held to the code the way the
-    # module counts are.
-    m = re.search(r"badge/version-([0-9]+\.[0-9]+)-", text)
+    # module counts are. It carries the full version: a reader who sees 1.17
+    # while the release is 1.17.4 reads the project as not updated.
+    m = re.search(r"badge/version-([0-9]+\.[0-9]+\.[0-9]+)-", text)
     if not m:
         fail("%s: version badge not found" % name)
     elif m.group(1) != expected:
