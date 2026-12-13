@@ -7,10 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 ## [Unreleased]
 
 ### Fixed
+- **CI: a fatal collector exit fails the build on Windows too.** The four PowerShell 7 and 5.1 smoke and allowlist/IOC runs printed `$LASTEXITCODE` and went on; they now accept only 0 and 2, as the 32-bit run already did.
 - **CI: a fatal Linux collector exit fails the build.** The two Linux smoke runs ended in `|| true`, so exit 1 (a fatal or usage error) passed as long as an earlier `summary.json` happened to exist. Exit 0 and 2 (finished with module errors, normal without root) are accepted; anything else fails.
 
 ### Documentation
 - **README "Validation at a glance" names the version of each measurement:** 1.17.4 for the tests and stand-ins, 1.17.0 for Atomic Red Team, 1.17.2 for the clean-host count; real systems now 11 (adds the developer workstation, openSUSE, Artix and Manjaro), with 10 faults found and fixed.
+- **The version badge shows the full release (1.17.4, not 1.17)** in all four READMEs; the docs-parity gate now holds it to the full `X.Y.Z` of the collectors.
+- **`docs/VALIDATION.md` scope table:** the hosts once marked "(later)" are marked done or, for a domain controller and a domain-joined host, not yet run.
 - **`docs/SECURITY-TESTING.md` cites the CI run of the tagged commit** (`46ad1b2`, v1.17.4) instead of the commit before it.
 
 ## [1.17.4] — 2026-12-13
