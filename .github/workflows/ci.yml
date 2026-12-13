@@ -38,7 +38,10 @@ jobs:
       - name: Smoke run + summary.json schema validation
         run: |
           chmod +x linux/tatar-linux.sh
-          ./linux/tatar-linux.sh --all --silent --caseid CI --output /tmp/tt || true
+          # 0 = clean run, 2 = finished with module errors (expected without
+          # root); 1 is a fatal or usage error and must fail the build.
+          rc=0; ./linux/tatar-linux.sh --all --silent --caseid CI --output /tmp/tt || rc=$?
+          case "$rc" in 0|2) ;; *) echo "::error::collector exited $rc"; exit 1 ;; esac
           d="$(find /tmp/tt -mindepth 1 -maxdepth 1 -type d | head -n1)"
           echo "Output dir: $d"
           test -s "$d/summary.json"   || { echo "summary.json missing"; exit 1; }
@@ -65,8 +68,10 @@ jobs:
 
       - name: Allowlist + IOC run (v1.2 engines) + schema validation
         run: |
+          rc=0
           ./linux/tatar-linux.sh --modules sysinfo,process,network,users,persistence,hashes --silent --caseid CI-IOC \
-              --allowlist allowlist.sample.json --ioc ioc.sample.json --output /tmp/tt2 || true
+              --allowlist allowlist.sample.json --ioc ioc.sample.json --output /tmp/tt2 || rc=$?
+          case "${rc:-0}" in 0|2) ;; *) echo "::error::collector exited $rc"; exit 1 ;; esac
           d="$(find /tmp/tt2 -mindepth 1 -maxdepth 1 -type d | head -n1)"
           test -s "$d/summary.json" || { echo "summary.json missing (allowlist/ioc run)"; exit 1; }
           python3 .github/scripts/validate_summary.py "$d/summary.json"  schema/summary.schema.json
