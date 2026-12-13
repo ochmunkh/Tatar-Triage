@@ -109,16 +109,16 @@ Reach for something else when:
 
 ## Validation at a glance
 
-Measured on 1.17.2. These are lab and test-machine results, not a detection rate for real intrusions; every miss and its reason is in [Validation](docs/VALIDATION.md).
+Measured on 1.17.4 unless a row names an earlier version. These are lab and test-machine results, not a detection rate for real intrusions; every miss and its reason is in [Validation](docs/VALIDATION.md).
 
 | Measure | Result |
 |---|---|
 | Automated tests on every commit | 73 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
-| Planted stand-ins, Windows Sandbox | 45 of 50 raised a finding; 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline |
-| Atomic Red Team, Windows, 60 tests | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
-| Atomic Red Team, Linux, 30 tests | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
-| Hosts with nothing planted | 7 systems: no High finding, 17 Review, each traced to something ordinary ([what a clean machine shows](docs/EXPECTED.md)) |
-| Real systems | 7, from Windows 11 and Server 2019 to Ubuntu, Debian, Kali, Rocky and CentOS ([Tested on](docs/TESTED.md)); 3 false positives or gaps found and fixed |
+| Planted stand-ins, Windows Sandbox | 45 of 50 raised a finding; 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline. The 3 added for the 1.17.4 fixes (W50–W52) gave the expected result |
+| Atomic Red Team, Windows, 60 tests (1.17.0) | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
+| Atomic Red Team, Linux, 30 tests (1.17.0) | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
+| Hosts with nothing planted (1.17.2) | 7 systems: no High finding, 17 Review, each traced to something ordinary ([what a clean machine shows](docs/EXPECTED.md)) |
+| Real systems | 11: Windows 11, Server 2019 and a developer workstation; Ubuntu, Debian, Kali, Rocky, CentOS, openSUSE, Artix and Manjaro ([Tested on](docs/TESTED.md)); 10 false positives or gaps found, all fixed by 1.17.4 |
 
 ## Analysis tools
 
