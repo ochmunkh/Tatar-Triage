@@ -67,7 +67,7 @@ Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next
 
 ## What you get
 
-- **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.9`).
+- **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.10`).
 - **Minutes, not hours.** A full run took 10 seconds to a minute on the Linux systems tested and 25 seconds to 3.5 minutes on Windows, the longest on a developer workstation with large project folders; `-Quick` takes seconds ([Tested on](docs/TESTED.md)).
 - **Read-only first.** Heavy or destructive actions (memory dump, hive save, full EVTX) are off unless you switch them on. It never extracts or decrypts passwords.
 - **Standard user, offline, AV-safe.** No network calls, no obfuscation, no AV/AMSI bypass. Actions an EDR can notice (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) are off unless you ask. [What it does and does not do on a live host](docs/AV-SAFETY.md).
@@ -84,17 +84,28 @@ Not a sandbox, not a memory analyser, not full-disk forensics: it answers one qu
 
 Different tools answer different questions. From each project's own pages as of December 2026; sources, more tools and what each does better are in [Comparison](docs/COMPARISON.md).
 
-| | KAPE | Velociraptor | UAC | Chainsaw · Hayabusa | **Tatar Triage** |
-|---|---|---|---|---|---|
-| What it is | Windows collector: copies files by target, runs parsers over them | Endpoint platform with a server; can also build an offline collector | Collector for Linux, macOS and other Unix-like systems | Hunts through Windows event logs with Sigma and its own rules | Live triage: collects, judges, and says what to look at first |
-| Runs on | Windows | Windows, Linux, macOS | Unix-like systems | Windows, Linux, macOS | Windows (PowerShell 5.1+), Linux (Bash) |
-| Form | Executable | Executable | Shell script | Executable | Script you can read |
-| Gives findings | Through the parsers it runs | Through the queries you choose, Sigma among them | No, it collects | Yes, rule hits | Yes, with ATT&CK, confidence, evidence and a next step |
-| Without administrator or root | Not stated | Not stated | Yes, with a flag, collecting less | Reads files you give it | Yes, by default, and says what it could not read |
-| Many hosts | Run on each host | Built for fleets | Run on each host | Hayabusa through Velociraptor | Run on each host; compare scans offline |
-| Licence | Free for internal use, licensed for third-party work | AGPL-3.0 | Apache-2.0 | GPL-3.0 · AGPL-3.0 | MIT |
+| | KAPE | Velociraptor | DFIR ORC | CyLR | UAC | **Tatar Triage** |
+|---|---|---|---|---|---|---|
+| What it is | Windows collector: copies files by target, runs parsers over them | Endpoint platform with a server; can also build an offline collector | Windows artefact collector (ANSSI): you configure what it copies | Live response collector: copies forensic files into a zip | Collector for Linux, macOS and other Unix-like systems | Live triage: collects, judges, and says what to look at first |
+| Runs on | Windows | Windows, Linux, macOS | Windows | Windows, Linux, macOS | Unix-like systems | Windows (PowerShell 5.1+), Linux (Bash) |
+| Form | Executable | Executable | Executable | Executable (.NET, self-contained) | Shell script | Script you can read |
+| Gives findings | Through the parsers it runs | Through the queries you choose, Sigma among them | No, it collects | No, it collects | No, it collects | Yes, with ATT&CK, confidence, evidence and a next step |
+| Without administrator or root | Not stated | Not stated | Not stated | No: it asks for administrative rights | Yes, with a flag, collecting less | Yes, by default, and says what it could not read |
+| Many hosts | Run on each host | Built for fleets | Run on each host, from a build you configure | Run on each host | Run on each host | Run on each host; compare scans offline |
+| Licence | Free for internal use, licensed for third-party work | AGPL-3.0 | LGPL-2.1+ | GPL-3.0 | Apache-2.0 | MIT |
 
-They work together: Tatar Triage to decide whether a host matters, a collector to acquire it, an event-log hunter on the logs you exported.
+They work together: Tatar Triage to decide whether a host matters, a collector to acquire it, an event-log hunter such as Chainsaw or Hayabusa on the logs you exported. Where Tatar Triage is behind: its scripts are not code-signed yet (each release carries SHA-256 sums and build provenance instead), it is a young project, it works one host at a time, and its event-log analysis is limited to chosen event IDs.
+
+## When not to use Tatar
+
+Reach for something else when:
+
+- **The host is evidence in a case that may go to court.** Tatar runs on a live machine and changes it the way any process does: timestamps move, memory shifts, log lines are written. If the order of acquisition matters, image the disk first and run Tatar on a mounted copy, or use a tool built for forensic acquisition.
+- **You already believe the host is compromised and still running.** Triage answers "is there something here"; once the answer is yes, pull the host off the network and acquire it properly. Continuing to run tools on it gives an attacker who is watching both warning and time.
+- **You need a verdict, not leads.** Every finding is a lead with a next step, not a judgement. Tatar will not tell you a host is clean — it tells you what it looked at, what it could not read, and what is worth a human's attention.
+- **You need a rootkit to be found.** Tatar reads the system through the system's own interfaces. A kernel rootkit that lies to those interfaces will be believed. It has no kernel driver, no raw disk parsing and no memory analysis.
+- **You want continuous monitoring or a fleet console.** It is a one-shot collection run per host. For fleets, an endpoint platform is the right shape; Tatar's part is comparing scans offline afterwards.
+- **The machine is not yours to run tools on.** Get the owner's permission in writing, and say plainly that you are performing a security check and taking the results away — not merely "plugging in a USB stick".
 
 ## Validation at a glance
 
@@ -102,7 +113,7 @@ Measured on 1.17.2. These are lab and test-machine results, not a detection rate
 
 | Measure | Result |
 |---|---|
-| Automated tests on every commit | 62 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
+| Automated tests on every commit | 73 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
 | Planted stand-ins, Windows Sandbox | 45 of 50 raised a finding; 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline |
 | Atomic Red Team, Windows, 60 tests | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
 | Atomic Red Team, Linux, 30 tests | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |

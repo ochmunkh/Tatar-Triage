@@ -104,7 +104,7 @@ review found nothing to fix.
 | PE-2 | `persistence` | only the collecting user's `HKCU`; no `HKU\*` sweep | Medium | **partly** (2nd pass) |
 | PE-3 | `persistence` | `HKCU` `RunOnce` and `Wow6432Node\RunOnce` not collected | Medium | yes (2nd pass) |
 | PE-4 | `persistence` | scheduled tasks collected without their actions | Medium | yes (2nd pass) |
-| D-1 | `drivers` | plan promises unsigned drivers flagged; no signature check exists | Medium | **no — open** |
+| D-1 | `drivers` | plan promises unsigned drivers flagged; no signature check exists | Medium | yes (1.16: signature, test-signing, blocklist and location checks) |
 | SH-1 | `shadow` | `vssadmin` text only, which is localised and unparseable | Medium | yes (2nd pass) |
 | SS-1 | `shares` | plan promises share permissions; only name/path/description collected | Low | **no — open** |
 | SI-1 | `sysinfo` | plan promises `systeminfo` and env; neither is collected | Low | **no — open** |
@@ -116,10 +116,10 @@ mechanical half is in and the remaining half is named in the module's section �
 never a euphemism for "mostly done". Nothing was found in `process` or `services` — see
 those sections, which say so plainly.
 
-The three open findings are open for one reason between them: **`WINDOWS_TEST_PLAN.md`
+The two open findings (D-1 was closed in 1.16) are open for one reason between them: **`WINDOWS_TEST_PLAN.md`
 promises collection the code does not do, and nobody has said which document is the
-contract.** D-1 (unsigned drivers), SS-1 (share ACLs) and SI-1 (`systeminfo` + env) are
-the same question three times. Answering it is a product decision and is left to the
+contract.** SS-1 (share ACLs) and SI-1 (`systeminfo` + env) are
+the same question twice. Answering it is a product decision and is left to the
 maintainer; the alternative — writing the collection to match the plan — silently makes
 the plan authoritative and adds three unexercised code paths to a triage tool at once.
 

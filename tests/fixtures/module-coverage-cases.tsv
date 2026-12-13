@@ -1,0 +1,50 @@
+# status	limitations	expect	note
+# Shared by tests/test-module-coverage.sh and tests/Test-ModuleCoverage.ps1.
+# How COMPLETE a module's evidence is, derived from the limitations it already
+# recorded. `status` says whether it finished; this says what was missed.
+# Limitation lines are separated by \035 (GSEP) so one case can carry several.
+# A single '-' in the limitations column means NO limitation was recorded
+# (an empty TSV field cannot survive `read -r`).
+#
+# Both editions must agree on every row: the Windows side matches with -match
+# and the Linux side with grep -qiE, so a row that passes on one and not the
+# other means the two have drifted apart.
+#
+# --- status decides first, whatever the limitations say --------------------
+skipped	-	Skipped	requested but never ran
+skipped	indicators: the ML model check stopped after 30 seconds	Skipped	status wins over any limitation
+failed	-	Error	crashed: an empty section is missing evidence, not a clean host
+failed	logs: present but unreadable without root	Error	status wins over any limitation
+#
+# --- nothing recorded ------------------------------------------------------
+ok	-	Collected	ran clean
+warn	-	Partial	errors were logged, so the evidence is not complete
+#
+# --- access: something was there but could not be read ---------------------
+ok	logs: present but unreadable without root, NOT copied: /var/log/btmp	AccessDenied	Linux wording
+ok	integrity: not hashed, unreadable without root: /etc/shadow	AccessDenied	Linux wording
+ok	sudoers was NOT readable (needs root): NOPASSWD rules were not checked	AccessDenied	Linux wording
+ok	prefetch was NOT collected: %SystemRoot%\Prefetch is not readable without Administrator	AccessDenied	Windows wording
+ok	Defender exclusions were NOT read: Administrator is needed to see them	AccessDenied	Windows wording
+ok	prefetch was NOT collected: the directory could not be read (denied)	AccessDenied	Windows wording
+ok	Not running as root: every module that needs privilege collected less	AccessDenied	run-level note
+#
+# --- not available: the thing is not on this host --------------------------
+ok	Installed packages were not collected: none of dpkg, rpm, pacman or apk is present on this host	NotAvailable	Artix / Manjaro
+ok	kernelmods: /lib/modules/6.1 is not present (a container)	NotAvailable	container
+ok	logging gap on this host: auditd is not running, so there is no audit record	NotAvailable	no auditd
+ok	external_ips.txt was NOT written: it needs ss, and only lsof is present	NotAvailable	missing tool
+ok	NetSecurity cmdlets unavailable (not found); falling back to netsh	NotAvailable	Windows wording
+#
+# --- partial: it ran, but not over everything ------------------------------
+ok	ObfScan cap: only the 100 newest scripts (30 days) were read under C:\Users\x\Desktop	Partial	a cap
+ok	indicators: the ML model check stopped after 30 seconds, 40 of 900 files read	Partial	a timeout
+ok	RecentFailedLogons is capped at 500 by -MaxEvents	Partial	a cap
+ok	3 Uninstall entry/entries had an InstallDate that does not parse as a date	Partial	a parse failure
+ok	something nobody wrote a pattern for	Partial	unrecognised text still says coverage is incomplete
+#
+# --- precedence when several limitations are recorded ----------------------
+ok	ObfScan cap: only the 100 newest were read\035logs: present but unreadable without root	AccessDenied	access outranks a cap
+ok	ObfScan cap: only the 100 newest were read\035auditd is not running	NotAvailable	not-available outranks a cap
+ok	auditd is not running\035logs: unreadable without root	AccessDenied	access outranks not-available
+warn	ObfScan cap: only the 100 newest were read	Partial	warn plus a cap is still Partial

@@ -27,6 +27,10 @@ Findings come from the collectors themselves: LOLBAS-style command lines, obfusc
 
 Each finding in `findings.json` also carries a `fingerprint` (16 hex characters) and a `contentHash`. The fingerprint says what the finding *is*: its module, artifact class, category, its message (a process ID or a count such as "12 files" is masked) and the paths it names. It does not depend on when the scan ran, so the same finding on the same host has the same fingerprint in every scan, and `tatar-diff.py` uses it to tell new from old. The `contentHash` covers severity, confidence and detail, so a finding that stays but gets worse shows as *changed*. An IOC feed hit on an existing finding keeps that finding's fingerprint and only changes its content hash; an indicator found in the evidence becomes a finding of its own whose message names the indicator, so each indicator has its own stable fingerprint.
 
+`summary.txt` ends with **What could not be checked**, and since schema 1.10 each `moduleStatus` entry carries `coverage`: `Collected`, `Partial`, `AccessDenied`, `NotAvailable`, `Skipped` or `Error`. `status` says whether a module finished; `coverage` says whether what it collected is the whole picture. This is the section to read before trusting an empty one: a module that crashed (`Error`) or could not read what it needed (`AccessDenied`) produces the same empty output as a module that looked and found nothing, and only this tells them apart. The word is derived from that module's entries in `moduleLimitations`, which carry the reason verbatim, so there is one source of truth; anything the derivation does not recognise falls to `Partial`, which still says the coverage is incomplete.
+
+Since schema 1.10 every finding also carries `usuallyNormal`, and `summary.json` carries `attentionCount` and `usuallyNormalCount` (which always add up to `activeFindingsCount`). A finding is *usually normal* when its shape is one that a machine nobody has touched shows anyway — the list in [EXPECTED.md](EXPECTED.md). This is a **reading order, not a severity and not a suppression**: the finding keeps its severity, stays in `findings[]`, and `summary.txt` lists it under its own `USUALLY NORMAL` heading rather than hiding it, so the two or three findings worth a look first are not buried under the dozen that a clean host always raises. A `High` finding is never marked usually normal. A reader who filters on `severity` sees exactly what they saw before.
+
 Since schema 1.9 every finding also carries `relatedIds[]`: the ids of the other findings in the same document that a correlation rule linked to it (COR-01, COR-02), sorted, recorded both ways and whether or not the link raised the confidence. It is empty when nothing was linked. Ids are numbered per run; to follow a link across scans, take the linked finding's fingerprint (`tatar-siem.py` writes both).
 
 ## Execution log (`tatar.log`)
@@ -67,3 +71,13 @@ C:\Forensic\<HOST>_<YYYY-MM-DD_HH-mm-ss>\
 ├─ BrowserArtifacts\ · EventLogs\ · FsArtifacts\ · RDP\ · RegistryHives\ · MFT\
 └─ (optional) ..\TATAR_<HOST>_<stamp>.zip (+ .sha256.txt)
 ```
+
+## Schema stability
+
+`summary.json` and `findings.json` carry `schemaVersion`. The rules for changing it:
+
+- **A minor version (1.9 to 1.10) only adds.** A new field is optional, so output from an older run still validates, and a reader that does not know the field can ignore it. No field is removed, renamed or given a new meaning, and no value an existing field could take is withdrawn.
+- **A major version (1.x to 2.0) is the only place for a breaking change:** a removed or renamed field, a changed type, or a new meaning for an existing value. It is named in the CHANGELOG as breaking and listed field by field.
+- **Both editions write the same `schemaVersion`,** and the CI contract suites on each side hold them to the same rules.
+- **Closed vocabularies only grow within a major version:** `severity` stays `High` or `Review`, and a new `category` or `artifactClass` is added, never repurposed.
+- **`attackVersion` names the ATT&CK release the technique IDs follow.** Moving to a new ATT&CK release can change an ID; the field says which matrix a mapping was made against.

@@ -152,15 +152,15 @@ For each, confirm the named artifact appears and is non-trivial:
 | `persistence` | Run keys, scheduled tasks, WMI subscriptions, startup |
 | `shares` | SMB shares |
 | `firewall` | profile state and rules |
-| `drivers` | driver list |
+| `drivers` | running and auto-start drivers with location, signature, test-signing and blocklist checks; SHA-256 into `binary_hashes.txt` (1.16) |
 | `privesc` | unquoted service paths, service binaries in writable paths, AlwaysInstallElevated |
 | `lateral` | PsExec traces, WMI/WinRM/RDP artifacts |
 
-> This table says what each module **does** collect, not what it could. Four
+> This table says what each module **does** collect, not what it could. Three
 > things an earlier draft of it listed are genuinely NOT collected today and are
-> deliberately left out above rather than written as if they were: unsigned-driver
-> flagging, share ACLs, `systeminfo` output, and the environment block. The first
-> three are open gaps. The environment block is a decision, not a gap: it
+> deliberately left out above rather than written as if they were: share ACLs,
+> `systeminfo` output, and the environment block. The first two are open gaps
+> (unsigned-driver flagging, once the third, was added in 1.16). The environment block is a decision, not a gap: it
 > routinely carries credentials, and this collector does not take credential
 > material it was not asked for.
 | `fsartifacts` | Recent, LNK, JumpLists, Amcache note |

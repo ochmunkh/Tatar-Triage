@@ -26,7 +26,7 @@ while IFS=$'\t' read -r cat txt; do
     ck "text for $cat is clean" "$ok" 1
 done < "$REF"
 echo "R3  emitted JSON carries it"
-for fn in json_escape _hash16 mask_message finding_fingerprint finding_contenthash evidence_section _emit_findings_json; do
+for fn in json_escape _hash16 mask_message finding_fingerprint finding_contenthash evidence_section _emit_findings_json map_usually_normal; do
     b="$(awk -v n="$fn" '$0 ~ "^"n"\\(\\) \\{" { g = 1 } g { print } g && /^\}/ { exit }' "$COLLECTOR")"
     eval "$b"
 done

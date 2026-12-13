@@ -63,7 +63,7 @@ def read(path):
         return json.load(fh)
 
 
-def event(f, doc, meta, rev_info, rv):
+def event(f, doc, meta, rev_info, rv, fp_by_id=None):
     ts = f.get("collected_at") or doc.get("generated") or ""
     if not UTC.match(ts):
         ts = doc.get("generated") or ""
@@ -95,7 +95,11 @@ def event(f, doc, meta, rev_info, rv):
     if rel:
         # Ids are per scan; the fingerprints are what links across scans and
         # hosts in an index, so both travel.
-        fp = {x.get("id"): x.get("fingerprint") for x in (doc.get("findings") or []) if isinstance(x, dict)}
+        # Built ONCE per document by the caller. Rebuilt here it was one pass
+        # over every finding for every finding that had a relatedIds entry -
+        # O(n^2) on exactly the documents that have the most links.
+        fp = fp_by_id if fp_by_id is not None else {
+            x.get("id"): x.get("fingerprint") for x in (doc.get("findings") or []) if isinstance(x, dict)}
         e["tatar"]["relatedIds"] = rel
         e["tatar"]["relatedFingerprints"] = [fp[r] for r in rel if fp.get(r)]
     tech = [t for t in (f.get("technique") or []) if isinstance(t, str)]
@@ -143,6 +147,8 @@ def main(argv=None):
         if key in seen:
             continue
         seen.add(key)
+        fp_by_id = {x.get("id"): x.get("fingerprint")
+                    for x in (doc.get("findings") or []) if isinstance(x, dict)}
         for f in doc["findings"]:
             if not isinstance(f, dict):
                 continue
@@ -151,7 +157,7 @@ def main(argv=None):
             info = rv.verdict_of(f, rev) if rev is not None and f.get("fingerprint") else (("unreviewed", None) if rev is not None else None)
             if info and info[0] == "good" and not o.all:
                 continue
-            e = event(f, doc, meta if isinstance(meta, dict) else {}, info, rv)
+            e = event(f, doc, meta if isinstance(meta, dict) else {}, info, rv, fp_by_id)
             if e is None:
                 print("skipped finding %s of %s: no UTC timestamp (not guessing a time zone)" % (f.get("id", "?"), fpath), file=sys.stderr)
                 skipped += 1; continue

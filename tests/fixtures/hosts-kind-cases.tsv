@@ -1,0 +1,23 @@
+# line	expect	note
+# Shared by tests/test-hosts-kind.sh and tests/Test-HostsKind.ps1.
+# What a custom hosts line DOES: 'block' only stops a name resolving,
+# 'redirect' points it at a machine that can answer (T1565.001).
+# Blocking is still reported - 127.0.0.1 update.vendor.example stops a machine
+# reaching its own update server - the two are only COUNTED apart.
+0.0.0.0 ads.example.com	block	the ad-blocker shape
+0.0.0.0	block	address only
+127.0.0.1 tracker.example.com	block	loopback sinkhole
+127.0.0.1 update.vendor.example	block	still reported: this stops updates
+127.1.2.3 x.example.com	block	any 127.x cannot carry traffic
+::1 tracker.example.com	block	IPv6 loopback
+:: ads.example.com	block	IPv6 unspecified
+0:0:0:0:0:0:0:1 x.example.com	block	expanded IPv6 loopback
+203.0.113.9 login.bank.example	redirect	a routable address: the dangerous one
+10.0.0.5 intranet.example.com	redirect	private but routable: still answers
+192.168.1.10 nas.example.com	redirect	private but routable
+8.8.8.8 dns.example.com	redirect	public
+2001:db8::1 x.example.com	redirect	routable IPv6
+# a comment	block	a comment-only line is not a redirect
+0.0.0.0 ads.example.com # blocked by me	block	trailing comment is stripped
+203.0.113.9 x.example.com # note	redirect	trailing comment is stripped
+   0.0.0.0   ads.example.com   	block	leading and trailing whitespace

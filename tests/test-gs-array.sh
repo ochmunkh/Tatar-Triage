@@ -40,7 +40,7 @@ lift() {  # lift FUNCNAME
         grab { print }
         grab && /^\}/ { exit }' "$COLLECTOR"
 }
-for fn in json_escape iso map_technique map_artifact_class add_finding conf_reason _emit_findings_json al_paths_of; do
+for fn in json_escape iso map_technique map_artifact_class add_finding conf_reason _emit_findings_json al_paths_of map_usually_normal; do
     code="$(lift "$fn")"
     case "$code" in
         *"$fn()"*) eval "$code" ;;
@@ -52,7 +52,7 @@ done
 # vocabulary was broken.
 ARTIFACT_CLASSES="$(grep -m1 '^ARTIFACT_CLASSES=' "$COLLECTOR" | sed 's/^ARTIFACT_CLASSES="//; s/"$//')"
 [ -n "$ARTIFACT_CLASSES" ] || { echo "FAIL  ARTIFACT_CLASSES not found in $COLLECTOR"; exit 1; }
-echo "Lifted 8 functions from $(basename "$COLLECTOR")"
+echo "Lifted 9 functions from $(basename "$COLLECTOR")"
 echo
 
 FSEP="$(printf '\037')"

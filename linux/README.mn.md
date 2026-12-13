@@ -75,7 +75,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `--silent` / `--quiet` | Консолын **бүх** гаралтыг дарна (SSH / cron / алсын run-д) |
 | `--dry-run` / `--preview` | Тодорхойлсон гаралтын хавтас, модулиудыг ажиллах дарааллаар нь, аль gated үйлдэл асаалттайг, allowlist / IOC feed уншигдаж байгаа эсэхийг хэвлээд `0`-ээр гарна — **юу ч үүсгэхгүй, юу ч бичихгүй** |
 | `--dump-deleted` | Ажиллаж байгаа устгагдсан binary-г `/proc/PID/exe`-ээс сэргээнэ (opt-in; **анхдагчаар унтраалттай**, read-only-first) |
-| `--allowlist <json>` | **v1.2** Мэдэгдэж байгаа цэвэр finding-ийг зам, SHA-256, эсвэл dpkg/rpm багцын эзэмшлээр нууна (доор үз) |
+| `--allowlist <json>` | **v1.2** Мэдэгдэж байгаа цэвэр finding-ийг зам, SHA-256, эсвэл dpkg/rpm/pacman/apk багцын эзэмшлээр нууна (доор үз) |
 | `--ioc <json>` | **v1.2** Finding болон цуглуулсан нотолгоог офлайн IOC feed-тэй тулгана (доор үз) |
 
 ### Exit code
@@ -92,7 +92,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 `sysinfo` · `network` · `process` · `sessions` · `users` · `services` · `persistence` · `apps` · `suid` · `sshkeys` · `bashhistory` · `kernelmods` · `indicators` · `hashes` · `logs` · `timeline` · `containers` · `integrity`
 
-Хамрах хүрээ: систем/kernel мэдээлэл, сүлжээний socket · routing · DNS, **`/tmp`-ээс ажиллаж буй ба устгагдсан binary-г илрүүлдэг** process tree, нэвтрэлт (`who`/`last`/`lastb`, auth лог), хэрэглэгч/бүлэг/sudo (**UID-0 ба хоосон нууц үгийн шалгалт**), systemd service ба enabled unit, persistence (cron, systemd timer, `rc.local`, profile скрипт), суулгасан багц (`dpkg`/`rpm`), **SUID/SGID** жагсаалт, SSH түлхүүр ба `sshd_config`, shell history, kernel модуль ба taint, сэжигтэй индикатор (бүх хэрэглэгч бичиж болох системийн файл, `/tmp`·`/dev/shm`·`/var/tmp` доторх exec, `/etc`-д саяхан орсон өөрчлөлт, immutable файл), ажиллаж буй binary-ийн SHA-256, чухал логийн хуулбар, файлын өөрчлөлтийн хөнгөн timeline. **v1.1**-д container / cloud context (`containers`), чухал файлын SHA-256 integrity baseline (`integrity`), established холболтын тоо, ажиллаж байгаа устгагдсан binary-г сэргээх сонголт (`--dump-deleted`) нэмэгдсэн.
+Хамрах хүрээ: систем/kernel мэдээлэл, сүлжээний socket · routing · DNS, **`/tmp`-ээс ажиллаж буй ба устгагдсан binary-г илрүүлдэг** process tree, нэвтрэлт (`who`/`last`/`lastb`, auth лог), хэрэглэгч/бүлэг/sudo (**UID-0 ба хоосон нууц үгийн шалгалт**), systemd service ба enabled unit, persistence (cron, systemd timer, `rc.local`, profile скрипт), суулгасан багц (`dpkg`/`rpm`/`pacman`/`apk`), **SUID/SGID** жагсаалт, SSH түлхүүр ба `sshd_config`, shell history, kernel модуль ба taint, сэжигтэй индикатор (бүх хэрэглэгч бичиж болох системийн файл, `/tmp`·`/dev/shm`·`/var/tmp` доторх exec, `/etc`-д саяхан орсон өөрчлөлт, immutable файл), ажиллаж буй binary-ийн SHA-256, чухал логийн хуулбар, файлын өөрчлөлтийн хөнгөн timeline. **v1.1**-д container / cloud context (`containers`), чухал файлын SHA-256 integrity baseline (`integrity`), established холболтын тоо, ажиллаж байгаа устгагдсан binary-г сэргээх сонголт (`--dump-deleted`) нэмэгдсэн.
 
 ---
 
@@ -100,7 +100,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 Хоёр нэмэлт JSON оролт, хоёул офлайн. Жишээ файлууд repository-ийн үндсэн хавтсанд байна: [`allowlist.sample.json`](../allowlist.sample.json) ба [`ioc.sample.json`](../ioc.sample.json).
 
-**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` эзэмшдэг эсэхээр (vendor-д итгэсэн) явагдана. Windows-д л хамаарах `publishers[]` түлхүүрийг Linux дээр үл тоомсорлоно — тиймээс нэг allowlist файл хоёр edition-д хоёуланд нь тохирно.
+**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (vendor-д итгэсэн) явагдана. Windows-д л хамаарах `publishers[]` түлхүүрийг Linux дээр үл тоомсорлоно — тиймээс нэг allowlist файл хоёр edition-д хоёуланд нь тохирно.
 
 **`--ioc <json>`** бол known-bad feed: `hashes[]` (зөвхөн SHA-256), `ips[]`, `domains[]`, `filenames[]`. *Pass A* нь одоо байгаа finding-уудыг `iocMatch`-аар тэмдэглэнэ; IOC таарвал **allowlist-ийг давж**, нууцалсан finding дахин идэвхжиж `High` / confidence `0.95` болно. *Pass B* нь цуглуулсан нотолгооны хаанаас ч (процесс, socket, хэш тооцсон binary, timeline) олдсон IOC-д зориулж шинэ finding үүсгэх ба Pass A-тай давхцуулахгүй, technique-ийг indicator-ийн төрлөөр тавина — IP → `T1071`, domain → `T1071.004`, filename → `T1204.002`, hash → `T1588.001`.
 
@@ -108,7 +108,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 Finding нь өөрийн нэрлэсэн **бүх** зам цэвэр гэж батлагдсан үед л suppressed болно. Нэг л token-оор дүгнэдэг байсан үед `/tmp` доторх файлуудын тухай нэгтгэсэн finding далдлагдаж байсан — учир нь `dpkg -S /tmp` нь `base-files` гэж хариулдаг; одоо хавтас багцын эзэмшлийн дүрмийг хэзээ ч хангахгүй.
 
-Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.9`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id. 1.17.3-аас эхлэн `summary.json`, `findings.json` нь technique ID-ууд тулгуурласан MITRE ATT&CK хувилбарыг `attackVersion`-д бичнэ.
+Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.10`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id. 1.17.3-аас эхлэн `summary.json`, `findings.json` нь technique ID-ууд тулгуурласан MITRE ATT&CK хувилбарыг `attackVersion`-д бичнэ.
 
 ---
 ## Нотлох баримтын хамаарал

@@ -42,3 +42,5 @@ windows	drivers	Kernel driver loads from a user-writable folder: gdrv	C:\Windows
 windows	drivers	Driver signature enforcement weakened: test signing is on	-	kernel-driver	the signing policy is about drivers too
 linux	kernelmods	Kernel module is out-of-tree or unsigned: evil (OE)	-	kernel-driver	one class for both editions
 linux	kernelmods	Loaded kernel module has no file under /lib/modules/6.8.0: evil	insmod from a temp folder	kernel-driver	a temp path in the detail does not make it a temp-executable
+linux	kernelmods	3 kernel modules are out-of-tree or unsigned	vboxguest (OE) vboxsf (OE) nvidia (OE)	kernel-driver	grouped: one finding per kind, not per module
+linux	suid	2 SUID binaries outside standard paths	/opt/VBoxGuestAdditions/VBoxDRMClient /opt/x/y	suid	grouped: one finding for the lot

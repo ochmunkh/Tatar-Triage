@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MXej8nIM6XG4QWrDbN5U3sU4r8w1yPkGwrJlZTrWA8A='; style-src 'sha256-BdAKRwyuSdF7fnSoE8wBbxNqNqkVVKVFfVB28WgkK2Q='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ifp1lMofYiP88lpy+b4PGFe9K72gx9HUIWJc4sY7fyE='; style-src 'sha256-krITHNcPPkrvUOPmVIAvthhBxDok+9FMcTnZEso+mhE='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -35,6 +35,7 @@ details.f.sup{opacity:.65}
 details.f>summary{cursor:pointer;padding:10px 12px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .chip{font-size:12px;font-weight:700;border:1px solid currentColor;border-radius:999px;padding:0 8px;white-space:nowrap}
 .sev-High{color:var(--hi)}.sev-Review{color:var(--rv)}
+.chip.un{color:var(--mut);font-weight:400}
 .lv-IOC{color:var(--ioc)}.lv-Correlated{color:var(--cor)}.lv-High{color:var(--hi)}.lv-Review{color:var(--rv)}
 .cls{color:var(--mut);font-size:12px}
 .fmsg{flex:1 1 320px;overflow-wrap:anywhere}
@@ -495,7 +496,9 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     kv(dl, 'Tool', (s(doc.tool, 80) + ' ' + s(doc.version, 30)).trim() + (doc.schemaVersion ? ' (schema ' + s(doc.schemaVersion, 20) + ')' : ''));
     if ('privileged' in doc) { kv(dl, 'Privileged run', s(doc.privileged, 10)); }
     if ('errorsLogged' in doc) { kv(dl, 'Errors logged', s(doc.errorsLogged, 20)); }
-    kv(dl, 'Findings', s(doc.activeFindingsCount !== undefined ? doc.activeFindingsCount + ' active, ' + doc.suppressedCount + ' suppressed' : (Array.isArray(doc.findings) ? doc.findings.length : 0), 80));
+    kv(dl, 'Findings', s(doc.attentionCount !== undefined
+      ? doc.attentionCount + ' need attention, ' + doc.usuallyNormalCount + ' usually normal, ' + doc.suppressedCount + ' suppressed'
+      : (doc.activeFindingsCount !== undefined ? doc.activeFindingsCount + ' active, ' + doc.suppressedCount + ' suppressed' : (Array.isArray(doc.findings) ? doc.findings.length : 0)), 120));
     p.appendChild(dl);
     if (doc.privileged === false || doc.privileged === 'False' || doc.privileged === 'false') {
       p.appendChild(el('p', 'warn', 'Standard user run: locked files and some logs were not readable. Run as Administrator (Windows) or root (Linux) for full coverage. Nothing was changed on this host.'));
@@ -522,6 +525,25 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
         t.appendChild(r);
       });
       p.appendChild(t);
+    }
+    // Coverage first: a reader has to know whether an empty section means
+    // "nothing there" or "could not look" before reading anything else.
+    var mst = Array.isArray(doc.moduleStatus) ? doc.moduleStatus : [];
+    var incomplete = mst.filter(function (m) { return m && m.coverage && m.coverage !== 'Collected'; });
+    if (mst.length && mst.some(function (m) { return m && m.coverage; })) {
+      p.appendChild(el('p', incomplete.length ? 'warn' : '',
+        'What could not be checked: ' + incomplete.length + ' of ' + mst.length + ' module(s).' +
+        (incomplete.length ? '' : ' Nothing got in the way of looking - which is not the same as the host being clean.')));
+      if (incomplete.length) {
+        var ct = el('table', 'kv');
+        incomplete.forEach(function (m) {
+          var r = el('tr');
+          r.appendChild(el('td', 'k', s(m.coverage, 20)));
+          r.appendChild(el('td', '', s(m.module, 60)));
+          ct.appendChild(r);
+        });
+        p.appendChild(ct);
+      }
     }
     var lim = Array.isArray(doc.moduleLimitations) ? doc.moduleLimitations : [];
     if (lim.length) {
@@ -564,6 +586,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     sm.appendChild(el('span', 'chip sev-' + (it.sev === 'High' ? 'High' : 'Review'), it.sev || 'Review'));
     sm.appendChild(el('span', 'chip lv-' + it.lv, it.lv));
     if (it.df === 'new' || it.df === 'changed') { sm.appendChild(el('span', 'chip df-' + it.df, it.df)); }
+    if (it.un) { sm.appendChild(el('span', 'chip un', 'usually normal')); }
     sm.appendChild(el('span', 'cls', it.cls));
     sm.appendChild(el('span', 'fmsg', it.msg));
     d.appendChild(sm);
@@ -677,6 +700,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
         msg: s(f.message, 600),
         detail: s(f.detail, MAX_TEXT),
         sup: f.suppressed === true,
+        un: f.usuallyNormal === true,
         fp: s(f.fingerprint, 40),
         ch: s(f.contentHash, 40),
         df: ''
@@ -687,6 +711,9 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     state.items.sort(function (a, b) {
       var sa = SEV_ORDER[a.sev] === undefined ? 2 : SEV_ORDER[a.sev], sb = SEV_ORDER[b.sev] === undefined ? 2 : SEV_ORDER[b.sev];
       if (a.sup !== b.sup) { return a.sup ? 1 : -1; }
+      // Reading order only: a usually-normal finding keeps its severity and
+      // is never hidden, it just sorts below the ones worth a look first.
+      if (a.un !== b.un) { return a.un ? 1 : -1; }
       if (sa !== sb) { return sa - sb; }
       if (LV_ORDER[a.lv] !== LV_ORDER[b.lv]) { return LV_ORDER[a.lv] - LV_ORDER[b.lv]; }
       return 0;

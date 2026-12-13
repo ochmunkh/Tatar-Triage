@@ -46,6 +46,7 @@ technique without raising a finding for it.
 | `services` | Service name / binary / start mode | T1543.003 Windows Service |
 | `lateral` | WMI event subscription persistence | T1546.003 WMI Event Subscription |
 | `persistence` | Image File Execution Options (IFEO) debugger; SilentProcessExit monitor | T1546.012 IFEO Injection |
+| `persistence` | IFEO `Debugger` set to a stub (`/`, `systray.exe`) that stops the program from starting rather than launching anything | T1685 Disable or Modify Tools |
 | `persistence` | `AppInit_DLLs` | T1546.010 AppInit DLLs |
 | `persistence` | `AppCertDLLs` | T1546.009 AppCert DLLs |
 | `persistence` | Winlogon `Shell` / `Userinit` (HKLM, and HKCU, where any value is a lead) | T1547.004 Winlogon Helper DLL |
@@ -244,6 +245,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `services` | Service-ийн нэр / binary / эхлэх горим | T1543.003 Windows Service |
 | `lateral` | WMI event subscription-ээр тогтвортой байх | T1546.003 WMI Event Subscription |
 | `persistence` | Image File Execution Options (IFEO) debugger; SilentProcessExit monitor | T1546.012 IFEO Injection |
+| `persistence` | IFEO `Debugger`-т програмыг ажиллуулж чадахгүй stub (`/`, `systray.exe`) тавьж, програмыг огт эхлэхгүй болгосон | T1685 Disable or Modify Tools |
 | `persistence` | `AppInit_DLLs` | T1546.010 AppInit DLLs |
 | `persistence` | `AppCertDLLs` | T1546.009 AppCert DLLs |
 | `persistence` | Winlogon `Shell` / `Userinit` (HKLM, мөн HKCU, тэнд ямар ч утга байвал дохио) | T1547.004 Winlogon Helper DLL |

@@ -18,6 +18,12 @@ ff00::0 ip6-mcastprefix	default	Debian ships this
 ff02::1 ip6-allnodes	default	Debian ships this
 ff02::2 ip6-allrouters	default	Debian ships this
 ff02::3 ip6-allhosts	default	Debian ships this
+::1 localhost ipv6-localhost ipv6-loopback	default	the openSUSE IPv6 loopback line (ipv6-, not ip6-)
+fe00::0 ipv6-localnet	default	openSUSE ships this
+ff00::0 ipv6-mcastprefix	default	openSUSE ships this
+ff02::1 ipv6-allnodes	default	openSUSE ships this
+ff02::2 ipv6-allrouters	default	openSUSE ships this
+ff02::3 ipv6-allhosts	default	openSUSE ships this
 127.0.1.1 myhost	default	Debian maps the host's own name to 127.0.1.1
 127.0.1.1 myhost.example.com myhost	default	the same with a fully qualified name
 127.0.0.1 update.vendor.example	custom	a loopback sinkhole: it stops the machine reaching its own update server

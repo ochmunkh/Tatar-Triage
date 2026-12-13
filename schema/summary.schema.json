@@ -4,55 +4,173 @@
   "title": "TATAR unified triage summary",
   "description": "Shared summary.json contract emitted by every TATAR collector (Windows Tatar.ps1, Linux tatar-linux.sh, and future macOS/Android editions). One parser / dashboard ingests all platforms.",
   "type": "object",
-  "required": ["tool", "version", "schemaVersion", "platform", "host", "started", "finished", "modulesRun", "findings"],
+  "required": [
+    "tool",
+    "version",
+    "schemaVersion",
+    "platform",
+    "host",
+    "started",
+    "finished",
+    "modulesRun",
+    "findings"
+  ],
   "properties": {
-    "tool": { "type": "string", "description": "Human tool name, e.g. 'TATAR Triage Toolkit'." },
-    "version": { "type": "string", "description": "Collector (tool) version, independent per platform." },
-    "schemaVersion": { "type": "string", "enum": ["1.1","1.2","1.3","1.4","1.5","1.6","1.7","1.8","1.9"], "description": "Version of THIS shared schema. Consumers key off this. 1.3 only ADDS optional finding properties, so a 1.2 consumer keeps working against a 1.3 document." },
+    "tool": {
+      "type": "string",
+      "description": "Human tool name, e.g. 'TATAR Triage Toolkit'."
+    },
+    "version": {
+      "type": "string",
+      "description": "Collector (tool) version, independent per platform."
+    },
+    "schemaVersion": {
+      "type": "string",
+      "enum": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "1.5",
+        "1.6",
+        "1.7",
+        "1.8",
+        "1.9",
+        "1.10"
+      ],
+      "description": "Version of THIS shared schema. Consumers key off this. 1.3 only ADDS optional finding properties, so a 1.2 consumer keeps working against a 1.3 document."
+    },
     "attackVersion": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+$",
       "description": "Enterprise ATT&CK release the technique ids are taken from, e.g. 20.1. Added in 1.17.3; absent in older output."
     },
-    "platform": { "type": "string", "enum": ["windows", "linux", "macos", "android"] },
-    "host": { "type": "string" },
-    "os": { "type": "string" },
-    "osVersion": { "type": "string" },
-    "user": { "type": "string" },
-    "privileged": { "type": "boolean", "description": "Ran with elevated rights (Administrator on Windows, root on Unix)." },
-    "caseId": { "type": "string" },
-    "examiner": { "type": "string" },
-    "started": { "type": "string", "description": "ISO-8601 start time." },
-    "finished": { "type": "string", "description": "ISO-8601 finish time." },
-    "durationSeconds": { "type": "number", "description": "Wall-clock collection duration in seconds (unified across platforms)." },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "windows",
+        "linux",
+        "macos",
+        "android"
+      ]
+    },
+    "host": {
+      "type": "string"
+    },
+    "os": {
+      "type": "string"
+    },
+    "osVersion": {
+      "type": "string"
+    },
+    "user": {
+      "type": "string"
+    },
+    "privileged": {
+      "type": "boolean",
+      "description": "Ran with elevated rights (Administrator on Windows, root on Unix)."
+    },
+    "caseId": {
+      "type": "string"
+    },
+    "examiner": {
+      "type": "string"
+    },
+    "started": {
+      "type": "string",
+      "description": "ISO-8601 start time."
+    },
+    "finished": {
+      "type": "string",
+      "description": "ISO-8601 finish time."
+    },
+    "durationSeconds": {
+      "type": "number",
+      "description": "Wall-clock collection duration in seconds (unified across platforms)."
+    },
     "environment": {
       "type": "object",
       "description": "Execution context of the collected host. All fields best-effort; 'unknown'/'none' when undetermined.",
       "properties": {
-        "virtualization": { "type": "string", "description": "e.g. kvm, vmware, hyperv, xen, none, unknown." },
-        "container": { "type": "boolean" },
-        "containerRuntime": { "type": "string", "description": "docker, kubernetes, podman, lxc, none." },
-        "securityModule": { "type": "string", "description": "Linux: selinux-enforcing/permissive, apparmor, none. Windows: defender or none." }
+        "virtualization": {
+          "type": "string",
+          "description": "e.g. kvm, vmware, hyperv, xen, none, unknown."
+        },
+        "container": {
+          "type": "boolean"
+        },
+        "containerRuntime": {
+          "type": "string",
+          "description": "docker, kubernetes, podman, lxc, none."
+        },
+        "securityModule": {
+          "type": "string",
+          "description": "Linux: selinux-enforcing/permissive, apparmor, none. Windows: defender or none."
+        }
       }
     },
-    "errorsLogged": { "type": "integer", "minimum": 0 },
-    "modulesRun": { "type": "array", "items": { "type": "string" } },
+    "errorsLogged": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "modulesRun": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "modulesSkipped": {
       "type": "array",
       "description": "Modules that were requested but never ran (unknown module name). Empty on a clean run. A non-empty list means evidence is MISSING, not absent.",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "moduleStatus": {
       "type": "array",
-      "description": "One entry per requested module saying how it ended. status: ok; warn (it finished but logged errors); failed (it crashed, or on Linux its primary artifact was not produced); skipped (requested but never ran - unknown name). Added in 1.6. modulesRun says what was asked for, moduleLimitations says what a module could not do, this says whether it got to finish: an empty section from a 'failed' module is missing evidence, not a clean host. seconds is wall-clock time (one decimal on Windows, whole seconds on Linux).",
+      "description": "One entry per requested module saying how it ended. status: ok; warn (it finished but logged errors); failed (it crashed, or on Linux its primary artifact was not produced); skipped (requested but never ran - unknown name). Added in 1.6. modulesRun says what was asked for, moduleLimitations says what a module could not do, this says whether it got to finish: an empty section from a 'failed' module is missing evidence, not a clean host. seconds is wall-clock time (one decimal on Windows, whole seconds on Linux). Since 1.10 each entry also carries `coverage`: how complete its evidence is, so a reader can tell an empty section that means 'nothing there' from one that means 'could not look'.",
       "items": {
         "type": "object",
-        "required": ["module", "status", "seconds", "errors"],
+        "required": [
+          "module",
+          "status",
+          "seconds",
+          "errors"
+        ],
         "properties": {
-          "module": { "type": "string" },
-          "status": { "type": "string", "enum": ["ok", "warn", "failed", "skipped"] },
-          "seconds": { "type": "number", "minimum": 0 },
-          "errors": { "type": "integer", "minimum": 0, "description": "Errors logged while this module ran." }
+          "module": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "failed",
+              "skipped"
+            ]
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "Collected",
+              "Partial",
+              "AccessDenied",
+              "NotAvailable",
+              "Skipped",
+              "Error"
+            ],
+            "description": "How COMPLETE this module's evidence is, as one word. Added in 1.10. `status` says whether the module finished; this says whether what it collected is the whole picture, and if not, why not. Collected: it ran and recorded no limitation. Partial: it ran but hit a cap, a timeout or a parse failure. AccessDenied: something was there but could not be read without Administrator or root. NotAvailable: the thing is simply not on this host. Skipped: requested but never ran. Error: it crashed, so an empty section is MISSING EVIDENCE, not a clean host. Derived from the entries in moduleLimitations for the same module, which carry the reason verbatim. Anything the derivation does not recognise falls to Partial, which still says the coverage is incomplete. Optional; output from an older collector simply lacks it."
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "errors": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Errors logged while this module ran."
+          }
         }
       }
     },
@@ -69,22 +187,67 @@
         "ExecInTempDirs",
         "HashedBinaries",
         "TimelineEntries",
-        "RunningContainers", "RmmProductsPresent", "UserAssistEntries", "JumpListFiles", "FilesWithMotw", "ExternalAddresses", "LoggingGaps", "UnsignedUserBinaries", "MlModelFiles", "KernelDrivers", "KernelModules"
+        "RunningContainers",
+        "RmmProductsPresent",
+        "UserAssistEntries",
+        "JumpListFiles",
+        "FilesWithMotw",
+        "ExternalAddresses",
+        "LoggingGaps",
+        "UnsignedUserBinaries",
+        "MlModelFiles",
+        "KernelDrivers",
+        "KernelModules"
       ],
-      "additionalProperties": { "type": ["string", "number"] }
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      }
     },
-    "findingsCount": { "type": "integer", "minimum": 0, "description": "Length of findings[]; equals activeFindingsCount + suppressedCount." },
-    "activeFindingsCount": { "type": "integer", "minimum": 0, "description": "Findings still on the headline list. INVARIANT: activeFindingsCount + suppressedCount == findings.length. A low value means 'allowlisted' only when suppressedCount is high - it never means the host is clean." },
-    "suppressedCount": { "type": "integer", "minimum": 0, "description": "Findings hidden by an allowlist rule but retained in findings[] for audit. INVARIANT: activeFindingsCount + suppressedCount == findings.length." },
+    "findingsCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Length of findings[]; equals activeFindingsCount + suppressedCount."
+    },
+    "activeFindingsCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Findings still on the headline list. INVARIANT: activeFindingsCount + suppressedCount == findings.length. A low value means 'allowlisted' only when suppressedCount is high - it never means the host is clean."
+    },
+    "attentionCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Active findings that are NOT on the expected-shapes list, i.e. the ones worth a look first. Added in 1.10. INVARIANT: attentionCount + usuallyNormalCount == activeFindingsCount."
+    },
+    "usuallyNormalCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Active findings whose shape docs/EXPECTED.md says a clean machine shows anyway. Added in 1.10. A reading order, not a severity and not a suppression: these findings keep their severity and stay in findings[]."
+    },
+    "suppressedCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Findings hidden by an allowlist rule but retained in findings[] for audit. INVARIANT: activeFindingsCount + suppressedCount == findings.length."
+    },
     "moduleLimitations": {
       "type": "array",
       "description": "What each module could NOT do on this run: a capped query, a failed fallback, a counter that was never measured, an artifact readable only with privilege the run did not have. Added in 1.4, at module level on purpose - schema 1.3 considered the same information per finding and refused, because \"could not read /proc/N\" describes a module and would have been copy-pasted onto every finding it touched. Absence of a finding means nothing until you have read this array: a module that collected less than its section header claims is the difference between \"clean\" and \"not looked at\".",
       "items": {
         "type": "object",
-        "required": ["limitation"],
+        "required": [
+          "limitation"
+        ],
         "properties": {
-          "module": { "type": "string", "description": "The module that was limited. Empty when the limitation applies to the whole run rather than one module (for example: not running with privilege)." },
-          "limitation": { "type": "string", "description": "What it could not do, in plain words." }
+          "module": {
+            "type": "string",
+            "description": "The module that was limited. Empty when the limitation applies to the whole run rather than one module (for example: not running with privilege)."
+          },
+          "limitation": {
+            "type": "string",
+            "description": "What it could not do, in plain words."
+          }
         }
       }
     },
@@ -93,66 +256,199 @@
       "description": "Automated triage leads (NOT verdicts). Each maps to zero or more MITRE ATT&CK techniques.",
       "items": {
         "type": "object",
-        "required": ["severity", "category", "message"],
+        "required": [
+          "severity",
+          "category",
+          "message"
+        ],
         "properties": {
-          "severity": { "type": "string", "enum": ["High", "Review", "Info"], "description": "The shipped collectors emit only High and Review. Info is reserved for low-signal context findings; a consumer may receive it from a future collector, so handle it, but do not expect it today." },
-          "category": { "type": "string", "description": "Emitting module/collector, e.g. process, users, persistence." },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "High",
+              "Review",
+              "Info"
+            ],
+            "description": "The shipped collectors emit only High and Review. Info is reserved for low-signal context findings; a consumer may receive it from a future collector, so handle it, but do not expect it today."
+          },
+          "category": {
+            "type": "string",
+            "description": "Emitting module/collector, e.g. process, users, persistence."
+          },
           "technique": {
             "type": "array",
             "description": "Suggested MITRE ATT&CK technique IDs. Empty when unmapped.",
-            "items": { "type": "string", "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$" }
+            "items": {
+              "type": "string",
+              "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+            }
           },
-          "message": { "type": "string", "description": "One-line lead for the analyst." },
-          "detail": { "type": "string", "description": "Where to look / why it matters." },
-          "id": { "type": "string", "description": "Stable finding id, e.g. TTR-F-001." },
-          "confidence": { "type": "number", "minimum": 0, "maximum": 1, "description": "How sure the tool is (independent of severity). The ladder is fixed and auditable: 0.4 a Review-severity pattern that also occurs benignly, 0.7 a High-severity lead the tool could not confirm, 0.85 two findings from DIFFERENT modules named the same path and a declared correlation rule fired (tool 1.5.0), 0.95 an indicator from the supplied IOC feed matched. The correlation and IOC passes change this number and never the severity." },
-          "suppressed": { "type": "boolean", "description": "True when hidden from the headline by an allowlist rule (still retained for audit)." },
-          "suppressReason": { "type": "string", "description": "Why the finding was suppressed (allowlist rule / signature)." },
-          "iocMatch": { "type": "boolean", "description": "True when an IOC matched this finding. Since 1.3 the indicator itself is in iocIndicator; it is still prefixed into detail as 'IOC match: <indicator> | ...' for human readers." },
-          "confidenceReason": { "type": "string", "description": "Why the tool assigned this confidence, in plain words. Derived from the same rule that derives confidence, so the number is auditable without having to read the collector. Added in 1.3; empty when unknown. At 0.85 it names the correlation rule that fired, the two modules that agreed, the shared path and the other finding's id, so the raise can be audited without re-running the collector." },
-          "iocIndicator": { "type": "string", "description": "The indicator from the supplied IOC feed that matched, when iocMatch is true; empty otherwise. Before 1.3 this could only be read by parsing the 'IOC match: <indicator> | ...' prefix of detail, which is still written for human readers." },
-          "module": { "type": "string", "description": "The collector module that raised this finding, e.g. process, persistence. Added in 1.3; the IOC evidence pass uses 'ioc'." },
-        "artifactClass": {
-          "type": "string",
-          "description": "What the evidence IS, as opposed to which module found it. `category` is module-grained - persistence covers Run keys, IFEO, Winlogon, scheduled tasks and COM hijacks at once - so a suppression or IOC rule written against the category cannot aim at one of them. The vocabulary is closed and a collector rejects a value outside it. The shell edition declares a subset of the Windows one - there are no Run keys on Linux - and check_docs_parity.py fails the build if it declares a class Windows does not. 'unknown' is emitted rather than a guess. Added in 1.5."
-        },
-          "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "Stable identity of the finding across runs (1.7): SHA-256 of module, artifactClass, category, the message with a PID and counts masked, and the sorted paths. Two scans of the same host give the same fingerprint for the same finding; a different finding never shares one by design of the masking." },
-          "contentHash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "Hash of what the finding says (1.7): severity, confidence and detail. Same fingerprint with a different contentHash means the finding is still there but changed." },
-          "recommendation": { "type": "string", "maxLength": 400, "description": "One static next step for the analyst, chosen by category (1.8). A pointer, not a verdict; the same text in both editions." },
-          "evidence": { "type": "array", "description": "Where in this run's evidence the finding came from (1.7): the report file and the section the raising module writes to.", "items": { "type": "object", "required": ["file", "section"], "properties": { "file": { "type": "string" }, "section": { "type": "string" } } } },
-          "collected_at": { "type": "string", "description": "UTC time the finding was raised, ISO 8601 (YYYY-MM-DDTHH:MM:SSZ). Earlier than 'generated' by however long the remaining modules took. Added in 1.3." },
+          "message": {
+            "type": "string",
+            "description": "One-line lead for the analyst."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Where to look / why it matters."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable finding id, e.g. TTR-F-001."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How sure the tool is (independent of severity). The ladder is fixed and auditable: 0.4 a Review-severity pattern that also occurs benignly, 0.7 a High-severity lead the tool could not confirm, 0.85 two findings from DIFFERENT modules named the same path and a declared correlation rule fired (tool 1.5.0), 0.95 an indicator from the supplied IOC feed matched. The correlation and IOC passes change this number and never the severity."
+          },
+          "suppressed": {
+            "type": "boolean",
+            "description": "True when hidden from the headline by an allowlist rule (still retained for audit)."
+          },
+          "suppressReason": {
+            "type": "string",
+            "description": "Why the finding was suppressed (allowlist rule / signature)."
+          },
+          "iocMatch": {
+            "type": "boolean",
+            "description": "True when an IOC matched this finding. Since 1.3 the indicator itself is in iocIndicator; it is still prefixed into detail as 'IOC match: <indicator> | ...' for human readers."
+          },
+          "confidenceReason": {
+            "type": "string",
+            "description": "Why the tool assigned this confidence, in plain words. Derived from the same rule that derives confidence, so the number is auditable without having to read the collector. Added in 1.3; empty when unknown. At 0.85 it names the correlation rule that fired, the two modules that agreed, the shared path and the other finding's id, so the raise can be audited without re-running the collector."
+          },
+          "iocIndicator": {
+            "type": "string",
+            "description": "The indicator from the supplied IOC feed that matched, when iocMatch is true; empty otherwise. Before 1.3 this could only be read by parsing the 'IOC match: <indicator> | ...' prefix of detail, which is still written for human readers."
+          },
+          "module": {
+            "type": "string",
+            "description": "The collector module that raised this finding, e.g. process, persistence. Added in 1.3; the IOC evidence pass uses 'ioc'."
+          },
+          "artifactClass": {
+            "type": "string",
+            "description": "What the evidence IS, as opposed to which module found it. `category` is module-grained - persistence covers Run keys, IFEO, Winlogon, scheduled tasks and COM hijacks at once - so a suppression or IOC rule written against the category cannot aim at one of them. The vocabulary is closed and a collector rejects a value outside it. The shell edition declares a subset of the Windows one - there are no Run keys on Linux - and check_docs_parity.py fails the build if it declares a class Windows does not. 'unknown' is emitted rather than a guess. Added in 1.5."
+          },
+          "usuallyNormal": {
+            "type": "boolean",
+            "description": "True when the finding is one of the shapes a machine nobody has touched shows anyway (docs/EXPECTED.md). Added in 1.10. PRESENTATION ONLY: the finding keeps its severity, is never suppressed and is never omitted - summary.txt lists it under its own heading so the few findings that want a look are not buried under the many that do not. A High finding is never usuallyNormal. Optional; output from an older collector simply lacks it."
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "Stable identity of the finding across runs (1.7): SHA-256 of module, artifactClass, category, the message with a PID and counts masked, and the sorted paths. Two scans of the same host give the same fingerprint for the same finding; a different finding never shares one by design of the masking."
+          },
+          "contentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "Hash of what the finding says (1.7): severity, confidence and detail. Same fingerprint with a different contentHash means the finding is still there but changed."
+          },
+          "recommendation": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "One static next step for the analyst, chosen by category (1.8). A pointer, not a verdict; the same text in both editions."
+          },
+          "evidence": {
+            "type": "array",
+            "description": "Where in this run's evidence the finding came from (1.7): the report file and the section the raising module writes to.",
+            "items": {
+              "type": "object",
+              "required": [
+                "file",
+                "section"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "section": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "collected_at": {
+            "type": "string",
+            "description": "UTC time the finding was raised, ISO 8601 (YYYY-MM-DDTHH:MM:SSZ). Earlier than 'generated' by however long the remaining modules took. Added in 1.3."
+          },
           "paths": {
             "type": "array",
             "description": "Absolute paths this finding names, de-duplicated, in order of appearance. This is exactly the set the allowlist, publisher, hash and IOC passes can reach, so it is also the audit trail for a suppression decision: a finding with an empty paths[] can never be suppressed by a path, publisher or hash rule. Added in 1.3.",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
-          "relatedIds": { "type": "array", "uniqueItems": true, "items": { "type": "string" }, "description": "Ids of the other findings in THIS document that a correlation rule linked to this one (1.9), sorted. Recorded both ways and whether or not the link changed the confidence, so a viewer or SIEM can follow a chain without parsing confidenceReason. Empty when nothing was linked. Ids are per run; across runs, follow the linked finding's fingerprint." }
+          "relatedIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of the other findings in THIS document that a correlation rule linked to this one (1.9), sorted. Recorded both ways and whether or not the link changed the confidence, so a viewer or SIEM can follow a chain without parsing confidenceReason. Empty when nothing was linked. Ids are per run; across runs, follow the linked finding's fingerprint."
+          }
         }
       }
     }
   },
   "if": {
-    "required": ["schemaVersion"],
-    "properties": { "schemaVersion": { "enum": ["1.2", "1.3"] } }
+    "required": [
+      "schemaVersion"
+    ],
+    "properties": {
+      "schemaVersion": {
+        "enum": [
+          "1.2",
+          "1.3"
+        ]
+      }
+    }
   },
   "then": {
     "description": "The three counts are optional for schemaVersion 1.1, which predates them, and mandatory from 1.2 on - every 1.2 producer emits them and four test harnesses assert the invariant.",
-    "required": ["findingsCount", "activeFindingsCount", "suppressedCount"]
+    "required": [
+      "findingsCount",
+      "activeFindingsCount",
+      "suppressedCount"
+    ]
   },
   "allOf": [
     {
       "if": {
-        "required": ["schemaVersion"],
-        "properties": { "schemaVersion": { "enum": ["1.4","1.5","1.6","1.7","1.8","1.9"] } }
+        "required": [
+          "schemaVersion"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "enum": [
+              "1.4",
+              "1.5",
+              "1.6",
+              "1.7",
+              "1.8",
+              "1.9",
+              "1.10"
+            ]
+          }
+        }
       },
       "then": {
         "description": "From schemaVersion 1.4 onward every timestamp in this document is ISO 8601 UTC at second precision - YYYY-MM-DDTHH:MM:SSZ - on every platform. Earlier versions are not held to it: the Windows producer wrote local time with an offset while the Linux producer wrote Z, so output from the two editions could not be sorted together and a 1.3 document carried both shapes at once (collected_at in Z beside generated with an offset). Constrained here rather than only described, because 'ISO-8601 string' was what the 1.1 schema already said.",
         "properties": {
-          "started":   { "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
-          "finished":  { "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
-          "generated": { "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" }
+          "started": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+          },
+          "finished": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+          },
+          "generated": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+          }
         },
-        "required": ["findingsCount", "activeFindingsCount", "suppressedCount"]
+        "required": [
+          "findingsCount",
+          "activeFindingsCount",
+          "suppressedCount"
+        ]
       }
     }
   ]

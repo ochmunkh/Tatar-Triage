@@ -200,6 +200,19 @@ c_out() {   # console output, suppressed by --silent
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 now_ms() { date '+%Y-%m-%d %H:%M:%S.%3N' 2>/dev/null || date '+%Y-%m-%d %H:%M:%S'; }
 iso() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
+iso_mtime() {  # iso_mtime FILE -> the file's mtime as ISO 8601 UTC, or '-'
+    # `stat -c '%y'` prints LOCAL time with nanoseconds and an offset
+    # (2026-12-13 12:53:15.227000000 +0800). The Windows edition writes every
+    # timestamp as ISO 8601 UTC, so timeline.csv from the two editions could
+    # not be sorted together without a parser that normalises offsets - and a
+    # reader who did not notice the offset read the times as UTC and was
+    # silently wrong by the time-zone difference. %Y is the epoch, which has
+    # no zone to get wrong.
+    local e
+    e="$(stat -c '%Y' "$1" 2>/dev/null)"
+    [ -n "$e" ] || { printf '%s' '-'; return 0; }
+    date -u -d "@$e" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || printf '%s' '-'
+}
 
 execlog() {  # execlog LEVEL MESSAGE
     [ -z "$EXECLOG" ] && return 0
@@ -290,6 +303,94 @@ recommendation_for() {  # recommendation_for CATEGORY -> one static next step (s
     esac
 }
 
+limits_for_module() {  # limits_for_module MODULE -> its limitation lines, one per line
+    [ -s "${LIMITS_FILE:-/nonexistent}" ] || return 0
+    local _lm _lt
+    while IFS="$FSEP" read -r _lm _lt; do
+        [ -n "$_lt" ] || continue
+        [ "$_lm" = "$1" ] || continue
+        printf '%s\n' "$_lt"
+    done < "$LIMITS_FILE"
+}
+map_module_coverage() {  # map_module_coverage STATUS "LIMITATION LINES" -> one word
+    # How COMPLETE a module's evidence is. `status` already says whether a
+    # module got to finish (ok / warn / failed / skipped); this says what the
+    # reader needs to know - whether what it collected is the whole picture,
+    # and if not, why not.
+    #
+    #   Collected    - it ran and recorded no limitation
+    #   Partial      - it ran but hit a cap, a timeout or a parse failure
+    #   AccessDenied - something was there but could not be read without root
+    #   NotAvailable - the thing is simply not on this host
+    #   Skipped      - requested but never ran
+    #   Error        - it crashed; an empty section is MISSING EVIDENCE
+    #
+    # Derived from the limitations the module already recorded, so there is one
+    # source of truth. The limitation text is reported verbatim either way;
+    # this only decides which word heads it, and anything the patterns do not
+    # recognise falls to Partial, which still says the coverage is incomplete.
+    #
+    # $2 is every limitation line for the module, newline-separated. grep -qiE
+    # rather than `case`, so the table matches the Windows edition's -match
+    # patterns word for word; tests/fixtures/module-coverage-cases.tsv holds
+    # the two to the same answers.
+    case "$1" in
+        skipped) printf 'Skipped'; return 0 ;;
+        failed)  printf 'Error';   return 0 ;;
+    esac
+    if [ -z "$(printf '%s' "$2" | tr -d '[:space:]')" ]; then
+        [ "$1" = warn ] && { printf 'Partial'; return 0; }
+        printf 'Collected'; return 0
+    fi
+    if printf '%s' "$2" | grep -qiE 'without (root|administrator)|needs (root|administrator)|needs privilege|not readable|unreadable|could not be read|access denied|is needed to see|not running as (root|administrator)'; then
+        printf 'AccessDenied'; return 0
+    fi
+    if printf '%s' "$2" | grep -qiE 'is not present|are not present|not installed|is not running|no .* (runs|daemon)|unavailable|is absent|does not exist|only lsof is present|only netstat is present|none of '; then
+        printf 'NotAvailable'; return 0
+    fi
+    printf 'Partial'
+}
+map_usually_normal() {  # map_usually_normal SEVERITY MESSAGE -> true | false
+    # Whether a finding is one of the shapes a machine nobody has touched shows
+    # anyway - the list in docs/EXPECTED.md, "What a clean machine shows".
+    #
+    # PRESENTATION ONLY. The finding keeps its severity, stays in
+    # findings.json, is never suppressed and is never hidden; it is listed
+    # under its own heading so the handful that really want a look are not
+    # buried under the dozen that do not. That is also why this is not a new
+    # severity: a reader who filters on severity sees what they saw before.
+    #
+    # A shape that ages out of this list is shown under "needs attention",
+    # which is the safe direction to be wrong in. The table is shared with the
+    # Windows edition's Test-UsuallyNormal through
+    # tests/fixtures/usually-normal-cases.tsv.
+    #
+    # High is NEVER usually normal. Note `case` is case-SENSITIVE, unlike the
+    # PowerShell -match the other edition uses, so the patterns here spell the
+    # messages exactly as the rules raise them.
+    #
+    # Deliberately NOT here: "Enabled local account with NO password required".
+    # It is usually a policy flag on an account that does have a password, but
+    # it is still a setting someone has to go and fix.
+    [ "$1" = "Review" ] || { printf 'false'; return 0; }
+    case "$2" in
+        *"local Administrators member(s) besides the built-in account"*) printf 'true'; return 0 ;;
+        "Executable or container downloaded from the internet"*)         printf 'true'; return 0 ;;
+        "Suspicious pattern '"*)                                         printf 'true'; return 0 ;;
+        *"executable file(s) written to temp/appdata locations"*)        printf 'true'; return 0 ;;
+        "Remote access / RMM tool present"*)                             printf 'true'; return 0 ;;
+        "Microsoft Defender detected "*" and stopped it")                printf 'true'; return 0 ;;
+        "Microsoft Defender detected "*"; its action is not on record") printf 'true'; return 0 ;;
+        "sudoers grants NOPASSWD in "*)                                  printf 'true'; return 0 ;;
+        "root has authorized_keys"*)                                     printf 'true'; return 0 ;;
+        "Kernel module is out-of-tree or unsigned"*)                     printf 'true'; return 0 ;;
+        *"kernel modules are out-of-tree or unsigned"*)                  printf 'true'; return 0 ;;
+        "SUID binary outside standard paths"*)                           printf 'true'; return 0 ;;
+        *"SUID binaries outside standard paths"*)                        printf 'true'; return 0 ;;
+        "Running process from a deleted binary that its package has since replaced"*) printf 'true'; return 0 ;;
+    esac
+    printf 'false'
+}
 map_artifact_class() {  # map_artifact_class CATEGORY "MESSAGE DETAIL"
     local c="$1" t="$2"
     case "$c" in
@@ -319,6 +420,21 @@ next_find_seq() {
     [ -n "${F2:-}" ] && [ -f "$F2" ] && b=$(grep -c '^TTR-F-' "$F2" 2>/dev/null)
     FIND_SEQ=$(( ${a:-0} + ${b:-0} + 1 ))
 }
+# Active findings that name a UTC time, as TIME<FSEP>SEV<FSEP>ID<FSEP>MESSAGE,
+# oldest first. Reads the processed findings file on stdin. The first time
+# marked Z or UTC in the message or detail is taken; a bare date is not.
+# Plain POSIX awk (no {n} intervals: mawk does not have them).
+timed_findings() {
+    awk -F"$FSEP" -v OFS="$FSEP" '
+        $8 != "true" {
+            t = $4 " " $5
+            if (match(t, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T ][0-9][0-9]:[0-9][0-9](:[0-9][0-9])?(\.[0-9]+)?(Z| UTC)/)) {
+                v = substr(t, RSTART, RLENGTH)
+                print substr(v, 1, 10) "T" substr(v, 12, 5) "Z", $2, $1, $4
+            }
+        }' | sort
+}
+
 add_finding() {  # add_finding SEVERITY CATEGORY MESSAGE DETAIL [TECHNIQUE(s)]
     local sev="$1" cat="$2" msg="$3" det="$4" tech="${5:-}"
     # Strip both record separators as well as tab/newline: these strings come
@@ -336,10 +452,8 @@ add_finding() {  # add_finding SEVERITY CATEGORY MESSAGE DETAIL [TECHNIQUE(s)]
     case "$sev" in
         High)   conf=0.7 ;;
         Review) conf=0.4 ;;
-        *)      printf "add_finding: unknown severity '%s' (expected High or Review)\n" "$sev" >&2; return 1 ;;
+        *)      add_err "add_finding: unknown severity '$sev' for '$msg' - finding not recorded (expected High or Review)"; return 1 ;;
     esac
-    next_find_seq
-    id=$(printf 'TTR-F-%03d' "$FIND_SEQ")
     # columns (FSEP-delimited):
     #   id | sev | cat | msg | det | tech | conf | module | collected_at | class
     local acls
@@ -349,8 +463,11 @@ add_finding() {  # add_finding SEVERITY CATEGORY MESSAGE DETAIL [TECHNIQUE(s)]
     # it would reach a SIEM before anyone noticed.
     case " $ARTIFACT_CLASSES " in
         *" $acls "*) : ;;
-        *) printf "add_finding: unknown artifactClass '%s'\n" "$acls" >&2; acls="unknown" ;;
+        *) add_err "add_finding: unknown artifactClass '$acls' for '$msg' - finding not recorded"; return 1 ;;
     esac
+    # The id is issued only now, so a refused call leaves no gap in TTR-F.
+    next_find_seq
+    id=$(printf 'TTR-F-%03d' "$FIND_SEQ")
     printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
         "$id" "$sev" "$cat" "$msg" "$det" "$tech" "$conf" "$CURRENT_MODULE" "$(iso)" "$acls" >> "$FINDINGS_FILE"
 }
@@ -392,6 +509,11 @@ pkg_owns() {  # $1=path -> 0 if the file belongs to an installed system package
     if have dpkg-query && dpkg-query -S "$p" >/dev/null 2>&1; then return 0; fi
     if have dpkg && dpkg -S "$p" >/dev/null 2>&1; then return 0; fi
     if have rpm && rpm -qf "$p" >/dev/null 2>&1; then return 0; fi
+    # Arch and its derivatives (Artix, Manjaro): with neither dpkg nor rpm
+    # present, EVERY packaged file looked unowned, so package ownership could
+    # neither clear a SUID binary nor allowlist a finding on those hosts.
+    if have pacman && pacman -Qo "$p" >/dev/null 2>&1; then return 0; fi
+    if have apk && apk info --who-owns "$p" >/dev/null 2>&1; then return 0; fi
     return 1
 }
 
@@ -409,6 +531,16 @@ pkg_file_intact() {  # $1=path -> 0 if a package owns the file and its manager s
         fi
         if have rpm && rpm -qf "$q" >/dev/null 2>&1; then
             rpm -Vf "$q" 2>/dev/null | awk -v a="$p" -v b="$q" '$NF == a || $NF == b { bad = 1 } END { exit bad ? 0 : 1 }' && return 1
+            return 0
+        fi
+        # pacman -Qkk verifies a package file by file and prints one line per
+        # file that differs; the path is not the last field there ("pkg:
+        # /path (Size mismatch)"), so the line is matched by literal substring
+        # with index() rather than by $NF.
+        if have pacman && pacman -Qo "$q" >/dev/null 2>&1; then
+            pkg=$(pacman -Qoq "$q" 2>/dev/null | head -n 1)
+            [ -n "$pkg" ] || continue
+            pacman -Qkk "$pkg" 2>/dev/null | awk -v a="$p" -v b="$q" 'index($0, a) || index($0, b) { bad = 1 } END { exit bad ? 0 : 1 }' && return 1
             return 0
         fi
     done
@@ -438,8 +570,43 @@ EOF
     printf '%s' "$first"
 }
 
+feed_problem_shell() {  # feed_problem_shell FILE KIND -> a reason on stdout, without python3
+    # The two failures that actually happen can be caught without a JSON
+    # parser: a file that is not an object at all (HTML error page, CSV, a
+    # half-written download) and an IOC feed with no indicators in it. A body
+    # that is malformed deeper than that is NOT caught here - feed_problem's
+    # caller says so rather than implying the feed was fully checked.
+    local first n=0 k
+    # Drop whitespace, control bytes and every high byte, which also removes a
+    # UTF-8 BOM, then look at the first character that is left.
+    first=$(LC_ALL=C tr -d '\000-\040\177-\377' < "$1" 2>/dev/null | cut -c1)
+    if [ "$first" != "{" ]; then
+        printf '%s' "the top level is not a JSON object"
+        return 0
+    fi
+    if [ "$2" = "IOC file" ]; then
+        for k in hashes ips domains filenames; do
+            n=$(( n + $(feed_array_count "$1" "$k") ))
+        done
+        [ "$n" -eq 0 ] && printf '%s' "it holds no indicator in hashes, ips, domains or filenames"
+    fi
+    return 0
+}
+feed_array_count() {  # feed_array_count FILE KEY -> how many non-empty strings that array holds
+    # json_array_items' sed fallback cannot do this job: on a feed written as
+    # ONE line its range match prints the whole line, so the OTHER keys' names
+    # are counted as values and {"hashes":[],"ips":[]} looks full when it is
+    # empty. Flatten the file, cut out exactly the bracketed run that follows
+    # the key, and count the quoted strings inside it.
+    LC_ALL=C tr -d '\n\r\t' < "$1" 2>/dev/null \
+      | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p" \
+      | grep -oE '"[^"]*"' | sed 's/^"//; s/"$//' | grep -c '[^[:space:]]'
+}
 feed_problem() {  # feed_problem FILE KIND -> a reason on stdout when the file cannot work, nothing when it can
-    have python3 || return 0
+    # Without python3 this used to return "no problem" for ANY file, so on a
+    # host with no python3 a broken feed was accepted in silence - the exact
+    # quiet no-op this check exists to stop. Fall back to shell checks instead.
+    have python3 || { feed_problem_shell "$1" "$2"; return 0; }
     python3 -c 'import json,sys
 try:
     d=json.load(open(sys.argv[1],encoding="utf-8-sig"))
@@ -743,6 +910,29 @@ csv_cell() {
     printf '%s' "$(printf '%s' "$v" | sed 's/"/""/g')"
 }
 
+hosts_entry_kind() {  # hosts_entry_kind LINE -> block | redirect
+    # What a custom hosts line DOES, for a reader who sees "60 custom entries"
+    # on a machine with an ad-blocker and cannot tell whether any matter.
+    #   block    - 0.0.0.0, any 127.x, ::1 or ::: the line only stops a name
+    #              resolving, which is what an ad-blocking hosts file does.
+    #   redirect - a routable address: the name is pointed at a machine that
+    #              can answer (T1565.001).
+    # Blocking is NOT harmless and is still reported - 127.0.0.1
+    # update.vendor.example stops a machine reaching its own update server -
+    # the two are only COUNTED apart. Shared with the Windows edition's
+    # Get-HostsEntryKind through tests/fixtures/hosts-kind-cases.tsv.
+    local _t _a
+    _t="$(printf '%s' "$1" | sed 's/#.*$//' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    [ -n "$_t" ] || { printf 'block'; return 0; }
+    _a="$(printf '%s' "$_t" | awk '{print tolower($1)}')"
+    case "$_a" in
+        0.0.0.0|::|::1|0:0:0:0:0:0:0:0|0:0:0:0:0:0:0:1) printf 'block'; return 0 ;;
+    esac
+    case "$_a" in
+        127.*) printf 'block'; return 0 ;;
+    esac
+    printf 'redirect'
+}
 hosts_entry() {  # hosts_entry LINE -> "address -> name [name ...]"
     # The line is text from the suspect host and lands in a finding's detail,
     # which the path extractor, the allowlist and the IOC pass all read. A
@@ -802,12 +992,12 @@ EOF
     fi
     case "$addr" in
         127.0.0.1)    allowed=" localhost localhost.localdomain localhost4 localhost4.localdomain4 " ;;
-        ::1)          allowed=" localhost localhost.localdomain localhost6 localhost6.localdomain6 ip6-localhost ip6-loopback " ;;
-        fe00::0|fe00::) allowed=" ip6-localnet " ;;
-        ff00::0|ff00::) allowed=" ip6-mcastprefix " ;;
-        ff02::1)      allowed=" ip6-allnodes " ;;
-        ff02::2)      allowed=" ip6-allrouters " ;;
-        ff02::3)      allowed=" ip6-allhosts " ;;
+        ::1)          allowed=" localhost localhost.localdomain localhost6 localhost6.localdomain6 ip6-localhost ip6-loopback ipv6-localhost ipv6-loopback " ;;
+        fe00::0|fe00::) allowed=" ip6-localnet ipv6-localnet " ;;
+        ff00::0|ff00::) allowed=" ip6-mcastprefix ipv6-mcastprefix " ;;
+        ff02::1)      allowed=" ip6-allnodes ipv6-allnodes " ;;
+        ff02::2)      allowed=" ip6-allrouters ipv6-allrouters " ;;
+        ff02::3)      allowed=" ip6-allhosts ipv6-allhosts " ;;
         *)            return 1 ;;
     esac
     for n in "${names[@]}"; do
@@ -993,8 +1183,44 @@ bounded() {  # bounded SECONDS COMMAND... : run with a time limit when timeout e
 
 # Execution-context detection (container / virtualization / LSM). Best-effort.
 ENV_VIRT="unknown"; ENV_CONTAINER=false; ENV_RUNTIME="none"; ENV_SECMOD="none"
+virt_from_dmi() {  # -> a hypervisor name from DMI, or 'unknown'
+    # systemd-detect-virt is not installed on a systemd-less distribution
+    # (Artix) or on a minimal container image, and the environment line then
+    # said virt=unknown on an obvious virtual machine. The firmware strings
+    # under /sys/class/dmi/id are world-readable and name the common
+    # hypervisors. The words returned follow systemd-detect-virt's vocabulary
+    # so a reader does not have to learn two.
+    #
+    # 'unknown' is returned, never 'none': these strings can say a machine IS
+    # virtual, but their absence does not prove it is physical, and claiming
+    # bare metal on no evidence would be the kind of confident wrong answer
+    # this tool tries not to give.
+    local v="" p=""
+    [ -r /sys/class/dmi/id/sys_vendor ]   && v=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
+    [ -r /sys/class/dmi/id/product_name ] && p=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
+    virt_from_dmi_name "$v" "$p"
+}
+virt_from_dmi_name() {  # $1=sys_vendor $2=product_name -> a hypervisor name, or 'unknown'
+    # Split from the file reading above so the table can be tested without a
+    # /sys to stub, the same way the Windows edition keeps its rules pure.
+    case "$1 $2" in
+        *VMware*)                        printf 'vmware' ;;
+        *VirtualBox*|*innotek*)          printf 'oracle' ;;
+        *KVM*)                           printf 'kvm' ;;
+        *QEMU*|*'Standard PC'*)          printf 'qemu' ;;
+        *Xen*)                           printf 'xen' ;;
+        *Parallels*)                     printf 'parallels' ;;
+        *Bochs*)                         printf 'bochs' ;;
+        *Microsoft*Virtual*|*Hyper-V*)   printf 'microsoft' ;;
+        *)                               printf 'unknown' ;;
+    esac
+}
 detect_environment() {
-    have systemd-detect-virt && ENV_VIRT="$(systemd-detect-virt 2>/dev/null || echo unknown)"
+    if have systemd-detect-virt; then
+        ENV_VIRT="$(systemd-detect-virt 2>/dev/null || echo unknown)"
+    else
+        ENV_VIRT="$(virt_from_dmi)"
+    fi
     [ -f /.dockerenv ] && { ENV_CONTAINER=true; ENV_RUNTIME="docker"; }
     if grep -qaE 'kubepods' /proc/1/cgroup 2>/dev/null; then ENV_CONTAINER=true; ENV_RUNTIME="kubernetes"
     elif grep -qaE 'libpod' /proc/1/cgroup 2>/dev/null; then ENV_CONTAINER=true; ENV_RUNTIME="podman"
@@ -1232,13 +1458,31 @@ m_network() {
         # Name the first few overrides in the finding itself, so the address and
         # the host name it captures are visible in the summary and reachable by
         # the IOC pass. What counts as "custom" is decided by hosts_is_default.
+        # Two passes so redirects are named FIRST: a line pointing a name at
+        # a routable address is the one worth a look, and it was being read
+        # after fifty ad-blocker entries that only stop a name resolving.
+        local hred=0 hblk=0 hk
         while IFS= read -r hl || [ -n "$hl" ]; do
             hosts_is_default "$hl" "$hown" && continue
             hx=$((hx+1))
-            if [ "$hn" -lt 5 ]; then hsum="${hsum:+$hsum ; }$(hosts_entry "$hl")"; hn=$((hn+1)); fi
+            hk="$(hosts_entry_kind "$hl")"
+            if [ "$hk" = redirect ]; then
+                hred=$((hred+1))
+                if [ "$hn" -lt 5 ]; then hsum="${hsum:+$hsum ; }$(hosts_entry "$hl")"; hn=$((hn+1)); fi
+            else
+                hblk=$((hblk+1))
+            fi
         done < /etc/hosts
+        if [ "$hn" -lt 5 ]; then
+            while IFS= read -r hl || [ -n "$hl" ]; do
+                [ "$hn" -lt 5 ] || break
+                hosts_is_default "$hl" "$hown" && continue
+                [ "$(hosts_entry_kind "$hl")" = redirect ] && continue
+                hsum="${hsum:+$hsum ; }$(hosts_entry "$hl")"; hn=$((hn+1))
+            done < /etc/hosts
+        fi
         if [ "$hx" -gt 0 ]; then
-            add_finding "Review" "network" "/etc/hosts has $hx custom entries" "First $hn of $hx: $hsum | Review /etc/hosts in report - static host overrides can redirect traffic (T1565.001)"
+            add_finding "Review" "network" "/etc/hosts has $hx custom entries ($hred redirect to a routable address, $hblk only block a name)" "First $hn of $hx, redirects first: $hsum | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review /etc/hosts in report."
         fi
     fi
     report "Sockets, addresses, routes, neighbours, resolver and hosts are in this report (no separate files)."
@@ -1557,7 +1801,7 @@ m_persistence() {
     echo "-- rc.local / init --" >> "$REPORT"
     for f in /etc/rc.local /etc/rc.d/rc.local; do [ -r "$f" ] && { echo "[$f]" >> "$REPORT"; cat "$f" >> "$REPORT"; }; done
     echo "-- shell profile scripts --" >> "$REPORT"
-    for f in /etc/profile /etc/bash.bashrc /etc/profile.d/*; do [ -r "$f" ] && echo "[$f] ($(stat -c '%y' "$f" 2>/dev/null))" >> "$REPORT"; done
+    for f in /etc/profile /etc/bash.bashrc /etc/profile.d/*; do [ -r "$f" ] && echo "[$f] ($(iso_mtime "$f"))" >> "$REPORT"; done
     return 0
 }
 
@@ -1565,9 +1809,18 @@ m_apps() {
     section "08 Installed packages"
     if have dpkg; then dpkg -l >> "$REPORT" 2>/dev/null
     elif have rpm; then rpm -qa >> "$REPORT" 2>/dev/null
+    elif have pacman; then pacman -Q >> "$REPORT" 2>/dev/null
+    elif have apk; then apk info -v >> "$REPORT" 2>/dev/null
     else
-        report "No dpkg/rpm found - the installed-package list was NOT collected."
-        return 1
+        # NOT an error. A distribution whose package manager this tool cannot
+        # ask is a gap in the collection, not a failure of the run: on Artix
+        # and Manjaro the missing dpkg/rpm made this module return 1, the run
+        # exited 2, and an operator was told the collection had failed when the
+        # only true statement is that one list was not gathered. That statement
+        # belongs in moduleLimitations, which is what add_note writes to.
+        report "No dpkg, rpm, pacman or apk found - the installed-package list was NOT collected."
+        add_note "Installed packages were not collected: none of dpkg, rpm, pacman or apk is present on this host."
+        return 0
     fi
     return 0
 }
@@ -1589,9 +1842,23 @@ m_suid() {
     printf '%s\n' "$list" >> "$REPORT"
     echo "-- SGID --" >> "$REPORT"
     printf '%s\n' "$sgid" >> "$REPORT"
-    printf '%s\n' "$list" | grep -vE '^/(usr/bin|bin|usr/sbin|sbin|usr/lib|lib|usr/libexec)/' | grep -E '.' | while read -r s; do
-        [ -n "$s" ] && add_finding "Review" "suid" "SUID binary outside standard paths: $s" "Unusual SUID location can indicate privilege-escalation backdoor (T1548.001)"
-    done
+    # One finding for the lot, not one each. A product that installs under
+    # /opt brings its setuid helpers with it, so the count tracks how many
+    # files one installer dropped, not how many leads there are. Every path is
+    # INSIDE the finding so the allowlist and IOC engines, which only ever see
+    # message plus detail, can still match each one.
+    local odd oddn
+    odd="$(printf '%s\n' "$list" | grep -vE '^/(usr/bin|bin|usr/sbin|sbin|usr/lib|lib|usr/libexec)/' | grep -E '^/')"
+    if [ -n "$odd" ]; then
+        oddn=$(printf '%s\n' "$odd" | grep -c '^/')
+        if [ "$oddn" -eq 1 ]; then
+            add_finding "Review" "suid" "SUID binary outside standard paths: $odd" \
+                "Unusual SUID location can indicate privilege-escalation backdoor (T1548.001)"
+        else
+            add_finding "Review" "suid" "$oddn SUID binaries outside standard paths" \
+                "$(printf '%s' "$odd" | tr '\n' ' ')| An unusual SUID location can indicate a privilege-escalation backdoor (T1548.001); several under one directory is more often a product that installs there. Verify each against the package manager."
+        fi
+    fi
     return 0
 }
 
@@ -1604,7 +1871,7 @@ m_sshkeys() {
     for h in /root /home/*; do
         ak="$h/.ssh/authorized_keys"
         if [ -r "$ak" ]; then
-            echo "[$ak] ($(wc -l < "$ak" 2>/dev/null) keys, modified $(stat -c '%y' "$ak" 2>/dev/null))" >> "$REPORT"
+            echo "[$ak] ($(wc -l < "$ak" 2>/dev/null) keys, modified $(iso_mtime "$ak"))" >> "$REPORT"
             cat "$ak" >> "$REPORT" 2>/dev/null
             [ "$h" = "/root" ] && add_finding "Review" "sshkeys" "root has authorized_keys ($(wc -l < "$ak" 2>/dev/null) entries)" "Verify these keys are expected - unexpected key = remote backdoor (T1098.004)"
         fi
@@ -1726,17 +1993,43 @@ m_kernelmods() {
     # and unsigned (E) are ordinary for vendor drivers (NVIDIA, VirtualBox, ZFS
     # through DKMS); the finding names the module so the allowlist can keep
     # the known ones quiet.
+    # Collected first, raised as ONE finding per kind. One driver package
+    # installs several modules at once, and each used to be its own Review:
+    # VirtualBox Guest Additions alone put two on every Rocky and CentOS run.
+    # That is one thing to check, not two, and the modules are named in the
+    # finding so an allowlist can still match any of them by path or name.
     echo "-- modules with taint flags --" >> "$REPORT"
+    local kforced="" kodd="" kfn=0 kon=0
     while IFS=$'\t' read -r kname kflags; do
         [ -n "$kname" ] || continue
         kn=$((kn + 1))
         printf '    %-24s %s\n' "$kname" "$kflags" >> "$REPORT"
         case "$kflags" in
-            *F*) add_finding "High" "kernelmods" "Kernel module was force-loaded: $kname ($kflags)" "/proc/modules flags $kflags | Find who loaded it and from where." "T1547.006" ;;
-            *E*|*O*) add_finding "Review" "kernelmods" "Kernel module is out-of-tree or unsigned: $kname ($kflags)" \
-                     "/proc/modules flags $kflags (O = out-of-tree, E = unsigned) | Vendor drivers built with DKMS look like this; a module nobody installed does too. Check which package owns it." "T1547.006" ;;
+            *F*)     kforced="${kforced}${kname} (${kflags})"$'\n' ;;
+            *E*|*O*) kodd="${kodd}${kname} (${kflags})"$'\n' ;;
         esac
     done <<< "$(module_taints /proc/modules)"
+    kforced="${kforced%$'\n'}"; kodd="${kodd%$'\n'}"
+    if [ -n "$kforced" ]; then
+        kfn=$(printf '%s\n' "$kforced" | grep -c '.')
+        if [ "$kfn" -eq 1 ]; then
+            add_finding "High" "kernelmods" "Kernel module was force-loaded: $kforced" \
+                "/proc/modules flags | Find who loaded it and from where." "T1547.006"
+        else
+            add_finding "High" "kernelmods" "$kfn kernel modules were force-loaded" \
+                "$(printf '%s' "$kforced" | tr '\n' ' ')| /proc/modules flags | Find who loaded them and from where. Each module is listed in report section 14." "T1547.006"
+        fi
+    fi
+    if [ -n "$kodd" ]; then
+        kon=$(printf '%s\n' "$kodd" | grep -c '.')
+        if [ "$kon" -eq 1 ]; then
+            add_finding "Review" "kernelmods" "Kernel module is out-of-tree or unsigned: $kodd" \
+                "/proc/modules flags (O = out-of-tree, E = unsigned) | Vendor drivers built with DKMS look like this; a module nobody installed does too. Check which package owns it." "T1547.006"
+        else
+            add_finding "Review" "kernelmods" "$kon kernel modules are out-of-tree or unsigned" \
+                "$(printf '%s' "$kodd" | tr '\n' ' ')| /proc/modules flags (O = out-of-tree, E = unsigned) | One driver package installs several modules at once, and vendor drivers built with DKMS all look like this; a module nobody installed does too. Check which package owns them. Each module is listed in report section 14." "T1547.006"
+        fi
+    fi
     [ "$kn" -eq 0 ] && report "    (none)"
     # A loaded module with no file under /lib/modules for the running kernel
     # was loaded from somewhere else (insmod of a file in /tmp is the usual
@@ -1761,6 +2054,10 @@ m_kernelmods() {
 m_indicators() {
     section "13 Suspicious indicators"
     echo "-- world-writable files in system dirs --" >> "$REPORT"
+    # 'f' is a loop variable in a dozen other functions of this script and was
+    # the only one here left undeclared, so it was a global in a file where
+    # every other module keeps its own.
+    local f
     find /etc /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin -xdev -type f -perm -0002 2>/dev/null | while read -r f; do
         echo "[!] world-writable: $f" >> "$REPORT"
         add_finding "Review" "indicators" "World-writable system file: $f" "System binaries/config should not be world-writable"
@@ -1858,9 +2155,20 @@ m_indicators() {
                  -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' -o -name 'sha256[-:]*' \) 2>/dev/null)")"
     fi
     acand="$(printf '%s\n' "$acand" | grep '^/' | sort -u)"
+    # NEWEST FIRST, as the Windows edition orders the same scan. sort -u above
+    # orders by PATH, so a host with more candidates than the 200-file budget
+    # spent it on whatever sorted first alphabetically, and a model dropped
+    # today could sit below the cut on every run. Files whose mtime cannot be
+    # read get 0 and fall to the end rather than dropping out of the list.
+    if [ -n "$acand" ]; then
+        acand="$(printf '%s\n' "$acand" | while IFS= read -r af; do
+                     [ -n "$af" ] || continue
+                     printf '%s\t%s\n' "$(stat -c '%Y' "$af" 2>/dev/null || echo 0)" "$af"
+                 done | sort -t"$(printf '\t')" -k1,1rn | cut -f2-)"
+    fi
     if [ -n "$acand" ]; then
         al="$(printf '%s\n' "$acand" | grep -c '^/')"
-        [ "${al:-0}" -gt 200 ] && add_note "indicators: ${al} candidate ML model files; the first 200 were read"
+        [ "${al:-0}" -gt 200 ] && add_note "indicators: ${al} candidate ML model files; the 200 most recently modified were read"
         while IFS= read -r af; do
             [ -n "$af" ] && [ -r "$af" ] || continue
             ak="$(ml_model_kind "$af")" || continue
@@ -2005,7 +2313,7 @@ m_timeline() {
     local tf="$OUTDIR/timeline.csv"
     echo "MTime,Path,Source" > "$tf"
     find /etc /root /home /usr/local/bin /tmp /var/tmp /dev/shm -xdev -type f -mtime -14 ! -path "$OUTPUT_BASE/*" ! -path "$TATAR_TMP/*" 2>/dev/null | head -n 5000 | while read -r f; do
-        printf '"%s","%s","fs"\n' "$(csv_cell "$(stat -c '%y' "$f" 2>/dev/null)")" "$(csv_cell "$f")" >> "$tf"
+        printf '"%s","%s","fs"\n' "$(csv_cell "$(iso_mtime "$f")")" "$(csv_cell "$f")" >> "$tf"
     done
     local n; n=$(( $(wc -l < "$tf" 2>/dev/null) - 1 )); [ "$n" -lt 0 ] && n=0
     add_stat "TimelineEntries" "$n"
@@ -2295,7 +2603,25 @@ EOF
     fi
     local active_count=$(( fcount - sup_count ))
     [ "$active_count" -lt 0 ] && active_count=0
-    execlog "INFO" "Allowlist: $sup_count suppressed | IOC hits: $ioc_hits | active: $active_count / $fcount"
+    # How the active findings split for reading: the shapes docs/EXPECTED.md
+    # says a clean machine shows anyway, and everything else. Counted from the
+    # same F2 the summary renders, so the header can never disagree with the
+    # list under it. INVARIANT: att_count + norm_count == active_count.
+    local att_count=0 norm_count=0 sup_suffix=""
+    if [ -s "$F2" ]; then
+        local cfid cfs cfc cfm cfd cft cfconf cfsup cfreason cfioc cfmod cfts cfpaths cfcr cfind cfacls
+        while IFS="$FSEP" read -r cfid cfs cfc cfm cfd cft cfconf cfsup cfreason cfioc cfmod cfts cfpaths cfcr cfind cfacls; do
+            [ -n "$cfid" ] || continue
+            [ "$cfsup" = true ] && continue
+            if [ "$(map_usually_normal "$cfs" "$cfm")" = true ]; then
+                norm_count=$((norm_count + 1))
+            else
+                att_count=$((att_count + 1))
+            fi
+        done < "$F2"
+    fi
+    [ "$sup_count" -gt 0 ] && sup_suffix=", $sup_count allowlisted"
+    execlog "INFO" "Allowlist: $sup_count suppressed | IOC hits: $ioc_hits | active: $active_count / $fcount (attention $att_count, usually normal $norm_count)"
 
     local S="$OUTDIR/summary.txt"
     {
@@ -2323,17 +2649,37 @@ EOF
             echo "  (no stats collected)"
         fi
         echo ""
-        echo "---------- SUSPICIOUS FINDINGS: $active_count active, $sup_count allowlisted (leads, NOT verdicts) ----------"
+        echo "---------- SUSPICIOUS FINDINGS: $att_count need attention, $norm_count usually normal${sup_suffix} (leads, NOT verdicts) ----------"
         if [ -s "$F2" ] && [ "$active_count" -gt 0 ]; then
-            for sev in High Review; do
-                while IFS="$FSEP" read -r fid fs fc fm fd ft fconf fsup freason fioc fmod fts fpaths fcr find_ facls; do
-                    [ "$fs" = "$sev" ] || continue
-                    [ "$fsup" = true ] && continue
-                    local tag=""; [ "$fioc" = true ] && tag="[IOC] "
-                    if [ -n "$ft" ]; then printf '  %s [%s] (%s) [%s] %s%s\n' "$fid" "$fs" "$fc" "$ft" "$tag" "$fm"
-                    else printf '  %s [%s] (%s) %s%s\n' "$fid" "$fs" "$fc" "$tag" "$fm"; fi
-                    [ -n "$fd" ] && printf '        %s\n' "$fd"
-                done < "$F2"
+            # Split for READING ORDER only. Both lists are active findings with
+            # their own severity; nothing is hidden, suppressed or re-rated. A
+            # run on a clean machine raises a dozen of the shapes in
+            # docs/EXPECTED.md, and the two or three worth a look were being
+            # read last.
+            for want in attention normal; do
+                if [ "$want" = normal ]; then
+                    [ "$norm_count" -gt 0 ] || continue
+                    [ "$att_count" -gt 0 ] && echo ""
+                    echo "  ---- USUALLY NORMAL: $norm_count (same severity, listed apart - see docs/EXPECTED.md) ----"
+                    echo "  These shapes appear on machines nobody has touched. Each is still a"
+                    echo "  lead and is worth one look the first time: the same finding matters"
+                    echo "  when you did NOT expect it on this host."
+                fi
+                for sev in High Review; do
+                    while IFS="$FSEP" read -r fid fs fc fm fd ft fconf fsup freason fioc fmod fts fpaths fcr find_ facls; do
+                        [ "$fs" = "$sev" ] || continue
+                        [ "$fsup" = true ] && continue
+                        if [ "$(map_usually_normal "$fs" "$fm")" = true ]; then
+                            [ "$want" = normal ] || continue
+                        else
+                            [ "$want" = attention ] || continue
+                        fi
+                        local tag=""; [ "$fioc" = true ] && tag="[IOC] "
+                        if [ -n "$ft" ]; then printf '  %s [%s] (%s) [%s] %s%s\n' "$fid" "$fs" "$fc" "$ft" "$tag" "$fm"
+                        else printf '  %s [%s] (%s) %s%s\n' "$fid" "$fs" "$fc" "$tag" "$fm"; fi
+                        [ -n "$fd" ] && printf '        %s\n' "$fd"
+                    done < "$F2"
+                done
             done
             echo ""
             echo "  NOTE: entries above are automated pattern matches. Legitimate software"
@@ -2354,6 +2700,70 @@ EOF
                 printf '  %s [%s] (%s) %s  <- %s\n' "$fid" "$fs" "$fc" "$fm" "$freason"
             done < "$F2"
         fi
+        # ---- timed findings, oldest first ---------------------------
+        # A finding that names when something happened (an event, a file
+        # write, a first and last detection) is read in time order here, so a
+        # sequence - service installed, user added, log cleared - shows as one.
+        # Only times marked UTC are taken; nothing is guessed from a bare date.
+        local tf_all tf_n
+        tf_all="$(timed_findings < "$F2")"
+        tf_n=$(printf '%s' "$tf_all" | grep -c . || true)
+        echo ""
+        echo "---------- TIMED FINDINGS (oldest first, UTC): ${tf_n:-0} ----------"
+        if [ "${tf_n:-0}" -eq 0 ]; then
+            echo "  No active finding names a time. The order above is by severity only."
+        else
+            printf '%s\n' "$tf_all" | head -n 25 | while IFS="$FSEP" read -r tt ts tid tm; do
+                printf '  %s [%s] %s %s\n' "$tt" "$ts" "$tid" "$tm"
+            done
+            [ "$tf_n" -gt 25 ] && printf '  ... and %s more\n' "$((tf_n - 25))"
+        fi
+        # ---- what could NOT be checked ------------------------------
+        # The one section a reader needs before trusting an empty report.
+        # Each module's coverage is derived from the limitations it already
+        # recorded, so there is one source of truth. A module that crashed is
+        # NOT a clean module: its empty section is missing evidence.
+        local cov_m cov_s cov_t cov_n cov_c cov_inc=0 cov_tot=0 cov_e cov_l
+        for cov_e in ${MODSTATUS:-}; do
+            IFS=: read -r cov_m cov_s cov_t cov_n <<EOCOV
+$cov_e
+EOCOV
+            cov_tot=$((cov_tot + 1))
+            cov_c="$(map_module_coverage "$cov_s" "$(limits_for_module "$cov_m")")"
+            [ "$cov_c" = Collected ] || cov_inc=$((cov_inc + 1))
+        done
+        echo ""
+        echo "---------- WHAT COULD NOT BE CHECKED: $cov_inc of $cov_tot module(s) ----------"
+        if [ "$cov_inc" -eq 0 ]; then
+            echo "  Every module that ran recorded no limitation. That is not the same as"
+            echo "  the host being clean - it means nothing got in the way of looking."
+        else
+            echo "  Collected = nothing got in the way. Anything else means this run did"
+            echo "  NOT see all of it, so an empty section below is not evidence of absence."
+            for cov_e in ${MODSTATUS:-}; do
+                IFS=: read -r cov_m cov_s cov_t cov_n <<EOCOV2
+$cov_e
+EOCOV2
+                cov_c="$(map_module_coverage "$cov_s" "$(limits_for_module "$cov_m")")"
+                [ "$cov_c" = Collected ] && continue
+                printf '  [%-12s] %s\n' "$cov_c" "$cov_m"
+                limits_for_module "$cov_m" | while IFS= read -r cov_l; do
+                    [ -n "$cov_l" ] && printf '        - %s\n' "$cov_l"
+                done
+                case "$cov_c" in
+                    Error)   [ -z "$(limits_for_module "$cov_m")" ] && echo "        - the module crashed; see tatar.log for the error" ;;
+                    Skipped) [ -z "$(limits_for_module "$cov_m")" ] && echo "        - requested but never ran (not a module name)" ;;
+                esac
+            done
+        fi
+        # Limitations raised before any module started are filed under '(run)'
+        # and belong to the whole run, not to one module.
+        if [ -n "$(limits_for_module '(run)')" ]; then
+            echo "  [run         ] limits that apply to the whole run"
+            limits_for_module '(run)' | while IFS= read -r cov_l; do
+                [ -n "$cov_l" ] && printf '        - %s\n' "$cov_l"
+            done
+        fi
         echo ""
         echo "-------------------- NEXT STEPS ------------------------------"
         echo "  1. Review findings against the full report .txt"
@@ -2369,7 +2779,7 @@ EOF
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
         printf '  "version": "%s",\n' "$VERSION"
-        printf '  "schemaVersion": "1.9",\n'
+        printf '  "schemaVersion": "1.10",\n'
         printf '  "attackVersion": "%s",\n' "$ATTACK_VERSION"
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
@@ -2416,7 +2826,7 @@ EOF
 $ms_e
 EOMS
             [ $first -eq 1 ] && first=0 || printf ', '
-            printf '{"module":"%s","status":"%s","seconds":%s,"errors":%s}' "$(json_escape "$ms_m")" "$ms_s" "${ms_t:-0}" "${ms_n:-0}"
+            printf '{"module":"%s","status":"%s","coverage":"%s","seconds":%s,"errors":%s}' "$(json_escape "$ms_m")" "$ms_s" "$(map_module_coverage "$ms_s" "$(limits_for_module "$ms_m")")" "${ms_t:-0}" "${ms_n:-0}"
         done
         printf '],\n'
         printf '  "stats": {'
@@ -2441,6 +2851,8 @@ EOMS
         printf '},\n'
         printf '  "findingsCount": %s,\n' "$fcount"
         printf '  "activeFindingsCount": %s,\n' "$active_count"
+        printf '  "attentionCount": %s,\n' "$att_count"
+        printf '  "usuallyNormalCount": %s,\n' "$norm_count"
         printf '  "suppressedCount": %s,\n' "$sup_count"
         printf '  "findings": ['
         _emit_findings_json "$F2"
@@ -2453,7 +2865,7 @@ EOMS
     {
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
-        printf '  "schemaVersion": "1.9",\n'
+        printf '  "schemaVersion": "1.10",\n'
         printf '  "attackVersion": "%s",\n' "$ATTACK_VERSION"
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
@@ -2461,6 +2873,8 @@ EOMS
         printf '  "generated": "%s",\n' "$end_iso"
         printf '  "findingsCount": %s,\n' "$fcount"
         printf '  "activeFindingsCount": %s,\n' "$active_count"
+        printf '  "attentionCount": %s,\n' "$att_count"
+        printf '  "usuallyNormalCount": %s,\n' "$norm_count"
         printf '  "suppressedCount": %s,\n' "$sup_count"
         printf '  "findings": ['
         _emit_findings_json "$F2"
@@ -2570,11 +2984,11 @@ EOF
             evj="[{\"file\":\"$(json_escape "$evfile")\",\"section\":\"$(json_escape "$evsec")\"}]"
         else evj="[]"; fi
         relj="[${frel[$fid]:-}]"
-        printf '{"id":"%s","severity":"%s","category":"%s","technique":%s,"message":"%s","detail":"%s","confidence":%s,"confidenceReason":"%s","suppressed":%s,"suppressReason":"%s","iocMatch":%s,"iocIndicator":"%s","module":"%s","artifactClass":"%s","collected_at":"%s","paths":%s,"fingerprint":"%s","contentHash":"%s","evidence":%s,"recommendation":"%s","relatedIds":%s}' \
+        printf '{"id":"%s","severity":"%s","category":"%s","technique":%s,"message":"%s","detail":"%s","confidence":%s,"confidenceReason":"%s","suppressed":%s,"suppressReason":"%s","iocMatch":%s,"iocIndicator":"%s","module":"%s","artifactClass":"%s","usuallyNormal":%s,"collected_at":"%s","paths":%s,"fingerprint":"%s","contentHash":"%s","evidence":%s,"recommendation":"%s","relatedIds":%s}' \
             "$(json_escape "$fid")" "$(json_escape "$fs")" "$(json_escape "$fc")" "$techjson" \
             "$(json_escape "$fm")" "$(json_escape "$fd")" "$fconf" "$(json_escape "$fcr")" \
             "${fsup:-false}" "$(json_escape "$freason")" "$fioc" "$(json_escape "$find_")" \
-            "$(json_escape "$fmod")" "$(json_escape "${facls:-unknown}")" "$(json_escape "$fts")" "$pathsjson" "$fpr" "$fch" "$evj" "$(json_escape "$(recommendation_for "$fc")")" "$relj"
+            "$(json_escape "$fmod")" "$(json_escape "${facls:-unknown}")" "$(map_usually_normal "$fs" "$fm")" "$(json_escape "$fts")" "$pathsjson" "$fpr" "$fch" "$evj" "$(json_escape "$(recommendation_for "$fc")")" "$relj"
     done < "$f2"
 }
 
@@ -2759,6 +3173,10 @@ for _spec in "Allowlist:$ALLOWLIST" "IOC file:$IOCFILE"; do
             c_out "[!] $_name NOT USABLE: $_why: $_path"
             c_out "    It will NOT be applied. Fix the file and re-run."
             add_err "$_name is not usable ($_why), so it was NOT applied: $_path"
+        elif ! have python3; then
+            # Passing the shell checks is not the same as being valid JSON, and
+            # the operator should not read "WILL be applied" as "was parsed".
+            add_note "$_name was checked without python3: only the shallow checks ran (is it a JSON object, does an IOC feed hold indicators), so a malformed JSON body would not have been caught: $_path"
         fi
     else
         c_out "[!] $_name NOT READABLE: $_path"
@@ -2905,7 +3323,13 @@ execlog "INFO" "Run complete. Findings: $FCOUNT | Errors: $ERROR_COUNT | Exit co
 rm -f "$FINDINGS_FILE" "$STATS_FILE" 2>/dev/null
 
 c_out " =============================================================================="
-c_out "  DONE      $RAN/$N modules   ${DUR}s   $FCOUNT lead(s) for review   errors $ERROR_COUNT   exit $EXIT_CODE"
+ATTN="$(sed -n 's/^  "attentionCount": \([0-9][0-9]*\),.*/\1/p' "$OUTDIR/summary.json" 2>/dev/null | head -n1)"
+NORMN="$(sed -n 's/^  "usuallyNormalCount": \([0-9][0-9]*\),.*/\1/p' "$OUTDIR/summary.json" 2>/dev/null | head -n1)"
+if [ -n "$ATTN" ] && [ -n "$NORMN" ]; then
+    c_out "  DONE      $RAN/$N modules   ${DUR}s   $ATTN need attention, $NORMN usually normal   errors $ERROR_COUNT   exit $EXIT_CODE"
+else
+    c_out "  DONE      $RAN/$N modules   ${DUR}s   $FCOUNT lead(s) for review   errors $ERROR_COUNT   exit $EXIT_CODE"
+fi
 [ "$IS_ROOT" = false ] && c_out "  ADMIN     limited run: unreadable files and some logs were skipped"
 c_out "  REPORT    $REPORT"
 c_out "  SUMMARY   $OUTDIR/summary.txt"

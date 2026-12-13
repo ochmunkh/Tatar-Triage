@@ -73,7 +73,7 @@ function Assert-Contract {
     Check "$Label : summary.json parses"            ($null -ne $S)
     if ($null -eq $S) { return }
 
-    Check "$Label : schemaVersion is 1.9"           ($S.schemaVersion -eq '1.9') "got '$($S.schemaVersion)'"
+    Check "$Label : schemaVersion is 1.10"          ($S.schemaVersion -eq '1.10') "got '$($S.schemaVersion)'"
     # moduleStatus: one well-formed entry for every module that was asked for.
     $msNames = @($S.moduleStatus | ForEach-Object { [string]$_.module })
     $missingMs = @($S.modulesRun | Where-Object { $msNames -notcontains [string]$_ })

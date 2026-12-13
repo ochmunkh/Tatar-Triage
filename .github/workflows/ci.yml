@@ -5,6 +5,15 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # Weekly, so a change in the runner images or a pinned action that stops
+  # working is seen within days, not at the next push.
+  schedule:
+    - cron: '17 3 * * 1'
+
+# A newer push to the same branch cancels the run it supersedes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 # The jobs only read the repository. Without this line the token gets the
 # repository default, which can include write access.
@@ -15,6 +24,8 @@ jobs:
   linux:
     name: Linux (bash-n / shellcheck / run / schema)
     runs-on: ubuntu-latest
+    # A hung step fails here instead of holding a runner for six hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -136,6 +147,10 @@ jobs:
       # a log file or an argument in /tmp is not a launch.
       - name: Temp-folder launch unit tests
         run: bash tests/test-tmp-launch.sh
+      - name: Hosts entry kind unit tests (block or redirect)
+        run: bash tests/test-hosts-kind.sh
+      - name: Timed findings unit tests (summary.txt, oldest first)
+        run: bash tests/test-timed-findings.sh
 
       # Failed SSH passwords counted per source, from auth.log or the journal.
       - name: SSH password-guess unit tests
@@ -170,6 +185,15 @@ jobs:
       - name: Linux fix tests (SUID walk, journal extracts, named limitations)
         run: bash tests/test-linux-fixes.sh
 
+      - name: Package managers, virtualization and feed checks (pacman/apk, DMI, no python3)
+        run: bash tests/test-linux-pkg-virt.sh
+
+      - name: Usually-normal reading group (shared table with the Windows edition)
+        run: bash tests/test-usually-normal.sh
+
+      - name: Module coverage (shared table with the Windows edition)
+        run: bash tests/test-module-coverage.sh
+
       - name: Finding identity (golden vectors)
         run: |
           python3 tests/identity_ref.py
@@ -191,6 +215,8 @@ jobs:
   windows:
     name: Windows (parse / PSScriptAnalyzer / run)
     runs-on: windows-latest
+    # A hung step fails here instead of holding a runner for six hours.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -359,6 +385,24 @@ jobs:
       - name: COM server path unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ComServerPath.ps1
+      - name: Hosts entry kind unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-HostsKind.ps1
+      - name: Finding time unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-FindingTime.ps1
+      - name: Obfuscation scan unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-ObfScan.ps1
+      - name: Usually-normal unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-UsuallyNormal.ps1
+      - name: Timestamp rule unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-TimeRule.ps1
+      - name: Module coverage unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-ModuleCoverage.ps1
 
       - name: Driver location unit tests
         shell: pwsh
@@ -425,6 +469,8 @@ jobs:
   windows-ps51:
     name: Windows PowerShell 5.1 (run / schema / contract)
     runs-on: windows-latest
+    # A hung step fails here instead of holding a runner for six hours.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -444,6 +490,24 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./Tatar.ps1).Path, [ref]$null, [ref]$e) | Out-Null
           if ($e.Count -gt 0) { $e | ForEach-Object { Write-Host "$($_.Extent.StartLineNumber): $($_.Message)" }; throw "$($e.Count) parse error(s)" }
           "Parse OK: 0 syntax errors"
+
+      # 32-bit Windows PowerShell sees HKLM through the WOW64 view and expands
+      # %ProgramFiles% to Program Files (x86): the COM hijack rule compares both
+      # views so the same machine must give no COM finding either way.
+      - name: 32-bit Windows PowerShell run (WOW64)
+        shell: powershell
+        run: |
+          $ps32 = Join-Path $env:windir 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+          & $ps32 -NoProfile -ExecutionPolicy Bypass -File ./Tatar.ps1 -Modules sysinfo,persistence,obfscan -Silent -OutputPath "$env:TEMP\tt32"
+          "32-bit collector exit code: $LASTEXITCODE"
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected exit code $LASTEXITCODE" }
+          $d = (Get-ChildItem "$env:TEMP\tt32" -Directory | Select-Object -First 1).FullName
+          $f = Get-Content (Join-Path $d 'findings.json') -Raw | ConvertFrom-Json
+          $com = @($f.findings | Where-Object { $_.message -like 'COM CLSID registered per-user*' })
+          if ($com.Count -gt 0) { $com | ForEach-Object { Write-Host $_.message }; throw "$($com.Count) COM finding(s) on a clean runner under WOW64" }
+          $err = Select-String -Path (Join-Path $d 'tatar.log') -Pattern '\[ERROR' -SimpleMatch:$false
+          if ($err) { $err | ForEach-Object { Write-Host $_.Line }; throw 'errors in the 32-bit run' }
+          "OK: 32-bit run, no COM finding, no error"
 
       - name: Smoke run + JSON validation
         shell: powershell
@@ -555,6 +619,24 @@ jobs:
       - name: COM server path unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ComServerPath.ps1
+      - name: Hosts entry kind unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-HostsKind.ps1
+      - name: Finding time unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-FindingTime.ps1
+      - name: Obfuscation scan unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ObfScan.ps1
+      - name: Usually-normal unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-UsuallyNormal.ps1
+      - name: Timestamp rule unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-TimeRule.ps1
+      - name: Module coverage unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ModuleCoverage.ps1
 
       - name: Driver location unit tests
         shell: powershell
@@ -594,6 +676,8 @@ jobs:
   docs-parity:
     name: Docs parity (badges / bilingual module lists / ATT&CK coverage)
     runs-on: ubuntu-latest
+    # A hung step fails here instead of holding a runner for six hours.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -610,7 +694,7 @@ jobs:
       - name: Both editions are held to the same contract
         run: python3 .github/scripts/check_contract_parity.py .
 
-      # TATAR is run on live production endpoints on the strength of eight
+      # TATAR is run on live production endpoints on the strength of nine
       # claims in docs/AV-SAFETY.md -- no egress, no credential dumping, no
       # AMSI tampering, nothing EDR-sensitive on by default. Those are easy
       # promises to make in a document and easy to break in a commit; one

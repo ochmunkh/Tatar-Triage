@@ -314,11 +314,21 @@ quarantined, with the action taken; the 7045 rule matched none of the 65 service
 
 ## Pilot on real machines (1.17.3)
 
-Two rounds on machines in ordinary use, each run once as the logged-on user and once elevated.
+Runs on machines in ordinary use, each once as the logged-on user and once elevated. Every run finished without an error in one to two minutes. They found three faults, fixed after this round: Java 8's `{CAFEEFAC-...}` CLSIDs registered in HKCU as well as HKLM with the same server raised thousands of High findings because the COM hijack rule did not compare the two; the `IEX` pattern matched inside a longer identifier in a game's JavaScript; and IFEO entries that block a program were described as launching one.
 
-**Four game-centre PCs.** Every run finished without an error in 1.2 to 2.0 minutes. Each report held 4,300 to 4,450 High findings, 99% of them one rule: Java 8 had registered its `{CAFEEFAC-...}` CLSIDs in HKCU as well as HKLM, both naming the same DLL, and the COM hijack rule did not compare the two (fixed after this round). The rest were real: a KMS activation crack Defender had flagged and not stopped, IFEO entries that disabled Windows Update programs and `MpCmdRun.exe`, traces of a Defender removal tool and the vulnerable-driver blocklist turned off, and a hardware-monitoring kernel driver loading from a user temp folder on all four. Two smaller faults: the `IEX` pattern matched inside a longer identifier in a game's JavaScript, and IFEO entries that block a program were described as launching one.
+**A developer workstation** with SQL Server Express, Oracle Database XE, a Laravel project (`composer create-project`, 9,107 files under `vendor`) and `npm install` (3,388 files under `node_modules`) added to WSL2, Docker Desktop, Java, Go, VirtualBox and Android Studio already there. No High finding came from any of them; SQL Server raised two Review findings (its Launchpad service's arguments, and its service SID added to Backup Operators), Oracle and Laravel none. Both SQL Server findings were fixed after this round: the unusual-binary-path rule now judges the executable rather than the whole command line, and an `S-1-5-80` service SID is resolved to `NT SERVICE\name` and marked as a service account. The round also found that `obfscan` read only the 100 newest script files per folder, so the fresh `node_modules` files pushed out every script the run before had flagged; package trees are now skipped and the cap is spent per subfolder rather than per folder.
 
-**A developer workstation** with SQL Server Express, Oracle Database XE, a Laravel project (`composer create-project`, 9,107 files under `vendor`) and `npm install` (3,388 files under `node_modules`) added to WSL2, Docker Desktop, Java, Go, VirtualBox and Android Studio already there. No High finding came from any of them; SQL Server raised two Review findings (its Launchpad service's arguments, and its service SID added to Backup Operators), Oracle and Laravel none. The round found that `obfscan` read only the 100 newest script files per folder, so the fresh `node_modules` files pushed out every script the run before had flagged (fixed after this round).
+## Lab round for the 1.17.4 fixes
+
+Three stand-ins in the same Windows Sandbox injection script as W01 to W49, each for a fault found on machines in ordinary use:
+
+| ID | Stand-in | Expected | Result |
+|---|---|---|---|
+| W50 | 300 CLSIDs registered in HKCU and HKLM, both naming the same server (the Java 8 shape) | No COM finding | None: "300 name the same server as the machine-wide one" in the report |
+| W51 | One CLSID whose HKCU server differs from HKLM (`Users\Public`) | High | High |
+| W52 | An older `IEX` script on the Desktop behind 300 fresh files in `node_modules` and 150 in a project folder | Finding | Review finding; `node_modules` named as not entered |
+
+The other 49 stand-ins gave the same result as the 1.17.0 round. Run under 32-bit PowerShell on a developer PC with 4,026 per-user CLSID registrations, the COM rule raised nothing and read both registry views.
 
 ## False positives on hosts where nothing was planted (1.17.2)
 

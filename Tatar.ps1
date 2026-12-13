@@ -14,7 +14,7 @@
       * -IOCFile <json>   - offline IOC feed (hashes/ips/domains/filenames); a hit
         overrides the allowlist and escalates to High / 0.95.
       * findings v2 fields (id, confidence, suppressed, suppressReason, iocMatch,
-        artifactClass, recommendation, relatedIds), schemaVersion 1.9.
+        artifactClass, recommendation, relatedIds, usuallyNormal), schemaVersion 1.10.
 
     v1.1 additions:
       * summary.txt / summary.json - analyst-first triage summary with an
@@ -338,6 +338,14 @@ function Get-Technique {
             if     ($Message -match 'COM CLSID')        { return @('T1546.015') }
             elseif ($Message -match 'netsh helper')     { return @('T1546.007') }
             elseif ($Message -match 'Protocol handler|Protocol filter') { return @('T1546.015','T1112') }
+            # An IFEO Debugger that cannot run the program is not the classic
+            # hijack: nothing of the attacker's is launched, the program is
+            # stopped from starting. That is defence impairment, and a coverage
+            # report that files it under T1546.012 is confidently wrong.
+            # T1685, not T1562.001: ATT&CK v20.1 moved "Disable or Modify
+            # Tools" under the new Defence Impairment tactic, and this repo
+            # emits the current IDs (see docs/MITRE_ATTACK.md).
+            elseif ($Message -match 'IFEO blocks')      { return @('T1685') }
             elseif ($Message -match 'IFEO|Image File Execution') { return @('T1546.012') }
             elseif ($Message -match 'AppInit')  { return @('T1546.010') }
             elseif ($Message -match 'AppCert')  { return @('T1546.009') }
@@ -371,8 +379,15 @@ function Get-Technique {
 # on an unrecognised character being echoed literally is not a format, it is a
 # coincidence that happens to hold.
 function Get-IsoUtc {
-    param([datetime]$When = (Get-Date))
-    return $When.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss'Z'")
+    # [object], not [datetime]: a projected object (Select-Object FullName,
+    # Length, LastWriteTime) has no LastWriteTimeUtc, and binding $null to a
+    # [datetime] parameter throws - which took the whole indicators module
+    # down, losing every finding after it, over one missing file timestamp.
+    # An unknown time is reported as '-' rather than guessed at or fatal.
+    param([object]$When = (Get-Date))
+    if ($null -eq $When -or $When -eq '') { return '-' }
+    try { return ([datetime]$When).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss'Z'") }
+    catch { return '-' }
 }
 
 function Resolve-KnownFolder {
@@ -688,11 +703,108 @@ function Test-WritableByUsers {
         return $false
     } catch { return $null }
 }
+function Get-ModuleCoverage {
+    <#
+        How COMPLETE a module's evidence is, as one word. `status` already says
+        whether a module got to finish (ok / warn / failed / skipped); this
+        says what the reader actually needs to know - whether what it collected
+        is the whole picture, and if not, why not.
+
+            Collected    - it ran and recorded no limitation
+            Partial      - it ran but hit a cap, a timeout or a parse failure
+            AccessDenied - something was there but could not be read without
+                           Administrator or root
+            NotAvailable - the thing simply is not on this host (no auditd, no
+                           package manager, no Prefetch directory)
+            Skipped      - requested but never ran (unknown module name)
+            Error        - it crashed; an empty section is MISSING EVIDENCE,
+                           not a clean host
+
+        Derived from the limitations the module already recorded, so there is
+        one source of truth and nothing new for a collector to remember to set.
+        The limitation text itself is reported verbatim either way - this only
+        decides which word heads it, and anything the patterns do not recognise
+        falls to Partial, which still tells the reader the coverage is not
+        complete. That is the safe direction to be wrong in.
+
+        Pure, so the table is tested without a collection.
+    #>
+    param([string]$Status, [string[]]$Limitations)
+    switch ($Status) {
+        'skipped' { return 'Skipped' }
+        'failed'  { return 'Error' }
+    }
+    $lim = @($Limitations | Where-Object { $_ })
+    if ($lim.Count -eq 0) {
+        # 'warn' means errors were logged while it ran, so the evidence is at
+        # best incomplete even when the module recorded no limitation of its own.
+        if ($Status -eq 'warn') { return 'Partial' }
+        return 'Collected'
+    }
+    foreach ($l in $lim) {
+        if ($l -match '(?i)without (root|administrator)|needs (root|administrator)|needs privilege|not readable|unreadable|could not be read|access denied|is needed to see|not running as (root|administrator)') {
+            return 'AccessDenied'
+        }
+    }
+    foreach ($l in $lim) {
+        if ($l -match '(?i)is not present|are not present|not installed|is not running|no .* (runs|daemon)|unavailable|is absent|does not exist|only lsof is present|only netstat is present|none of ') {
+            return 'NotAvailable'
+        }
+    }
+    return 'Partial'
+}
+function Test-UsuallyNormal {
+    <#
+        Whether a finding is one of the shapes a machine nobody has touched
+        shows anyway - the list in docs/EXPECTED.md, "What a clean machine
+        shows".
+
+        This changes PRESENTATION ONLY. The finding keeps its severity, stays
+        in findings.json and summary.json, is never suppressed and is never
+        hidden: it is listed under its own heading so the handful that really
+        want a look are not buried under the dozen that do not. That is also
+        why this is not a new severity - a reader who filters on severity sees
+        exactly what they saw before.
+
+        A name list is acceptable here for the same reason the IFEO one is: a
+        shape that ages out of the list is shown under "needs attention",
+        which is the safe direction to be wrong in. The list mirrors
+        docs/EXPECTED.md and tests/fixtures/usually-normal-cases.tsv holds
+        both editions to the same table.
+
+        High is NEVER usually normal, whatever the message says.
+
+        Deliberately NOT here: "Enabled local account with NO password
+        required". docs/EXPECTED.md explains it is usually a policy flag on an
+        account that does have a password, but it is still a setting someone
+        has to go and fix, and filing it under "usually normal" would be
+        telling the reader to ignore a real weakness.
+    #>
+    param([string]$Severity, [string]$Message)
+    if ($Severity -ne 'Review') { return $false }
+    $m = [string]$Message
+    if ($m -match 'local Administrators member\(s\) besides the built-in account') { return $true }
+    if ($m -match '^Executable or container downloaded from the internet')         { return $true }
+    if ($m -match "^Suspicious pattern '")                                         { return $true }
+    if ($m -match 'executable file\(s\) written to temp/appdata locations')        { return $true }
+    if ($m -match '^Remote access / RMM tool present')                             { return $true }
+    if ($m -match '^Microsoft Defender detected .* and stopped it$')               { return $true }
+    if ($m -match '^Microsoft Defender detected .*; its action is not on record$') { return $true }
+    # Linux shapes, kept in one table so both editions agree.
+    if ($m -match '^sudoers grants NOPASSWD in ')                                  { return $true }
+    if ($m -match '^root has authorized_keys')                                     { return $true }
+    if ($m -match 'kernel modules? (is|are) out-of-tree or unsigned')              { return $true }
+    if ($m -match 'SUID binar(y|ies) outside standard paths')                      { return $true }
+    if ($m -match '^Running process from a deleted binary that its package has since replaced') { return $true }
+    return $false
+}
 function Get-ComServerPath {
     # A COM server value reduced to the file it names, for comparing the HKCU
     # and HKLM registration of one CLSID: environment variables expanded,
-    # quotes and arguments removed, lower case. Pure, so the rule is tested
-    # without a registry. '' for an empty value.
+    # quotes and arguments removed, an 8.3 short component (PROGRA~1) expanded,
+    # lower case. Pure apart from that expansion, which only a path carrying a
+    # '~' pays for, so the rule is tested without a registry. '' for an empty
+    # value.
     param([object]$Value)
     $v = ([Environment]::ExpandEnvironmentVariables([string]$Value)).Trim()
     if (-not $v) { return '' }
@@ -702,7 +814,35 @@ function Get-ComServerPath {
     } elseif ($v -match '^(?i)(.+?\.(exe|dll|ocx|cpl|sys))(\s|$)') {
         $v = $Matches[1]
     }
+    $v = $v.Trim()
+    # One hive can name C:\PROGRA~1\Java\...\jp2iexp.dll and the other the long
+    # form of the same file; as strings they differ, and the CLSID would be
+    # called a hijack. GetFullPath expands the short component through the OS.
+    # Only for a ROOTED path - on a bare or relative name GetFullPath prepends
+    # the collector's own working directory and would invent a path that was
+    # never in the registry. Unreadable or malformed values are left as they
+    # are rather than throwing inside a collection module.
+    if ($v.Contains('~') -and [IO.Path]::IsPathRooted($v)) {
+        try { $v = [IO.Path]::GetFullPath($v) } catch {}
+    }
     $v.Trim().ToLowerInvariant()
+}
+function Get-ComVerdict {
+    # The COM hijack decision for one CLSID server, with the registry already
+    # read: $User is the HKCU value, $Machine every HKLM value found for the
+    # same CLSID and server type - one per registry view, empty if the CLSID is
+    # not registered machine-wide at all. Pure, so the decision is tested
+    # without a registry.
+    #   'none'   - nothing machine-wide to shadow; the key alone says nothing
+    #   'same'   - a machine-wide registration names the same file: not a hijack
+    #   'hijack' - the per-user server differs from every machine-wide one
+    param([object]$User, [object[]]$Machine)
+    if ($null -eq $Machine) { return 'none' }
+    $m = @($Machine)
+    if ($m.Count -eq 0) { return 'none' }
+    $u = Get-ComServerPath $User
+    foreach ($one in $m) { if ((Get-ComServerPath $one) -eq $u) { return 'same' } }
+    'hijack'
 }
 function Get-FilesByExtension {
     # Files under a folder whose extension is in a list, newer than a cutoff.
@@ -727,8 +867,11 @@ function Get-FilesFast {
     # volume), and a folder that cannot be read is skipped, not fatal.
     # -MaxDepth limits how many folder levels below each root are entered
     # (-1: no limit). -SkipDir names folders never entered (build output,
-    # package caches) by exact name, case-insensitive.
-    param([string[]]$Path, [string[]]$Extension, [int]$MaxDepth = -1, [string[]]$SkipDir = @())
+    # package caches) by exact name, case-insensitive. -SkippedInto, if given,
+    # collects the full path of every folder actually skipped, so a caller can
+    # name what it really missed instead of reciting the whole -SkipDir list.
+    param([string[]]$Path, [string[]]$Extension, [int]$MaxDepth = -1, [string[]]$SkipDir = @(),
+          [System.Collections.Generic.ICollection[string]]$SkippedInto = $null)
     $want = New-Object 'System.Collections.Generic.HashSet[string]'([StringComparer]::OrdinalIgnoreCase)
     foreach ($e in $Extension) { [void]$want.Add([string]$e) }
     $out = New-Object System.Collections.Generic.List[IO.FileInfo]
@@ -740,7 +883,13 @@ function Get-FilesFast {
         $e = $stack.Pop(); $d = $e[0]; $lv = $e[1]
         try { foreach ($f in $d.GetFiles()) { if ($want.Contains($f.Extension)) { $out.Add($f) } } } catch { }
         if ($MaxDepth -ge 0 -and $lv -ge $MaxDepth) { continue }
-        try { foreach ($s in $d.GetDirectories()) { if (-not ($s.Attributes -band [IO.FileAttributes]::ReparsePoint) -and -not $skip.Contains($s.Name)) { $stack.Push(@($s, ($lv + 1))) } } } catch { }
+        try {
+            foreach ($s in $d.GetDirectories()) {
+                if ($s.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                if ($skip.Contains($s.Name)) { if ($null -ne $SkippedInto) { $SkippedInto.Add($s.FullName) }; continue }
+                $stack.Push(@($s, ($lv + 1)))
+            }
+        } catch { }
     }
     , $out
 }
@@ -916,6 +1065,17 @@ function Set-FindingIdentity {
         $f | Add-Member -NotePropertyName evidence -NotePropertyValue $ev -Force
     }
 }
+function Get-FindingTime {
+    # The first time a finding names, as yyyy-MM-ddTHH:mmZ, or '' when it names
+    # none. Only a time marked Z or UTC is taken - every time this tool writes
+    # is UTC, and a bare date cannot be placed. Pure, so the TIMED FINDINGS
+    # section of summary.txt is tested without a host; the Linux edition's
+    # timed_findings is held to the same cases.
+    param([string]$Text)
+    $m = [regex]::Match([string]$Text, '(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?(?:\.\d+)?(?:Z| UTC)')
+    if (-not $m.Success) { return '' }
+    '{0}T{1}Z' -f $m.Groups[1].Value, $m.Groups[2].Value
+}
 function Add-Finding {
     # P3: aggregated suspicious findings. LEADS for analyst review, NOT verdicts.
     param([string]$Severity = 'Review', [string]$Category, [string]$Message, [string]$Detail = '', [string[]]$Technique, [string]$ArtifactClass)
@@ -926,9 +1086,12 @@ function Add-Finding {
     # Closed vocabulary, checked at the call site for the same reason an unknown
     # severity is: a class nobody declared is a class no allowlist or IOC rule
     # will ever match, and it would travel all the way to a SIEM before anyone
-    # noticed. Fail here rather than emit a finding the contract does not allow.
+    # noticed. Refuse the finding rather than emit one the contract does not
+    # allow - but as a counted error, not a throw: a throw ended the whole
+    # calling module, so one bad call silently dropped every check after it.
     if ($script:ArtifactClasses -notcontains $ArtifactClass) {
-        throw "Add-Finding: unknown artifactClass '$ArtifactClass' (add it to `$script:ArtifactClasses)"
+        Add-Err ("Add-Finding: unknown artifactClass '{0}' for '{1}' - finding not recorded (add the class to `$script:ArtifactClasses)" -f $ArtifactClass, $Message)
+        return
     }
     # An unknown severity used to become confidence 0.3 in silence - a value no
     # collector emits and both test suites reject. Fail at the call site instead
@@ -937,7 +1100,11 @@ function Add-Finding {
     $conf = switch ($Severity) {
         'High'   { 0.7 }
         'Review' { 0.4 }
-        default  { throw "Add-Finding: unknown severity '$Severity' (expected High or Review)" }
+        default  { $null }
+    }
+    if ($null -eq $conf) {
+        Add-Err ("Add-Finding: unknown severity '{0}' for '{1}' - finding not recorded (expected High or Review)" -f $Severity, $Message)
+        return
     }
     $script:FindingSeq++
     # paths[] is the set of paths this finding names, taken with the SAME
@@ -960,6 +1127,7 @@ function Add-Finding {
         iocIndicator     = ''
         module           = $script:CurrentModule
         artifactClass    = $ArtifactClass
+        usuallyNormal    = (Test-UsuallyNormal -Severity $Severity -Message $Message)
         collected_at     = Get-IsoUtc
         paths            = $fpaths
         recommendation   = (Get-Recommendation -Category $Category)
@@ -1268,6 +1436,30 @@ function ConvertTo-SafeCsv {
     end { if ($rows.Count -gt 0) { $rows.ToArray() | ConvertTo-Csv -NoTypeInformation } }
 }
 
+function Get-HostsEntryKind {
+    # What a custom hosts line DOES, for a reader who sees "60 custom entries"
+    # on a machine with an ad-blocker and cannot tell whether any of them
+    # matter.
+    #
+    #   'block'    - the address cannot carry traffic (0.0.0.0, any 127.x,
+    #                ::1, ::), so the line only stops a name resolving. An
+    #                ad-blocking or anti-tracking hosts file is thousands of
+    #                these.
+    #   'redirect' - a routable address: the name is pointed at a machine that
+    #                can answer, which is what T1565.001 looks like.
+    #
+    # Blocking is NOT harmless and is still reported: 127.0.0.1
+    # update.vendor.example stops a machine reaching its own update server.
+    # The two are only COUNTED apart, so the few that redirect are visible.
+    # Pure, so the rule is tested without a hosts file.
+    param([string]$Line)
+    $t = ($Line -replace '#.*$', '').Trim()
+    if (-not $t) { return 'block' }
+    $addr = (@($t -split '\s+')[0]).ToLowerInvariant()
+    if ($addr -eq '0.0.0.0' -or $addr -eq '::' -or $addr -eq '::1' -or $addr -eq '0:0:0:0:0:0:0:0' -or $addr -eq '0:0:0:0:0:0:0:1') { return 'block' }
+    if ($addr -match '^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$') { return 'block' }
+    return 'redirect'
+}
 function Format-HostsEntry {
     # One hosts line -> "address -> name [name ...]", for a finding's detail.
     #
@@ -1324,14 +1516,14 @@ function Test-HostsDefault {
     }
     $stock = @{
         '127.0.0.1' = @('localhost', 'localhost.localdomain', 'localhost4', 'localhost4.localdomain4')
-        '::1'       = @('localhost', 'localhost.localdomain', 'localhost6', 'localhost6.localdomain6', 'ip6-localhost', 'ip6-loopback')
-        'fe00::0'   = @('ip6-localnet')
-        'fe00::'    = @('ip6-localnet')
-        'ff00::0'   = @('ip6-mcastprefix')
-        'ff00::'    = @('ip6-mcastprefix')
-        'ff02::1'   = @('ip6-allnodes')
-        'ff02::2'   = @('ip6-allrouters')
-        'ff02::3'   = @('ip6-allhosts')
+        '::1'       = @('localhost', 'localhost.localdomain', 'localhost6', 'localhost6.localdomain6', 'ip6-localhost', 'ip6-loopback', 'ipv6-localhost', 'ipv6-loopback')
+        'fe00::0'   = @('ip6-localnet', 'ipv6-localnet')
+        'fe00::'    = @('ip6-localnet', 'ipv6-localnet')
+        'ff00::0'   = @('ip6-mcastprefix', 'ipv6-mcastprefix')
+        'ff00::'    = @('ip6-mcastprefix', 'ipv6-mcastprefix')
+        'ff02::1'   = @('ip6-allnodes', 'ipv6-allnodes')
+        'ff02::2'   = @('ip6-allrouters', 'ipv6-allrouters')
+        'ff02::3'   = @('ip6-allhosts', 'ipv6-allhosts')
     }
     if (-not $stock.ContainsKey($addr)) { return $false }
     foreach ($n in $names) { if ($stock[$addr] -notcontains $n) { return $false } }
@@ -1562,7 +1754,7 @@ function Collect-Memory {
     $img = Join-Path $script:OutDir 'memory.raw'
     Invoke-Ext -File $tool -Arguments @('--output', $img, '--format', 'raw') -OutFile (Join-Path $script:OutDir 'winpmem_log.txt')
     if ((Test-PathSafe $img) -and ((Get-Item $img -ErrorAction SilentlyContinue).Length -gt 0)) {
-        (Get-FileHash $img -Algorithm SHA256).Hash | Out-FileNoBom (Join-Path $script:OutDir 'memory.raw.sha256.txt')
+        (Get-FileHash -LiteralPath $img -Algorithm SHA256).Hash | Out-FileNoBom (Join-Path $script:OutDir 'memory.raw.sha256.txt')
         Add-Report ("Memory image captured: {0:N0} bytes." -f (Get-Item $img).Length)
     } else {
         Add-Err 'winpmem produced no/empty image - on Win10/11 with HVCI / Core Isolation / Memory Integrity the driver is commonly blocked. Check winpmem_log.txt; use a signed acquisition tool or disable VBS on the forensic host.'
@@ -1676,8 +1868,16 @@ function Collect-Network {
             # and the host name it captures are visible in the summary and
             # reachable by the IOC pass. Format-HostsEntry is what keeps that
             # host-supplied text from planting a path in paths[].
-            $hfirst = @($hx | Select-Object -First 5 | ForEach-Object { Format-HostsEntry $_ })
-            Add-Finding -Severity 'Review' -Category 'network' -Message ("hosts file has {0} custom entries" -f $hx.Count) -Detail ("First {0} of {1}: {2} | Review hosts.txt in the output folder - static host overrides can redirect traffic (T1565.001)" -f $hfirst.Count, $hx.Count, ($hfirst -join ' ; '))
+            # Redirects first: a line pointing a name at a routable address is
+            # the one worth a look, and it was being read after fifty
+            # ad-blocker entries that only stop a name resolving.
+            $hRedir = @($hx | Where-Object { (Get-HostsEntryKind $_) -eq 'redirect' })
+            $hBlock = @($hx | Where-Object { (Get-HostsEntryKind $_) -ne 'redirect' })
+            $hShow  = @(@($hRedir) + @($hBlock)) | Select-Object -First 5
+            $hfirst = @($hShow | ForEach-Object { Format-HostsEntry $_ })
+            Add-Finding -Severity 'Review' -Category 'network' `
+                -Message ("hosts file has {0} custom entries ({1} redirect to a routable address, {2} only block a name)" -f $hx.Count, $hRedir.Count, $hBlock.Count) `
+                -Detail ("First {0} of {1}, redirects first: {2} | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review hosts.txt in the output folder." -f $hfirst.Count, $hx.Count, ($hfirst -join ' ; '))
         }
         Add-Report 'Network artifacts saved (arp/routes/dns_cache/ipconfig/hosts).'
     } catch { Add-Err "Network failed: $_" }
@@ -1976,7 +2176,7 @@ function Collect-Users {
                 $det = if ($sev -eq 'High') {
                     'PasswordLastSet is empty or unreadable, so a password has probably never been set. UNCONFIRMED: the account is enabled and PasswordRequired is false, which is a policy flag, not proof. Confirm against the host policy and the account owner - see report section 07'
                 } else {
-                    ('A password was set ({0}); PasswordRequired false is a policy setting that ALLOWS an empty password, not proof of one. Worth tightening (net user {1} /passwordreq:yes), not an emergency - see report section 07' -f ([datetime]$pls).ToString('yyyy-MM-dd'), $u.Name)
+                    ('A password was set ({0}); PasswordRequired false is a policy setting that ALLOWS an empty password, not proof of one. Worth tightening (net user {1} /passwordreq:yes), not an emergency - see report section 07' -f (Get-IsoUtc ([datetime]$pls)), $u.Name)
                 }
                 Add-Finding -Severity $sev -Category 'users' -Message ("Enabled local account with NO password required: {0}" -f $u.Name) -Detail $det
             }
@@ -2114,9 +2314,46 @@ function Collect-Persistence {
         Add-Report "`n-- Additional ASEPs (IFEO / AppInit / AppCert / Winlogon / LSA / Print) --"
         $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
         if (Test-PathSafe $ifeo) {
+            # Grouped, not one finding per key. A single "Defender remover"
+            # writes a dozen or more IFEO entries; thirteen Highs saying the same thing is one lead, and it
+            # buried the rest of the report. Every image is still named here
+            # and listed individually in the report above.
+            $ifeoDbg = New-Object System.Collections.Generic.List[object]
             Get-ChildItem $ifeo -ErrorAction SilentlyContinue | ForEach-Object {
                 $dbg = (Get-ItemProperty $_.PSPath -Name Debugger -ErrorAction SilentlyContinue).Debugger
-                if ($dbg) { Add-Report ("[IFEO] {0} Debugger = {1}" -f $_.PSChildName, $dbg); Add-Finding -Severity 'High' -Category 'persistence' -Message ("IFEO Debugger hijack on {0}" -f $_.PSChildName) -Detail ("Debugger = $dbg  (launches attacker binary when target runs)") }
+                if ($dbg) {
+                    Add-Report ("[IFEO] {0} Debugger = {1}" -f $_.PSChildName, $dbg)
+                    $ifeoDbg.Add([pscustomobject]@{
+                        Image = [string]$_.PSChildName
+                        Dbg   = [string]$dbg
+                        Kind  = (Get-IfeoDebuggerKind $dbg)
+                        Sec   = (Test-IfeoSecurityTarget $_.PSChildName)
+                    })
+                }
+            }
+            foreach ($kind in 'launch','block') {
+                $g = @($ifeoDbg | Where-Object { $_.Kind -eq $kind })
+                if ($g.Count -eq 0) { continue }
+                $secHit = @($g | Where-Object { $_.Sec } | ForEach-Object { $_.Image })
+                $names  = @($g | ForEach-Object { $_.Image })
+                $shown  = @($names | Select-Object -First 12) -join ', '
+                if ($names.Count -gt 12) { $shown += (', and {0} more' -f ($names.Count - 12)) }
+                $vals   = @($g | ForEach-Object { $_.Dbg } | Select-Object -Unique)
+                $valTxt = @($vals | Select-Object -First 4) -join ' ; '
+                if ($vals.Count -gt 4) { $valTxt += ' ; ...' }
+                $secTxt = ''
+                if ($secHit.Count -gt 0) {
+                    $secTxt = (" SECURITY TOOLING IS AMONG THE TARGETS: {0}. Treat that as the point of this entry, not a side effect." -f ($secHit -join ', '))
+                }
+                if ($kind -eq 'block') {
+                    Add-Finding -Severity 'High' -Category 'persistence' `
+                        -Message ("IFEO blocks {0} program(s) from running" -f $names.Count) `
+                        -Detail  ("Images: {0} . Debugger value(s): {1} . The value is a stub that cannot run the program, so the program never starts - this impairs defences (T1685) rather than launching anything. Each image is listed individually in the ASEP section of the report.{2}" -f $shown, $valTxt, $secTxt)
+                } else {
+                    Add-Finding -Severity 'High' -Category 'persistence' `
+                        -Message ("IFEO Debugger hijack on {0} program(s)" -f $names.Count) `
+                        -Detail  ("Images: {0} . Debugger value(s): {1} . The named binary runs instead of the program (T1546.012). Each image is listed individually in the ASEP section of the report.{2}" -f $shown, $valTxt, $secTxt)
+                }
             }
         }
         # SilentProcessExit: a monitor program that WER starts whenever the named program exits or
@@ -2296,7 +2533,7 @@ function Collect-PersistenceMore {
             @(Get-ChildItem -LiteralPath $pair[0] -File -Force -ErrorAction SilentlyContinue | Where-Object { $scriptExt -contains $_.Extension.ToLower() }) | Select-Object -First 10 | ForEach-Object {
                 Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'startup-folder' -Technique @('T1547.001') `
                     -Message ("Script in the {0}: {1}" -f $pair[1], $_.Name) `
-                    -Detail ("{0} (written {1:yyyy-MM-dd HH:mm}, {2} bytes) | Windows runs it at every logon. Programs put a shortcut (.lnk) here, not a script." -f $_.FullName, $_.LastWriteTime, $_.Length)
+                    -Detail ("{0} (written {1}, {2} bytes) | Windows runs it at every logon. Programs put a shortcut (.lnk) here, not a script." -f $_.FullName, (Get-IsoUtc $_.LastWriteTimeUtc), $_.Length)
             }
         }
     } catch { Add-Err "Persistence (more) failed: $_" }
@@ -2327,9 +2564,24 @@ function Collect-PersistenceExtra {
         $comRoot = 'HKCU:\Software\Classes\CLSID'
         $comHits = 0
         $comSame = 0
-        $hklmClsid = $null
-        try { $hklmClsid = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('Software\Classes\CLSID') } catch {}
-        if ((Test-PathSafe $comRoot) -and $hklmClsid) {
+        # HKLM is read through BOTH registry views. A 32-bit COM server
+        # registers under Software\Classes\Wow6432Node\CLSID, and the 64-bit
+        # view does not show it: reading one view only, every 32-bit CLSID
+        # looks absent from HKLM and its HKCU copy becomes a hijack. A 32-bit
+        # Java on a 64-bit Windows is exactly that case, and the reverse holds
+        # when the collector itself runs 32-bit. A match in EITHER view means
+        # the per-user copy shadows nothing.
+        $comBases = @()
+        $comClsid = @()
+        foreach ($view in [Microsoft.Win32.RegistryView]::Registry64, [Microsoft.Win32.RegistryView]::Registry32) {
+            try {
+                $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+                if (-not $base) { continue }
+                $sub = $base.OpenSubKey('Software\Classes\CLSID')
+                if ($sub) { $comBases += $base; $comClsid += $sub } else { $base.Close() }
+            } catch {}
+        }
+        if ((Test-PathSafe $comRoot) -and $comClsid.Count -gt 0) {
             foreach ($k in @(Get-ChildItem $comRoot -ErrorAction SilentlyContinue)) {
                 foreach ($srv in 'InProcServer32','LocalServer32') {
                     $up = Join-Path $k.PSPath $srv
@@ -2345,28 +2597,37 @@ function Collect-PersistenceExtra {
                     # module into a 22s one. persistence is in -Quick, so that
                     # is not a trade this tool can make. The .NET call returns
                     # null immediately on a miss.
-                    $machineKey = $null
-                    try { $machineKey = $hklmClsid.OpenSubKey("$($k.PSChildName)\$srv") } catch {}
-                    if ($machineKey) {
-                        $machineDll = $null
-                        try { $machineDll = $machineKey.GetValue('') } catch {}
+                    # The same server in both hives shadows nothing. Java 8 can
+                    # write its ~4,400 CAFEEFAC CLSIDs to HKCU as well as HKLM,
+                    # every one naming the same jp2iexp.dll under Program Files,
+                    # and each became a High - 99% of a report. Only a per-user copy that
+                    # names a different server from every machine-wide one is
+                    # the hijack.
+                    $machineVals = @()
+                    foreach ($hk in $comClsid) {
+                        $machineKey = $null
+                        try { $machineKey = $hk.OpenSubKey("$($k.PSChildName)\$srv") } catch {}
+                        if (-not $machineKey) { continue }
+                        $mv = $null
+                        try { $mv = $machineKey.GetValue('') } catch {}
                         $machineKey.Close()
-                        # The same server in both hives shadows nothing. Found in a
-                        # pilot on game-centre PCs: Java 8 had written its ~4,400
-                        # CAFEEFAC CLSIDs to HKCU as well as HKLM, every one naming
-                        # the same jp2iexp.dll under Program Files, and each became
-                        # a High - 99% of every report. Only a per-user copy that
-                        # names a different server is the hijack.
-                        if ((Get-ComServerPath $dll) -eq (Get-ComServerPath $machineDll)) { $comSame++; continue }
-                        Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
-                            -Message ("COM CLSID registered per-user AND machine-wide: {0}" -f $k.PSChildName) `
-                            -Detail ("HKCU {0} -> {1} . A per-user registration shadows the machine one, so this DLL loads instead of the system's. It needs no Administrator to plant, which is why it is used. Compare against the HKLM value before judging." -f $srv, $dll)
+                        $machineVals += [string]$mv
+                    }
+                    switch (Get-ComVerdict -User $dll -Machine $machineVals) {
+                        'none'   { }
+                        'same'   { $comSame++ }
+                        'hijack' {
+                            Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
+                                -Message ("COM CLSID registered per-user AND machine-wide: {0}" -f $k.PSChildName) `
+                                -Detail ("HKCU {0} -> {1} . Machine-wide: {2} . A per-user registration shadows the machine one, so this DLL loads instead of the system's. It needs no Administrator to plant, which is why it is used. Both the 64- and 32-bit views of HKLM were checked." -f $srv, $dll, (($machineVals | ForEach-Object { if ($_) { $_ } else { '(empty)' } }) -join ' ; '))
+                        }
                     }
                 }
             }
-            Add-Report ("COM: {0} per-user CLSID server registration(s) examined; {1} name the same server as the machine-wide one and raise nothing." -f $comHits, $comSame)
+            Add-Report ("COM: {0} per-user CLSID server registration(s) examined; {1} name the same server as the machine-wide one (64- and 32-bit views of HKLM both read) and raise nothing." -f $comHits, $comSame)
         }
-        if ($hklmClsid) { $hklmClsid.Close() }
+        foreach ($hk in $comClsid) { try { $hk.Close() } catch {} }
+        foreach ($hb in $comBases) { try { $hb.Close() } catch {} }
 
         # ---- netsh helper DLLs (T1546.007) -----------------------------
         # netsh.exe loads every DLL listed here on each invocation. The default
@@ -2731,6 +2992,7 @@ function Get-ObfPatternLabel {
     if ($Pattern -ceq $script:EncArgPattern) { return 'encoded command argument (-enc / -EncodedCommand)' }
     switch -CaseSensitive ($Pattern) {
         '-w\s+hidden'    { return 'hidden window flag (-w hidden)' }
+        '\bIEX\b'        { return 'IEX (Invoke-Expression alias)' }
         'eval\('         { return 'eval(' }
         'WScript\.Shell' { return 'WScript.Shell' }
         'WinHttp\.WinHttpRequest' { return 'WinHttp.WinHttpRequest (download)' }
@@ -2744,6 +3006,76 @@ function Get-ObfPatternLabel {
     }
 }
 
+function Resolve-ServiceSid {
+    # A service SID (S-1-5-80-...) as 'NT SERVICE\name', or '' when it is not
+    # one. An installer that adds its own service account to a group writes
+    # one of these, and the raw SID reads like an unknown principal: on a
+    # developer PC, SQL Server adding NT SERVICE\MSSQL$SQLEXPRESS to Backup
+    # Operators was reported as a bare S-1-5-80-3880718306-... in event 4732.
+    #
+    # The translation is done by the LOCAL LSA, and it is attempted only for
+    # S-1-5-80 and the built-in S-1-5-{18,19,20}. A domain SID (S-1-5-21-...)
+    # is deliberately excluded: translating one sends a lookup to a domain
+    # controller, and nothing in this tool leaves the host.
+    param([string]$Sid)
+    $s = ([string]$Sid).Trim()
+    if ($s -notmatch '^(?i)S-1-5-(80-|18$|19$|20$)') { return '' }
+    try { return [string]((New-Object Security.Principal.SecurityIdentifier($s)).Translate([Security.Principal.NTAccount]).Value) } catch { return '' }
+}
+function Get-IfeoDebuggerKind {
+    # What an IFEO Debugger value actually does to the program it names.
+    #   'block'  - a stub that cannot run the program, so the program simply
+    #              never starts: impairing defences (T1685). '/' and
+    #              systray.exe are what the "Defender remover" scripts and the
+    #              KMS activators write.
+    #   'launch' - a real command line: the classic hijack, where the named
+    #              binary runs instead of the program (T1546.012).
+    # Pure, so the rule is tested without a registry. IFEO entries that block
+    # Windows Update and Defender were each reported as "launches attacker
+    # binary", which is the opposite of what they do.
+    param([object]$Debugger)
+    # Get-ComServerPath is the same reduction this file already uses for a
+    # registry value that names a file: environment variables expanded, quotes
+    # and arguments removed, lower case.
+    $v = Get-ComServerPath $Debugger
+    if (-not $v) { return 'block' }
+    $i = [Math]::Max($v.LastIndexOf('\'), $v.LastIndexOf('/'))
+    $leaf = if ($i -ge 0) { $v.Substring($i + 1) } else { $v }
+    if (-not $leaf -or $leaf -eq 'systray.exe') { return 'block' }
+    'launch'
+}
+function Test-IfeoSecurityTarget {
+    # Whether an IFEO entry names a security program. This only decides what
+    # the analyst is shown FIRST - every IFEO Debugger raises a finding either
+    # way - so a name that ages out of this list costs emphasis, never a miss.
+    # That is the only reason a name list is acceptable here.
+    param([string]$ImageName)
+    $n = ([string]$ImageName).Trim().ToLowerInvariant()
+    @('mpcmdrun.exe','msmpeng.exe','mpuxsrv.exe','msascui.exe','msascuil.exe',
+      'securityhealthservice.exe','securityhealthsystray.exe','smartscreen.exe',
+      'mrt.exe','mbam.exe','mbamservice.exe','windefend.exe') -contains $n
+}
+function Get-ObfScanBucket {
+    # Which cap bucket a file falls in: the immediate subfolder of the scanned
+    # root, or the root itself for a file sitting directly in it. Pure, so the
+    # rule is tested without a disk.
+    #
+    # The cap used to be per ROOT, and that was the bug a pilot on a developer
+    # PC found: one `npm install` under Desktop\laravel-app dropped 3,388 fresh
+    # files, they filled the Desktop's whole budget of 100 by modification
+    # time, and the eleven suspicious scripts the previous run had flagged
+    # elsewhere on the Desktop were no longer read at all. Per subfolder, a
+    # noisy project tree spends only its own budget.
+    param([string]$Root, [string]$FullName)
+    $r = ([string]$Root).TrimEnd('\', '/')
+    $f = [string]$FullName
+    if (-not $r) { return $f }
+    if (-not $f.StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase)) { return $r }
+    $rel = $f.Substring($r.Length + 1)
+    $i = $rel.IndexOf('\')
+    if ($i -lt 0) { return $r }
+    $r + '\' + $rel.Substring(0, $i)
+}
 function Collect-ObfScan {
     Add-Section '17 Obfuscated/suspicious script scan (Downloads/Desktop/Temp, 30d)'
     try {
@@ -2751,7 +3083,10 @@ function Collect-ObfScan {
         # Regex, not -SimpleMatch: the encoded-command pattern has to be a regex
         # (see $script:EncArgPattern), and the literals below carry no regex
         # metacharacters except the two that are escaped here.
-        $patterns = @('IEX','Invoke-Expression','FromBase64String','ConvertFrom-Base64',$script:EncArgPattern,'DownloadString','DownloadFile','fromCharCode','eval\(','WScript\.Shell','-w\s+hidden',
+        # \bIEX\b, not IEX: the bare literal matched inside ordinary words and
+        # the match is case-insensitive: "SetDisableHeliExplode" in a game's
+        # bundled JavaScript was raised as an obfuscated script.
+        $patterns = @('\bIEX\b','Invoke-Expression','FromBase64String','ConvertFrom-Base64',$script:EncArgPattern,'DownloadString','DownloadFile','fromCharCode','eval\(','WScript\.Shell','-w\s+hidden',
                       # how a dropped VBScript/JScript stage downloads and writes its next file
                       'WinHttp\.WinHttpRequest','MSXML2\.(Server)?XMLHTTP','ADODB\.Stream',
                       # the encoded start of http:// and https://, in hex and in base64
@@ -2769,14 +3104,32 @@ function Collect-ObfScan {
         $obfSkipDirs = @('node_modules','vendor','bower_components','.git','.venv','venv','site-packages','__pycache__','.vs')
         $obfCap = 100
         $obfCapped = New-Object System.Collections.Generic.List[string]
+        $obfSkipped = New-Object System.Collections.Generic.List[string]
         foreach ($base in $paths) {
             if (-not (Test-PathSafe $base)) { continue }
             # Get-FilesFast returns its list as ONE object; held in a variable
             # first, the pipeline below enumerates the files, not the list.
-            $scripts = Get-FilesFast -Path @($base) -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -SkipDir $obfSkipDirs
+            $scripts = Get-FilesFast -Path @($base) -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -SkipDir $obfSkipDirs -SkippedInto $obfSkipped
             $recent = @($scripts | Where-Object { $_.LastWriteTime -ge $cutoff -and $_.FullName -ne $PSCommandPath } | Sort-Object LastWriteTime -Descending)
-            if ($recent.Count -gt $obfCap) { $obfCapped.Add(("{0} ({1} of {2})" -f $base, $obfCap, $recent.Count)) }
-            $files = @($recent | Select-Object -First $obfCap)
+            # The cap is spent per immediate subfolder, not per root, so one
+            # noisy project tree cannot starve the rest of the folder.
+            $bucketTotal = @{}
+            foreach ($r in $recent) {
+                $b = Get-ObfScanBucket -Root $base -FullName $r.FullName
+                if ($bucketTotal.ContainsKey($b)) { $bucketTotal[$b]++ } else { $bucketTotal[$b] = 1 }
+            }
+            foreach ($b in @($bucketTotal.Keys | Sort-Object)) {
+                if ($bucketTotal[$b] -gt $obfCap) { $obfCapped.Add(("{0} ({1} of {2})" -f $b, $obfCap, $bucketTotal[$b])) }
+            }
+            $bucketSeen = @{}
+            $files = New-Object System.Collections.Generic.List[IO.FileInfo]
+            foreach ($r in $recent) {
+                $b = Get-ObfScanBucket -Root $base -FullName $r.FullName
+                $n = 0; if ($bucketSeen.ContainsKey($b)) { $n = $bucketSeen[$b] }
+                if ($n -ge $obfCap) { continue }
+                $bucketSeen[$b] = $n + 1
+                $files.Add($r)
+            }
             foreach ($f in $files) {
                 $m = Select-String -Path $f.FullName -Pattern $patterns -List -ErrorAction SilentlyContinue
                 if ($m) {
@@ -2833,9 +3186,18 @@ function Collect-ObfScan {
                     -Detail  ("First {0} of {1}: {2} | line {3}: {4} | every match is listed individually in report section 17. Many copies of one file under temp directories is the shape of an installer unpacking itself; confirm the publisher before treating it as a lead." -f ([Math]::Min(3,$h.Count)), $h.Count, $sample, $first.Line, $first.Snip)
             }
         }
-        Add-Report ("Obfuscation scan complete: {0} match(es) in {1} finding group(s); {2} identical cop(ies) of the running collector skipped. Folders not entered: {3}." -f $script:ObfHits.Count, $groups.Count, $obfSelfCopies, ($obfSkipDirs -join ', '))
+        # Name the folders actually skipped, not the whole -SkipDir list: on a
+        # machine with no package trees the old line claimed nine folders were
+        # not entered when none of them existed.
+        $skipMsg = 'no package or build folders were present to skip'
+        if ($obfSkipped.Count -gt 0) {
+            $shown = @($obfSkipped | Select-Object -First 8) -join ', '
+            if ($obfSkipped.Count -gt 8) { $shown += (', and {0} more' -f ($obfSkipped.Count - 8)) }
+            $skipMsg = ("{0} package/build folder(s) not entered: {1}" -f $obfSkipped.Count, $shown)
+        }
+        Add-Report ("Obfuscation scan complete: {0} match(es) in {1} finding group(s); {2} identical cop(ies) of the running collector skipped. {3}." -f $script:ObfHits.Count, $groups.Count, $obfSelfCopies, $skipMsg)
         if ($obfCapped.Count -gt 0) {
-            Add-Note ("ObfScan read only the {0} newest script files modified in the last 30 days under: {1}. The older ones were NOT scanned." -f $obfCap, ($obfCapped -join '; '))
+            Add-Note ("ObfScan cap: only the {0} newest scripts (30 days) were read under {1}." -f $obfCap, ($obfCapped -join '; '))
         }
     } catch { Add-Err "ObfScan failed: $_" }
 }
@@ -3009,18 +3371,18 @@ function Collect-Browser {
             if (-not (Test-PathSafe $r.B)) { continue }
             $profiles = Get-ChildItem $r.B -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Default' -or $_.Name -match '^Profile \d+$' }
             foreach ($pf in $profiles) {
-                Add-Content $summary "`n[$($r.N) / $($pf.Name)] $($pf.FullName)"
+                ("`n[{0} / {1}] {2}" -f $r.N, $pf.Name, $pf.FullName) | Out-FileNoBom $summary -Append
                 foreach ($art in 'History','Cookies','Login Data','Web Data','Bookmarks') {
                     $fp = Join-Path $pf.FullName $art
-                    if (Test-PathSafe $fp) { $fi = Get-Item $fp; Add-Content $summary ("   - {0}  ({1} KB, modified {2})" -f $art,[math]::Round($fi.Length/1KB,1),$fi.LastWriteTime) }
+                    if (Test-PathSafe $fp) { $fi = Get-Item $fp; ("   - {0}  ({1} KB, modified {2})" -f $art,[math]::Round($fi.Length/1KB,1),(Get-IsoUtc $fi.LastWriteTimeUtc)) | Out-FileNoBom $summary -Append }
                 }
             }
         }
         $ff = "$env:APPDATA\Mozilla\Firefox\Profiles"
         if (Test-PathSafe $ff) {
             Get-ChildItem $ff -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-                Add-Content $summary "`n[Firefox / $($_.Name)] $($_.FullName)"
-                foreach ($art in 'places.sqlite','cookies.sqlite','formhistory.sqlite') { $fp = Join-Path $_.FullName $art; if (Test-PathSafe $fp) { $fi = Get-Item $fp; Add-Content $summary ("   - {0}  ({1} KB, modified {2})" -f $art,[math]::Round($fi.Length/1KB,1),$fi.LastWriteTime) } }
+                ("`n[Firefox / {0}] {1}" -f $_.Name, $_.FullName) | Out-FileNoBom $summary -Append
+                foreach ($art in 'places.sqlite','cookies.sqlite','formhistory.sqlite') { $fp = Join-Path $_.FullName $art; if (Test-PathSafe $fp) { $fi = Get-Item $fp; ("   - {0}  ({1} KB, modified {2})" -f $art,[math]::Round($fi.Length/1KB,1),(Get-IsoUtc $fi.LastWriteTimeUtc)) | Out-FileNoBom $summary -Append } }
             }
         }
         Add-Report 'Browser metadata saved to BrowserArtifacts\ (no files copied/decrypted).'
@@ -3042,6 +3404,12 @@ function Collect-FsArtifacts {
 
 function Collect-Deleted {
     Add-Section '23 Deleted files (Recycle Bin)'
+    # The Shell.Application objects are released in finally. A runtime
+    # callable wrapper holds the COM server alive until it is released or the
+    # GC gets to it, and this module runs inside a long collection: an
+    # explorer-hosted server left pinned is a side effect on the host, which
+    # this tool does not leave behind (AV-07).
+    $shell = $null; $rb = $null
     try {
         $shell = New-Object -ComObject Shell.Application
         $rb = $shell.NameSpace(0x0a)   # Recycle Bin
@@ -3058,6 +3426,11 @@ function Collect-Deleted {
             Add-Report ("Recycle Bin items: {0} (saved to recyclebin.csv)" -f (@($rows).Count))
         } else { Add-Report 'Recycle Bin namespace not available.' }
     } catch { Add-Err "Deleted (Recycle Bin) failed: $_" }
+    finally {
+        foreach ($com in $rb, $shell) {
+            if ($com) { try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($com) } catch {} }
+        }
+    }
 }
 
 function Collect-ShadowCopies {
@@ -3185,7 +3558,7 @@ function Invoke-EventJudgement {
             $hits++; if ($hits -gt 10) { continue }
             $show = $ip; if ($show.Length -gt 300) { $show = $show.Substring(0, 300) + '...' }
             Add-Finding -Severity $sev -Category 'persistence' -ArtifactClass 'service' -Technique @('T1543.003') `
-                -Message ("Service installed that {0}: {1} (event 7045 at {2:yyyy-MM-dd HH:mm} UTC)" -f $why, $sn, $e.TimeCreated.ToUniversalTime()) `
+                -Message ("Service installed that {0}: {1} (event 7045 at {2})" -f $why, $sn, (Get-IsoUtc $e.TimeCreated)) `
                 -Detail ("ImagePath = $show | Remote execution tools and loaders install a short-lived service like this; a real service runs its own program. The service may already be gone: the event stays.")
         }
         Add-Report ("Event 7045: {0} service installation(s) checked, {1} finding(s)." -f $sv.Count, [Math]::Min($hits, 10))
@@ -3223,10 +3596,20 @@ function Invoke-EventJudgement {
         foreach ($g in $ranked) {
             $gi++; if ($gi -gt 10) { break }
             $stopped = (-not $g.Failed) -and (@($g.Actions | Where-Object { $_ -match '^(Quarantine|Remove|Clean|Block)' }).Count -gt 0)
-            $act = if ($g.Failed) { 'Defender reported that it could NOT complete its action (event 1118 or 1119)' } elseif ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } else { 'no action event (1117) was found for it' }
-            Add-Finding -Severity $(if ($stopped) { 'Review' } else { 'High' }) -Category 'firewall' -ArtifactClass 'event-log' `
-                -Message ("Microsoft Defender detected {0}{1}" -f $g.Threat, $(if ($stopped) { ' and stopped it' } else { '' })) `
-                -Detail ("{0} | severity {1}; first {2:yyyy-MM-dd HH:mm}, last {3:yyyy-MM-dd HH:mm} UTC, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, $g.First.ToUniversalTime(), $g.Last.ToUniversalTime(), $g.Count, $act)
+            # No 1117 for a detection is not proof Defender did nothing: only the
+            # newest 300 events are read and the log rolls over, so for an old
+            # detection the action record is often simply gone. A recent one with
+            # no action stays High; an old one is a Review whose action is not on
+            # record. (Seen on a developer PC: 2024 detections of the owner's own
+            # samples were all High only because their 1117 had rolled out.)
+            $unknown = (-not $stopped) -and (-not $g.Failed) -and ($g.Actions.Count -eq 0) -and ($g.Last -lt (Get-Date).AddDays(-30))
+            $act = if ($g.Failed) { 'Defender reported that it could NOT complete its action (event 1118 or 1119)' } elseif ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } elseif ($unknown) { 'no action event (1117) is on record: it may have rolled out of the log, or Defender did not act' } else { 'no action event (1117) was found for it' }
+            $suffix = if ($stopped) { ' and stopped it' } elseif ($unknown) { '; its action is not on record' } else { '' }
+            # Category 'indicators', not 'firewall': a detection is a lead about a
+            # file, and in 'indicators' COR-02 links it to an autorun naming the same path.
+            Add-Finding -Severity $(if ($stopped -or $unknown) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
+                -Message ("Microsoft Defender detected {0}{1}" -f $g.Threat, $suffix) `
+                -Detail ("{0} | severity {1}; first {2}, last {3}, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, (Get-IsoUtc $g.First), (Get-IsoUtc $g.Last), $g.Count, $act)
         }
         Add-Report ("Microsoft Defender: {0} detection event(s), {1} threat(s) and path(s)." -f $de.Count, $groups.Count)
         if ($groups.Count -gt 10) { Add-Report ("({0} more threats; only the first 10 are raised as findings, all are in evt_defender_detections.csv.)" -f ($groups.Count - 10)) }
@@ -3245,10 +3628,18 @@ function Invoke-EventJudgement {
                 try { foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$n.Name] = [string]$n.'#text' } } catch { continue }
                 if ($d['TargetSid'] -notmatch $priv) { continue }
                 $gh++; if ($gh -gt 10) { continue }
-                $who = if ($d['MemberName'] -and $d['MemberName'] -ne '-') { $d['MemberName'] } elseif ($localSid.ContainsKey($d['MemberSid'])) { "{0} ({1})" -f $localSid[$d['MemberSid']], $d['MemberSid'] } else { $d['MemberSid'] }
+                $svcName = Resolve-ServiceSid $d['MemberSid']
+                $who = if ($d['MemberName'] -and $d['MemberName'] -ne '-') { $d['MemberName'] }
+                       elseif ($localSid.ContainsKey($d['MemberSid'])) { "{0} ({1})" -f $localSid[$d['MemberSid']], $d['MemberSid'] }
+                       elseif ($svcName) { "{0} ({1})" -f $svcName, $d['MemberSid'] }
+                       else { $d['MemberSid'] }
+                $extra = ''
+                if ($svcName) {
+                    $extra = ' This member is a service account, not a person: a service SID of this shape is normally written by a product installer granting its own service a right. Match it against software installed around that time before treating it as a lead.'
+                }
                 Add-Finding -Severity 'Review' -Category 'users' -ArtifactClass 'admin-group' -Technique @('T1098') `
-                    -Message ("{0} was added to {1} (event {2} at {3:yyyy-MM-dd HH:mm} UTC)" -f $who, $d['TargetUserName'], $e.Id, $e.TimeCreated.ToUniversalTime()) `
-                    -Detail ("By {0}\{1}. Confirm the change was requested; an attacker who gets in adds an account to keep the access." -f $d['SubjectDomainName'], $d['SubjectUserName'])
+                    -Message ("{0} was added to {1} (event {2} at {3})" -f $who, $d['TargetUserName'], $e.Id, (Get-IsoUtc $e.TimeCreated)) `
+                    -Detail ("By {0}\{1}. Confirm the change was requested; an attacker who gets in adds an account to keep the access.{2}" -f $d['SubjectDomainName'], $d['SubjectUserName'], $extra)
             }
             Add-Report ("Privileged group changes: {0} event(s) read, {1} to a privileged group." -f $ge.Count, $gh)
         } catch { if (-not (Test-NoMatchingEvents $_)) { Add-Report ("Privileged group changes were not read: {0}" -f $_.Exception.Message) } }
@@ -3317,7 +3708,7 @@ function Collect-EventLogs {
                     $eseen[$key] = $true; $ehits++
                     $ecl = $ecmd; if ($ecl.Length -gt 200) { $ecl = $ecl.Substring(0,200) + '...' }
                     Add-Finding -Severity $ti.Severity -Category 'process' -ArtifactClass 'event-log' `
-                        -Message (Format-TextIndicatorMessage $ti ("event 4688 at {0:yyyy-MM-dd HH:mm} UTC, {1}" -f $e.TimeCreated.ToUniversalTime(), (Split-Path -Leaf ([string]$e.Properties[5].Value)))) `
+                        -Message (Format-TextIndicatorMessage $ti ("event 4688 at {0}, {1}" -f (Get-IsoUtc $e.TimeCreated), (Split-Path -Leaf ([string]$e.Properties[5].Value)))) `
                         -Detail $ecl
                 }
                 Add-Report ("Event 4688: {0} process-creation event(s) checked for credential dumps, encoded URLs and URLs to a bare public IP, {1} finding(s)." -f $c4688.Count, $ehits)
@@ -3373,9 +3764,22 @@ function Collect-Indicators {
     Add-Section '28 Suspicious indicators summary'
     try {
         Add-Report '-- Non-Microsoft services with unusual binary paths --'
-        $oddSvc = Get-CimInstance Win32_Service | Where-Object { $_.PathName -and ($_.PathName -imatch 'temp|appdata|\\programdata\\[^\\]+\.exe|\\users\\') } | Select-Object Name, PathName
+        # The test is on the EXECUTABLE, not on the whole ImagePath. An
+        # ImagePath is a command line, and matching the arguments too made a
+        # service whose binary sits in Program Files look like one running out
+        # of a temp folder. Found on a developer PC: SQL Server's
+        # MSSQLLaunchpad$SQLEXPRESS is "...\Binn\launchpad.exe" with
+        # -launcher/-workingdir arguments that name a temp path, and it was
+        # reported as an unusual binary path on every run. Get-ServiceImagePath
+        # is the parser the hashes and privesc modules already use for this.
+        # A .sys entry has no .exe and comes back $null here; kernel drivers
+        # are judged by their own check, not this one.
+        $oddSvc = Get-CimInstance Win32_Service |
+            Where-Object { $_.PathName } |
+            Select-Object Name, PathName, @{ n = 'Executable'; e = { Get-ServiceImagePath $_.PathName } } |
+            Where-Object { $_.Executable -and ($_.Executable -imatch 'temp|appdata|\\programdata\\[^\\]+\.exe|\\users\\') }
         $oddSvc | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
-        foreach ($s in @($oddSvc)) { Add-Finding -Category 'indicators' -Message ("Service with unusual binary path: {0}" -f $s.Name) -Detail $s.PathName }
+        foreach ($s in @($oddSvc)) { Add-Finding -Category 'indicators' -Message ("Service with unusual binary path: {0}" -f $s.Name) -Detail ("{0}  (executable: {1})" -f $s.PathName, $s.Executable) }
         Add-Report '-- Executables written to temp locations (last 14 days) --'
         $tmpCount = 0
         $tmpFirst = New-Object System.Collections.Generic.List[string]
@@ -3393,7 +3797,7 @@ function Collect-Indicators {
         }
         foreach ($d in $tmpDirs) {
             if (Test-PathSafe $d) {
-                $items = Get-FilesByExtension -Path $d -Extension '.exe','.dll','.scr' -Since (Get-Date).AddDays(-14) | Select-Object FullName, Length, LastWriteTime
+                $items = Get-FilesByExtension -Path $d -Extension '.exe','.dll','.scr' -Since (Get-Date).AddDays(-14) | Select-Object FullName, Length, LastWriteTime, LastWriteTimeUtc
                 $tmpCount += @($items).Count
                 foreach ($it in @($items)) { $tmpAll.Add($it) }
                 foreach ($it in @($items)) {
@@ -3458,7 +3862,7 @@ function Collect-Indicators {
             if ($sigBad -le 10) {
                 Add-Finding -Category 'indicators' `
                     -Message ("Unsigned or untrusted binary in a user folder ({0}): {1}" -f $v, $f.FullName) `
-                    -Detail ("Authenticode status {0}{1}; written {2:yyyy-MM-dd HH:mm}; {3} bytes | Most installed software is signed and a dropped payload usually is not, but developer builds, portable tools and game mods are often unsigned too. Hash it and ask whose it is." -f $sg.Status, $(if ($subj) { "; signer $subj" } else { '' }), $f.LastWriteTime, $f.Length)
+                    -Detail ("Authenticode status {0}{1}; written {2}; {3} bytes | Most installed software is signed and a dropped payload usually is not, but developer builds, portable tools and game mods are often unsigned too. Hash it and ask whose it is." -f $sg.Status, $(if ($subj) { "; signer $subj" } else { '' }), (Get-IsoUtc $f.LastWriteTimeUtc), $f.Length)
             }
         }
         if ($sigBad -gt 10) {
@@ -3536,15 +3940,15 @@ function Collect-Indicators {
                 if ($hit.What -eq 'pickle') {
                     Add-Finding -Severity 'High' -Category 'indicators' `
                         -Message ("ML model file runs code when loaded (pickle calls {0}): {1}" -f $hit.Match, $f.FullName) `
-                        -Detail ("{0} bytes, written {1:yyyy-MM-dd HH:mm} | Loading this file with pickle, torch.load or joblib runs {2}. Do not load it; hash it and compare with the publisher's copy, and check whether it was loaded (process and history findings)." -f $f.Length, $f.LastWriteTime, $hit.Match)
+                        -Detail ("{0} bytes, written {1} | Loading this file with pickle, torch.load or joblib runs {2}. Do not load it; hash it and compare with the publisher's copy, and check whether it was loaded (process and history findings)." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc), $hit.Match)
                 } elseif ($hit.What -eq 'internals') {
                     Add-Finding -Severity 'High' -Category 'indicators' `
                         -Message ("ML model chat template reaches Python internals ({0}): {1}" -f $hit.Match, $f.FullName) `
-                        -Detail ("{0} bytes, written {1:yyyy-MM-dd HH:mm} | A chat template is rendered on every prompt; one that reaches Python internals is how a model file runs code in a server with an unsandboxed renderer (the bug class of CVE-2024-34359). Keep the file, do not serve the model." -f $f.Length, $f.LastWriteTime)
+                        -Detail ("{0} bytes, written {1} | A chat template is rendered on every prompt; one that reaches Python internals is how a model file runs code in a server with an unsandboxed renderer (the bug class of CVE-2024-34359). Keep the file, do not serve the model." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc))
                 } else {
                     Add-Finding -Category 'indicators' `
                         -Message ("ML model chat template carries command or instruction text ({0}): {1}" -f $hit.Match, $f.FullName) `
-                        -Detail ("{0} bytes, written {1:yyyy-MM-dd HH:mm} | Text in a template reaches the model with every prompt; a command, a loader or an instruction override there steers an agent that can run tools. Read the template before serving the model." -f $f.Length, $f.LastWriteTime)
+                        -Detail ("{0} bytes, written {1} | Text in a template reaches the model with every prompt; a command, a loader or an instruction override there steers an agent that can run tools. Read the template before serving the model." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc))
                 }
             } catch { } finally { if ($fs) { $fs.Dispose() } }
         }
@@ -3819,9 +4223,9 @@ function Write-Summary {
     } else { $L.Add('  (no stats collected - modules with counters were not run)') }
     $L.Add('')
     # ---- allowlist suppression (path glob + Authenticode publisher + hash) ----
-    if ($Allowlist -and (Test-Path $Allowlist)) {
+    if ($Allowlist -and (Test-Path -LiteralPath $Allowlist)) {
         try {
-            $al = Get-Content $Allowlist -Raw | ConvertFrom-Json
+            $al = Get-Content -LiteralPath $Allowlist -Raw | ConvertFrom-Json
             $alPaths  = @($al.paths)
             $alPubs   = @($al.publishers)
             $alHashes = @($al.hashes | ForEach-Object { "$_".ToLower() })
@@ -3932,6 +4336,10 @@ function Write-Summary {
             $iocAll.AddRange($iocStr); $iocAll.AddRange($iocHashes)
             $ixB = New-IocIndex -Indicators $iocAll.ToArray()
             $iocFirst = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
+            # Which collected file the indicator was seen in. Without it the
+            # finding said an indicator was "observed in collected evidence"
+            # and left the analyst to grep the whole folder for it.
+            $iocWhere = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
             foreach ($file in $scan) {
                 if ($iocFirst.Count -ge $ixB.Rank.Count) { break }
                 try { $body = [IO.File]::ReadAllText($file.FullName) } catch { continue }   # an unreadable file was skipped before too
@@ -3947,6 +4355,7 @@ function Write-Summary {
                     if ($m.Index -eq 0) { $ls = 0 }
                     $le = $body.IndexOf("`n", $m.Index); if ($le -lt 0) { $le = $body.Length }
                     $iocFirst[$c] = $body.Substring($ls, $le - $ls).Trim()
+                    $iocWhere[$c] = $file.Name
                 }
             }
             foreach ($val in $iocAll) {
@@ -3956,8 +4365,10 @@ function Write-Summary {
                 if ($found) {
                     $iocSeen.Add($val)
                     $script:FindingSeq++
+                    $bSrc = if ($iocWhere.ContainsKey($val)) { $iocWhere[$val] } else { '' }
                     $bMsg = "IOC observed in collected evidence: $val"
                     $bDet = $found.Substring(0, [Math]::Min(160, $found.Length))
+                    if ($bSrc) { $bDet = ("{0} | seen in {1}" -f $bDet, $bSrc) }
                     $script:Findings.Add([pscustomobject]@{
                         id               = ('TTR-F-{0:D3}' -f $script:FindingSeq)
                         severity         = 'High'; category = 'ioc'
@@ -3973,6 +4384,10 @@ function Write-Summary {
                         iocIndicator     = $val
                         module           = 'ioc'
                         artifactClass    = 'ioc-match'
+                        # This finding is built by hand rather than through
+                        # Add-Finding, so every field Add-Finding sets has to be
+                        # set here too or the document is inconsistent.
+                        usuallyNormal    = $false
                         collected_at     = Get-IsoUtc
                         paths            = @(Get-PathCandidate "$bMsg $bDet")
                         recommendation   = (Get-Recommendation -Category 'ioc')
@@ -3999,13 +4414,32 @@ function Write-Summary {
     try { Set-FindingIdentity -Findings $sorted } catch { Add-Err "Finding identity failed: $_" }
     $active     = @($sorted | Where-Object { -not $_.suppressed })
     $suppressed = @($sorted | Where-Object { $_.suppressed })
-    $L.Add(("---------- SUSPICIOUS FINDINGS: {0} active{1} (review leads, NOT verdicts) ----------" -f $active.Count, $(if ($suppressed.Count) { ", $($suppressed.Count) allowlisted" } else { '' })))
+    # Split for READING ORDER only. Both lists are active findings with their
+    # own severity; nothing is hidden, suppressed or re-rated. A run on a clean
+    # machine raises a dozen of the shapes in docs/EXPECTED.md, and the two or
+    # three worth a look were being read last.
+    $attention = @($active | Where-Object { -not $_.usuallyNormal })
+    $normal    = @($active | Where-Object { $_.usuallyNormal })
+    $L.Add(("---------- SUSPICIOUS FINDINGS: {0} need attention, {1} usually normal{2} (review leads, NOT verdicts) ----------" -f $attention.Count, $normal.Count, $(if ($suppressed.Count) { ", $($suppressed.Count) allowlisted" } else { '' })))
     if ($active.Count -gt 0) {
-        foreach ($f in $active) {
+        foreach ($f in $attention) {
             $tech = if ($f.technique -and @($f.technique).Count -gt 0) { ' [' + (@($f.technique) -join ',') + ']' } else { '' }
             $ioc  = if ($f.iocMatch) { '[IOC] ' } else { '' }
             $L.Add(("  [{0}] ({1}){2} {3}{4}" -f $f.severity, $f.category, $tech, $ioc, $f.message))
             if ($f.detail) { $L.Add(("        {0}" -f $f.detail)) }
+        }
+        if ($normal.Count -gt 0) {
+            if ($attention.Count -gt 0) { $L.Add('') }
+            $L.Add(("  ---- USUALLY NORMAL: {0} (same severity, listed apart - see docs/EXPECTED.md) ----" -f $normal.Count))
+            $L.Add('  These shapes appear on machines nobody has touched. Each is still a')
+            $L.Add('  lead and is worth one look the first time: the same finding matters')
+            $L.Add('  when you did NOT expect it on this host.')
+            foreach ($f in $normal) {
+                $tech = if ($f.technique -and @($f.technique).Count -gt 0) { ' [' + (@($f.technique) -join ',') + ']' } else { '' }
+                $ioc  = if ($f.iocMatch) { '[IOC] ' } else { '' }
+                $L.Add(("  [{0}] ({1}){2} {3}{4}" -f $f.severity, $f.category, $tech, $ioc, $f.message))
+                if ($f.detail) { $L.Add(("        {0}" -f $f.detail)) }
+            }
         }
         $L.Add('')
         $L.Add('  NOTE: entries above are automated pattern matches. Legitimate software')
@@ -4019,6 +4453,74 @@ function Write-Summary {
         $L.Add('')
         $L.Add(("---------- SUPPRESSED BY ALLOWLIST: {0} (kept for audit) ----------" -f $suppressed.Count))
         foreach ($f in $suppressed) { $L.Add(("  [{0}] ({1}) {2}   <- {3}" -f $f.severity, $f.category, $f.message, $f.suppressReason)) }
+    }
+    # ---- what could NOT be checked --------------------------------------
+    # The one section a reader needs before trusting an empty report. Every
+    # module's coverage is derived from the limitations it already recorded,
+    # so there is one source of truth and nothing for a collector to remember
+    # to set. A module that crashed is NOT a clean module: its empty section
+    # is missing evidence, and saying so here is the whole point.
+    $limByModule = @{}
+    foreach ($ml in $script:ModuleLimitations.ToArray()) {
+        $k = [string]$ml.module
+        if (-not $limByModule.ContainsKey($k)) { $limByModule[$k] = New-Object System.Collections.Generic.List[string] }
+        [void]$limByModule[$k].Add([string]$ml.limitation)
+    }
+    $moduleStatusOut = @(foreach ($ms in $script:ModuleStatus.ToArray()) {
+        $mk = [string]$ms.module
+        $mlims = @()
+        if ($limByModule.ContainsKey($mk)) { $mlims = @($limByModule[$mk].ToArray()) }
+        [pscustomobject]@{
+            module   = $ms.module
+            status   = $ms.status
+            coverage = (Get-ModuleCoverage -Status ([string]$ms.status) -Limitations $mlims)
+            seconds  = $ms.seconds
+            errors   = $ms.errors
+        }
+    })
+    # ---- timed findings, oldest first ----
+    # A finding that names when something happened is read in time order here,
+    # so a sequence - service installed, user added, log cleared - shows as one.
+    $timed = @(foreach ($tf in $script:Findings) {
+        if ($tf.suppressed) { continue }
+        $tt = Get-FindingTime ("{0} {1}" -f $tf.message, $tf.detail)
+        if ($tt) { [pscustomobject]@{ Time = $tt; Severity = $tf.severity; Id = $tf.id; Message = $tf.message } }
+    }) | Sort-Object Time, Id
+    $timed = @($timed)
+    $L.Add('')
+    $L.Add(("---------- TIMED FINDINGS (oldest first, UTC): {0} ----------" -f $timed.Count))
+    if ($timed.Count -eq 0) {
+        $L.Add('  No active finding names a time. The order above is by severity only.')
+    } else {
+        foreach ($t in ($timed | Select-Object -First 25)) { $L.Add(("  {0} [{1}] {2} {3}" -f $t.Time, $t.Severity, $t.Id, $t.Message)) }
+        if ($timed.Count -gt 25) { $L.Add(("  ... and {0} more" -f ($timed.Count - 25))) }
+    }
+    $incomplete = @($moduleStatusOut | Where-Object { $_.coverage -ne 'Collected' })
+    $L.Add('')
+    $L.Add(("---------- WHAT COULD NOT BE CHECKED: {0} of {1} module(s) ----------" -f $incomplete.Count, $moduleStatusOut.Count))
+    if ($incomplete.Count -eq 0) {
+        $L.Add('  Every module that ran recorded no limitation. That is not the same as')
+        $L.Add('  the host being clean - it means nothing got in the way of looking.')
+    } else {
+        $L.Add('  Collected = nothing got in the way. Anything else means this run did')
+        $L.Add('  NOT see all of it, so an empty section below is not evidence of absence.')
+        foreach ($ms in $incomplete) {
+            $L.Add(("  [{0,-12}] {1}" -f $ms.coverage, $ms.module))
+            $mk = [string]$ms.module
+            if ($limByModule.ContainsKey($mk)) {
+                foreach ($one in $limByModule[$mk].ToArray()) { $L.Add(("        - {0}" -f $one)) }
+            } elseif ($ms.coverage -eq 'Error') {
+                $L.Add('        - the module crashed; see tatar.log for the error')
+            } elseif ($ms.coverage -eq 'Skipped') {
+                $L.Add('        - requested but never ran (not a module name)')
+            }
+        }
+    }
+    # Limitations raised before any module started are filed under '(run)' and
+    # belong to the whole run, not to one module.
+    if ($limByModule.ContainsKey('(run)')) {
+        $L.Add('  [run         ] limits that apply to the whole run')
+        foreach ($one in $limByModule['(run)'].ToArray()) { $L.Add(("        - {0}" -f $one)) }
     }
     $L.Add('')
     $L.Add('-------------------- NEXT STEPS ------------------------------')
@@ -4034,7 +4536,7 @@ function Write-Summary {
     $jsonObj = [pscustomobject]@{
         tool            = 'TATAR Triage Toolkit'
         version         = $script:ToolVersion
-        schemaVersion   = '1.9'
+        schemaVersion   = '1.10'
         attackVersion   = $script:AttackVersion
         platform        = 'windows'
         host            = $hn
@@ -4058,10 +4560,12 @@ function Write-Summary {
         modulesRun      = @($ModulesRun)
         modulesSkipped  = @($script:ModulesSkipped)
         # .ToArray() for the same 5.1 reason as moduleLimitations above.
-        moduleStatus    = $script:ModuleStatus.ToArray()
+        moduleStatus    = $moduleStatusOut
         stats           = [pscustomobject]$script:Stats
         findingsCount        = $sorted.Count
         activeFindingsCount  = $active.Count
+        attentionCount       = $attention.Count
+        usuallyNormalCount   = $normal.Count
         suppressedCount      = $suppressed.Count
         findings        = $sorted
     }
@@ -4070,7 +4574,7 @@ function Write-Summary {
     # findings-only file for SOAR / SIEM ingestion
     $findObj = [pscustomobject]@{
         tool          = 'TATAR Triage Toolkit'
-        schemaVersion = '1.9'
+        schemaVersion = '1.10'
         attackVersion = $script:AttackVersion
         platform      = 'windows'
         host          = $hn
@@ -4078,6 +4582,8 @@ function Write-Summary {
         generated     = Get-IsoUtc $End
         findingsCount        = $sorted.Count
         activeFindingsCount  = $active.Count
+        attentionCount       = $attention.Count
+        usuallyNormalCount   = $normal.Count
         suppressedCount      = $suppressed.Count
         findings      = $sorted
     }
@@ -4340,7 +4846,11 @@ function Collect-UserActivity {
                             $ft   = [BitConverter]::ToInt64($blob, 60)
                             # 0 and absurd values appear in the wild; only
                             # convert what FromFileTime will actually accept.
-                            if ($ft -gt 0 -and $ft -lt 2650467743999999999) { $last = [DateTime]::FromFileTime($ft).ToString('yyyy-MM-dd HH:mm:ss') }
+                            # FromFileTimeUtc, not FromFileTime: the latter
+                            # returns LOCAL time, and rendered without a zone
+                            # marker it was read as UTC like every other
+                            # timestamp this tool writes.
+                            if ($ft -gt 0 -and $ft -lt 2650467743999999999) { $last = Get-IsoUtc ([DateTime]::FromFileTimeUtc($ft)) }
                         } catch {}
                     }
                     $uaCount++
@@ -4354,6 +4864,15 @@ function Collect-UserActivity {
             }
         }
         if ($uaCount -eq 0) { Add-Report '    (no UserAssist entries)' }
+        # The count was being kept and never shown. A {KNOWNFOLDERID} this
+        # build has no name for is left exactly as recorded - a wrong
+        # translation is worse than an untranslated one - but the reader has to
+        # know how many of the lines above are in that state before concluding
+        # anything from the paths.
+        if ($script:UaUnresolved -gt 0) {
+            Add-Report ("    {0} of {1} entry/entries keep an unresolved {{KNOWNFOLDERID}} prefix; the path shown for them is the raw GUID, not a folder." -f $script:UaUnresolved, $uaCount)
+        }
+        $script:Stats['UserAssistUnresolvedGuids'] = $script:UaUnresolved
         $script:Stats['UserAssistEntries'] = $uaCount
 
         # ---- MUICache ---------------------------------------------------
@@ -4457,7 +4976,7 @@ function Collect-UserActivity {
                         $jlTruncated = $true
                     }
                 } catch {}
-                Add-Report ("    {0}  {1,-18} {2} item path(s)" -f $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm'), $appId, $paths.Count)
+                Add-Report ("    {0}  {1,-18} {2} item path(s)" -f (Get-IsoUtc $f.LastWriteTimeUtc), $appId, $paths.Count)
                 foreach ($pp in $paths) { Add-Report "        $pp" }
                 foreach ($pp in @($paths | Where-Object { $_ -like '\\\\*' })) {
                     if (-not $jlRemote.Contains($pp)) { $jlRemote.Add($pp) }
@@ -4601,7 +5120,7 @@ function Collect-MOTW {
                         try { $mzr = Get-Content -LiteralPath $f.FullName -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue -Raw; $mz = ([regex]::Match([string]$mzr, '(?im)^\s*ZoneId\s*=\s*(\d+)')).Groups[1].Value } catch { }
                         $macroFound++
                         Add-Finding -Category 'motw' -Message ("Office document with a macro: {0}" -f $f.FullName) `
-                            -Detail ("Contains a VBA project ({0}){1}. Macros are how most document phishing runs code; open it only in an analysis environment, and check whether Office spawned a shell (process findings) after {2:yyyy-MM-dd}." -f $mk, $(if ($mz -in @('3','4')) { "; Mark-of-the-Web ZoneId=$mz, downloaded from outside" } elseif ($mz) { "; ZoneId=$mz" } else { '' }), $f.LastWriteTime)
+                            -Detail ("Contains a VBA project ({0}){1}. Macros are how most document phishing runs code; open it only in an analysis environment, and check whether Office spawned a shell (process findings) after {2}." -f $mk, $(if ($mz -in @('3','4')) { "; Mark-of-the-Web ZoneId=$mz, downloaded from outside" } elseif ($mz) { "; ZoneId=$mz" } else { '' }), (Get-IsoUtc $f.LastWriteTimeUtc))
                     }
                 }
                 $zoneRaw = $null
@@ -4693,6 +5212,9 @@ $script:Artifacts = @(
     [pscustomobject]@{ Pattern = 'ARTIFACTS.md';            Class = 'this index';                  Question = 'what is in this folder and what opens it';            Next = 'you are reading it' }
     [pscustomobject]@{ Pattern = 'paste.txt';               Class = 'pasteable summary';          Question = 'the whole run in under 60 lines, to show someone';    Next = 'paste into a ticket or chat. Stable between runs, so diff two of them to see what changed on the host' }
     [pscustomobject]@{ Pattern = 'allowlist.suggested.json'; Class = 'allowlist draft';           Question = 'what a baseline for this host would look like';       Next = 'review EVERY line, delete what you cannot vouch for, then pass it to -Allowlist' }
+    # The more specific pattern first: matching stops at the first hit, and
+    # 'manifest_sha256.txt' must not be allowed to claim the digest file.
+    [pscustomobject]@{ Pattern = 'manifest_sha256.txt.sha256'; Class = 'manifest digest';           Question = 'has the manifest itself been changed'; Next = 'sha256sum -c manifest_sha256.txt.sha256 - check this BEFORE trusting the manifest; the same digest is printed at the end of the run and in tatar.log' }
     [pscustomobject]@{ Pattern = 'manifest_sha256.txt';     Class = 'integrity manifest';          Question = 'has anything in this folder changed since collection'; Next = 'sha256sum -c manifest_sha256.txt' }
     [pscustomobject]@{ Pattern = 'chain_of_custody.txt';    Class = 'chain of custody';            Question = 'who collected this, where and when';                  Next = 'read directly; attach to the case file' }
     [pscustomobject]@{ Pattern = 'timeline.csv';            Class = 'timeline';                    Question = 'what happened in what order';                         Next = 'Timeline Explorer, Excel, or any CSV viewer' }
@@ -4971,7 +5493,7 @@ Write-Console (' ' + ('-' * 77)) 'DarkCyan'
 Write-Console "  Finalizing (summary, metadata, manifest, hashes)..." 'Green'
 $end = Get-Date
 $selfHash = ''
-try { if ($PSCommandPath) { $selfHash = (Get-FileHash -Path $PSCommandPath -Algorithm SHA256).Hash } } catch {}
+try { if ($PSCommandPath) { $selfHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash } } catch {}
 
 @"
 === CHAIN OF CUSTODY ===
@@ -5069,7 +5591,7 @@ if ($Compress) {
     try {
         $zip = Join-Path $OutputPath ("TATAR_{0}_{1}.zip" -f $hostn, $stamp)
         Compress-Archive -Path (Join-Path $script:OutDir '*') -DestinationPath $zip -Force
-        (Get-FileHash $zip -Algorithm SHA256).Hash | Out-FileNoBom ($zip + '.sha256.txt')
+        (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash | Out-FileNoBom ($zip + '.sha256.txt')
         Write-ExecLog 'INFO' "Archive created + hashed: $zip"
         Write-Console "[i] Archive: $zip" 'Green'
     } catch {
@@ -5083,7 +5605,9 @@ Write-ExecLog 'INFO' ("Run complete. Findings: {0} | Errors: {1} | Exit code: {2
 
 Write-Console (' ' + ('=' * 77)) 'DarkCyan'
 $doneColor = if ($exitCode -eq 0) { 'Green' } else { 'Yellow' }
-Write-Console ("  DONE      {0}/{1} modules   {2}s   {3} lead(s) for review   errors {4}   exit {5}" -f $ran, $n, [math]::Round(((Get-Date) - $start).TotalSeconds), $script:Findings.Count, $script:ErrorCount, $exitCode) $doneColor
+$attN = @($script:Findings | Where-Object { -not $_.suppressed -and -not $_.usuallyNormal }).Count
+$normN = @($script:Findings | Where-Object { -not $_.suppressed -and $_.usuallyNormal }).Count
+Write-Console ("  DONE      {0}/{1} modules   {2}s   {3} need attention, {4} usually normal   errors {5}   exit {6}" -f $ran, $n, [math]::Round(((Get-Date) - $start).TotalSeconds), $attN, $normN, $script:ErrorCount, $exitCode) $doneColor
 if (-not $isAdmin) { Write-Console "  ADMIN     limited run: locked files and some logs were not readable" 'Yellow' }
 Write-Console ("  REPORT    {0}" -f $script:ReportFile) 'White'
 Write-Console ("  SUMMARY   {0}" -f (Join-Path $script:OutDir 'summary.txt')) 'White'

@@ -8,6 +8,7 @@ permissions:
   contents: write
   id-token: write      # sign the build provenance
   attestations: write
+  actions: read        # look up the CI run of the tagged commit
 
 jobs:
   publish:
@@ -15,6 +16,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A tag on a commit whose CI did not pass must not become a release: the
+      # tests are not run again here, so require the CI workflow to have
+      # finished green on exactly this commit.
+      - name: Require a green CI run for the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq 'length')
+          if [ "${n:-0}" -lt 1 ]; then
+            echo "::error::no successful CI run for $GITHUB_SHA - push the commit, wait for CI, then tag"
+            exit 1
+          fi
+          echo "CI passed for $GITHUB_SHA ($n run(s))"
 
       # .gitattributes forces .ps1 to CRLF and .sh/.json to LF in the working
       # tree on every platform, so the hashes built here match what a user

@@ -10,8 +10,8 @@ A first run on a machine nobody has attacked is rarely empty. Every finding belo
 |---|---|---|---|
 | `sudoers grants NOPASSWD in ...` | Cloud images (`90-cloud-init-users`), VM images (`%sudo` or `%wheel` in `/etc/sudoers`), Kali's own packages (`kali-grant-root`, `ospd-openvas`) | Who added the line and when; whether that account is meant to have password-less root | `packageOwned` in the allowlist when a package installed the file, otherwise the file's path in `paths` |
 | `root has authorized_keys` | A cloud server set up with a key for root | That each key belongs to someone you know | The file's path in `paths` |
-| `Kernel module is out-of-tree or unsigned` | VirtualBox Guest Additions, NVIDIA and other drivers built with DKMS | Which package or installer brought the module | The module's path in `paths` |
-| `SUID binary outside standard paths` | VirtualBox Guest Additions under `/opt` | That the file belongs to the product it is named after | The file's path in `paths` |
+| `Kernel module is out-of-tree or unsigned` / `N kernel modules are out-of-tree or unsigned` | VirtualBox Guest Additions, NVIDIA and other drivers built with DKMS | Which package or installer brought the modules | The module's path in `paths`. One driver package installs several modules at once, so they are raised as ONE finding naming each of them |
+| `SUID binary outside standard paths` / `N SUID binaries outside standard paths` | VirtualBox Guest Additions under `/opt` | That each file belongs to the product it is named after | The file's path in `paths`. Several in one directory are raised as ONE finding naming each path |
 | `Running process from a deleted binary that its package has since replaced` | An upgrade (often unattended-upgrades) waiting for the service to restart | The package manager verified the new file; restart the service | Restart the service; it disappears |
 
 ## Windows
@@ -25,6 +25,9 @@ A first run on a machine nobody has attacked is rarely empty. Every finding belo
 | `executable file(s) written to temp/appdata locations` | Installers and updaters unpacking themselves | The largest folders named in the detail | Usually leave it; it is one aggregate finding |
 | `Remote access / RMM tool present` | AnyDesk, TeamViewer and similar that someone installed | Whether the tool is approved | The tool's folder in `paths` |
 | `Microsoft Defender detected ... and stopped it` | Something Defender already quarantined | How it arrived and whether it ran before Defender stopped it | Nothing to quiet: it is history, and it ages out of the log |
+| `Microsoft Defender detected ...; its action is not on record` | A detection older than 30 days whose action event has rolled out of the Defender log | The detection's path and date; whether the file is still there | Nothing to quiet: it is history |
+| `NT SERVICE\... was added to ...` (event 4732) | A product's installer giving its own service account a group, such as SQL Server adding its writer to Backup Operators | That the service belongs to software you installed, at that time | Expected once per install |
+| `... hosts has N custom entries (0 redirect ..., N only block a name)` | An ad-blocking or anti-tracking hosts file | That no line redirects to a routable address | Keep it; only the redirecting lines matter |
 
 ## What is not a finding
 

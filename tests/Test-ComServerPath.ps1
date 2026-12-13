@@ -16,12 +16,18 @@ param([string]$Collector = (Join-Path $PSScriptRoot '..\Tatar.ps1'))
 $ErrorActionPreference = 'Stop'
 $pass = 0; $fail = 0
 $src = [IO.File]::ReadAllText($Collector)
-$st = $src.IndexOf('function Get-ComServerPath')
-if ($st -lt 0) { Write-Host 'FAIL  Get-ComServerPath not found' -ForegroundColor Red; exit 1 }
-$d = 0; $i = $src.IndexOf('{', $st)
-while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
-Invoke-Expression $src.Substring($st, $i - $st + 1)
-Write-Host ("Lifted Get-ComServerPath from {0}" -f (Split-Path $Collector -Leaf)); Write-Host ''
+function Get-FunctionText { param([string]$Name)
+    $st = $src.IndexOf("function $Name")
+    if ($st -lt 0) { Write-Host "FAIL  $Name not found" -ForegroundColor Red; exit 1 }
+    $d = 0; $i = $src.IndexOf('{', $st)
+    while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
+    $src.Substring($st, $i - $st + 1)
+}
+# Invoked here, not inside the helper: a function defined by Invoke-Expression
+# lives in the scope that ran it and would vanish with the helper's frame.
+Invoke-Expression (Get-FunctionText 'Get-ComServerPath')
+Invoke-Expression (Get-FunctionText 'Get-ComVerdict')
+Write-Host ("Lifted Get-ComServerPath and Get-ComVerdict from {0}" -f (Split-Path $Collector -Leaf)); Write-Host ''
 function Check { param([string]$L, $Got, $Want)
     if ($Got -eq $Want) { $script:pass++; Write-Host "  PASS  $L" -ForegroundColor Green }
     else { $script:fail++; Write-Host "  FAIL  $L  expected [$Want], got [$Got]" -ForegroundColor Red } }
@@ -39,6 +45,41 @@ Check 'a server under the profile is not the system one'       (Same ($env:APPDA
 Check 'an empty HKLM value is not the same as a real server'   (Same 'C:\Users\Public\evil.dll' $null) $false
 Check 'an empty value reduces to an empty string'              (Get-ComServerPath $null) ''
 Check 'surrounding spaces are trimmed'                         (Get-ComServerPath '  C:\A\b.dll  ') 'c:\a\b.dll'
+
+# ---- 8.3 short names (roadmap 1.17.4 #2) -------------------------------
+# One hive can hold PROGRA~1 and the other the long form of the same file.
+Write-Host ''
+Write-Host '8.3 short names'
+$long = Join-Path $env:ProgramFiles 'Common Files'
+$shortProbe = 'C:\PROGRA~1\Common Files'
+if ([IO.Path]::GetFullPath($shortProbe) -ieq $long) {
+    Check 'PROGRA~1 and the long form are the same server'      (Same ($shortProbe + '\x.dll') ($long + '\x.dll')) $true
+    Check 'a quoted 8.3 server expands too'                     (Same ('"' + $shortProbe + '\x.dll" /y') ($long + '\x.dll')) $true
+} else {
+    Write-Host '  SKIP  8.3 names are not generated on this volume' -ForegroundColor Yellow
+}
+# The guard that matters: a bare or relative name must NOT be resolved against
+# the collector's own working directory, which would invent a path.
+Check 'a bare name is not made absolute'                       (Get-ComServerPath 'jp2iexp.dll') 'jp2iexp.dll'
+Check 'a relative name with a ~ is left alone'                 (Get-ComServerPath 'sub~1\x.dll') 'sub~1\x.dll'
+Check 'a rooted path with no ~ is untouched'                   (Get-ComServerPath 'C:\Program Files\A\b.dll') 'c:\program files\a\b.dll'
+
+# ---- the decision (roadmap 1.17.4 #3) ----------------------------------
+# same -> no finding, different -> High, not in HKLM -> no finding.
+Write-Host ''
+Write-Host 'Get-ComVerdict'
+$evil = 'C:\Users\Public\evil.dll'
+Check 'same server in HKLM: no finding'                        (Get-ComVerdict -User $java -Machine @($java)) 'same'
+Check 'different server: the hijack'                           (Get-ComVerdict -User $evil -Machine @($java)) 'hijack'
+Check 'not registered in HKLM at all: no finding'              (Get-ComVerdict -User $evil -Machine @()) 'none'
+Check 'a null Machine is treated as not registered'            (Get-ComVerdict -User $evil -Machine $null) 'none'
+# Two views: the 64-bit one misses a 32-bit server, the 32-bit one holds it.
+# A match in EITHER view clears the CLSID.
+Check 'match in the second view clears it'                     (Get-ComVerdict -User $java -Machine @('C:\Other\z.dll', $java)) 'same'
+Check 'match in the first view clears it'                      (Get-ComVerdict -User $java -Machine @($java, 'C:\Other\z.dll')) 'same'
+Check 'no view matches: still the hijack'                      (Get-ComVerdict -User $evil -Machine @($java, 'C:\Other\z.dll')) 'hijack'
+Check 'case and quotes do not change the verdict'              (Get-ComVerdict -User ('"' + $java.ToUpperInvariant() + '" /x') -Machine @($java)) 'same'
+Check 'an empty machine value does not clear a real server'    (Get-ComVerdict -User $evil -Machine @('')) 'hijack'
 
 Write-Host ''
 Write-Host ("Get-ComServerPath: {0} passed, {1} failed" -f $pass, $fail)

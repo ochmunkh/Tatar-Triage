@@ -12,8 +12,8 @@ you rely on a row, and tell us when one is wrong. We have not benchmarked any of
 | Tool | Platform | What it is mainly for |
 |---|---|---|
 | KAPE | Windows | Fast collection of files by "targets" and running parsers over them ("modules") |
-| DFIR ORC | Windows | A configurable collector built for large fleets; you write the collection plan |
-| CyLR | Windows, Linux, macOS | Copying a standard set of forensic files into one archive, quickly |
+| DFIR ORC | Windows | A configurable artefact collector maintained by ANSSI (LGPL-2.1+); you write the collection plan |
+| CyLR | Windows, Linux, macOS | Copying a standard set of forensic files into one archive, quickly (GPL-3.0; asks for administrative rights) |
 | FastIR Collector | Windows | Gathering artifacts into text and CSV files for review |
 | IREC | Windows | A collector with a wizard, including disk-level and memory acquisition |
 | UAC (Unix-like Artifacts Collector) | Linux, macOS and other Unix-like systems | Shell-based collection of files and command output, defined by artifact lists |
@@ -75,3 +75,5 @@ Read in December 2026. Where a page did not state something, the table on the RE
 - UAC: [repository](https://github.com/tclahr/uac), [documentation](https://tclahr.github.io/uac-docs/) (`--run-as-non-root`)
 - Chainsaw: [repository](https://github.com/WithSecureOpenSource/chainsaw)
 - Hayabusa: [repository](https://github.com/Yamato-Security/hayabusa)
+- DFIR ORC: [repository](https://github.com/DFIR-ORC/dfir-orc) (description and LGPL-2.1+ licence, read December 2026)
+- CyLR: [repository](https://github.com/orlikoski/CyLR) (platforms, administrative rights and GPL-3.0 licence, read December 2026)

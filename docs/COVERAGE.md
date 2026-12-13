@@ -96,6 +96,29 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Applications | Web server, database and container logs and configuration | Container and cloud context only |
 | Other | SUID and SGID files | Judged |
 
+## Windows and Linux side by side
+
+The two editions answer the same questions with what each platform keeps. Where a row says "none", the reason is in the last column.
+
+| Area | Windows | Linux | Why they differ |
+|---|---|---|---|
+| Processes, network, sessions, users | `process`, `network`, `sessions`, `users` | `process`, `network`, `sessions`, `users` | |
+| Services and startup | `services`, `autoruns`, `persistence` | `services`, `persistence` | Linux startup (cron, systemd, shell profiles) is all read by `persistence` |
+| Installed software | `apps` | `apps` | |
+| Kernel drivers and modules | `drivers` | `kernelmods` | |
+| Privilege paths | `privesc` | `suid`, `sshkeys` | |
+| Command history | `pshistory` | `bashhistory` | |
+| Script and file indicators | `obfscan`, `indicators`, `motw` | `indicators` | Linux files carry no Mark-of-the-Web |
+| Logs | `eventlogs` | `logs` | |
+| Hashes and timeline | `hashes`, `timeline` | `hashes`, `timeline` | |
+| Remote access tools | `rmm` | none | a Linux remote-access agent is listed by `process` and `services` but not judged |
+| User activity | `useractivity`, `browser`, `prefetch`, `usb`, `rdp` | none | Linux keeps no UserAssist, Prefetch or Jump Lists |
+| Lateral movement and shares | `lateral`, `shares` | none | read from Windows-only stores (SMB shares, WinRM, PsExec traces) |
+| File system artefacts | `fsartifacts`, `deleted`, `shadow`, `mft` | none | NTFS and Volume Shadow Copy structures |
+| Memory and registry hives | `memory`, `hives` (both opt-in) | none | |
+| Firewall | `firewall` | none | Linux saved firewall files (ufw, nftables, iptables) are copied into the report by `indicators` |
+| Containers and package integrity | none | `containers`, `integrity` | Windows has no package manager to verify against |
+
 ## What this says
 
 The collector answers "what is happening on this host now, and what would bring it back

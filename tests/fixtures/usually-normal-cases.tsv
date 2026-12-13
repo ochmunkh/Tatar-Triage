@@ -1,0 +1,41 @@
+# severity	message	expect	note
+# Shared by tests/test-usually-normal.sh and tests/Test-UsuallyNormal.ps1.
+# "Usually normal" is a READING ORDER, not a severity and not a suppression:
+# the finding keeps its severity and stays in findings.json either way. The
+# table mirrors docs/EXPECTED.md, "What a clean machine shows".
+#
+# Both editions must agree on every row. The Linux edition matches with a
+# case-SENSITIVE shell `case`, the Windows one with -match, so a row that
+# passes on one and not the other means the two have drifted apart.
+#
+# --- High is never usually normal, whatever the message says ---------------
+High	Suspicious pattern 'IEX (Invoke-Expression alias)' in C:\Users\x\a.ps1	false	High outranks every shape below
+High	3 kernel modules are out-of-tree or unsigned	false	same message, High severity
+High	sudoers grants NOPASSWD in 90-cloud-init-users	false	same message, High severity
+#
+# --- Linux shapes (docs/EXPECTED.md) ---------------------------------------
+Review	sudoers grants NOPASSWD in 90-cloud-init-users	true	cloud image
+Review	sudoers keeps sudo credentials cached in 10-x	false	a different rule: not on the expected list
+Review	root has authorized_keys (2 keys)	true	cloud server set up with a key
+Review	Kernel module is out-of-tree or unsigned: vboxguest (OE)	true	single module, DKMS vendor driver
+Review	3 kernel modules are out-of-tree or unsigned	true	grouped form of the same rule
+Review	Kernel module was force-loaded: evil (F)	false	force-loaded is not expected
+Review	SUID binary outside standard paths: /opt/VBoxGuestAdditions/VBoxDRMClient	true	product installed under /opt
+Review	2 SUID binaries outside standard paths	true	grouped form of the same rule
+Review	Running process from a deleted binary that its package has since replaced: sshd	true	unattended upgrade
+Review	Running process from a DELETED binary: /tmp/x	false	a deleted binary with no package behind it
+#
+# --- Windows shapes (docs/EXPECTED.md) -------------------------------------
+Review	2 local Administrators member(s) besides the built-in account	true	the set-up account
+Review	Executable or container downloaded from the internet: C:\Users\x\Downloads\a.exe	true	installer in Downloads
+Review	Suspicious pattern 'fromCharCode' in C:\Users\x\dist\index-ab12.js	true	minified bundler output
+Review	304 executable file(s) written to temp/appdata locations in the last 14 days	true	installers unpacking
+Review	Remote access / RMM tool present: AnyDesk	true	someone installed it
+Review	Microsoft Defender detected Trojan:Win32/X and stopped it	true	already quarantined, history
+Review	Microsoft Defender detected Trojan:Win32/X	false	NOT stopped: that is the High variant's wording
+Review	Microsoft Defender detected Trojan:Win32/X; its action is not on record	true	older than 30 days, its 1117 rolled out of the log: history, not a live lead
+#
+# --- deliberately NOT on the list ------------------------------------------
+Review	Enabled local account with NO password required: guestuser	false	a real setting someone has to fix
+Review	COM CLSID registered per-user AND machine-wide: {1234}	false	not an expected shape
+Review	IFEO blocks 13 program(s) from running	false	not an expected shape
