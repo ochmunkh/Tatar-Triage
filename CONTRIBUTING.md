@@ -40,7 +40,7 @@ and read-only on a host that may already be compromised.
    be *read*; it is never required. A module without it says what it could not
    do and carries on — it never skips in silence. Make elevation mandatory and
    the first-responder case disappears, which is the main case.
-5. **Seconds, not minutes.** Every module has a time budget. Anything that could
+5. **Seconds per module, minutes for a full run.** `-Quick` / `--quick` finishes in seconds; `-All` / `--all` took up to 3.5 minutes on the largest machine tested and must stay bounded. Every module has a time budget. Anything that could
    be unbounded — walking a filesystem, recursing, hashing in bulk — is capped by
    depth, count and time, and says so when a cap is hit. "Triage" is a word about
    time: a collector that runs for forty minutes is not triage, whatever it

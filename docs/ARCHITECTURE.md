@@ -44,6 +44,8 @@ Every finding is a single record, identical across platforms:
 
 `id` · `severity` (High/Review) · `category` · `technique[]` (MITRE) · `message` · `detail` · `confidence` (0.7 High · 0.4 Review · 0.95 IOC-confirmed) · `suppressed` · `suppressReason` · `iocMatch` (a boolean; the matched indicator itself is prefixed into `detail` as `IOC match: <indicator> | ...`).
 
+That is the core every version has carried. Later schema versions added evidence and reading fields on top - among them `confidenceReason`, `module`, `collected_at`, `paths[]`, `fingerprint`, `contentHash`, `relatedIds[]` and, in 1.10, `usuallyNormal`; [`schema/findings.schema.json`](../schema/findings.schema.json) is the full list and [Output](OUTPUT.md) explains each.
+
 Suppressed findings stay in the report and JSON with a reason — they are only dropped from the active headline count, never from the record. (On Linux the findings pipeline is delimited with the ASCII Unit Separator `0x1F`, not TAB, because `read` collapses whitespace delimiters and would shift columns on empty fields.)
 
 ### Allowlist engine — signal over noise

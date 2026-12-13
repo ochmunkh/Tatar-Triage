@@ -42,6 +42,8 @@ TATAR бол ижил үүрэгтэй хоёр хувилбар — `Tatar.ps1`
 
 Finding бүр нэг бичлэг бөгөөд платформ хооронд ижил бүтэцтэй: `id` · `severity` (High/Review) · `category` · `technique[]` (MITRE) · `message` · `detail` · `confidence` (0.7 High · 0.4 Review · 0.95 IOC-баталгаажсан) · `suppressed` · `suppressReason` · `iocMatch` (boolean; таарсан индикатор нь `detail`-д `IOC match: <indicator> | ...` хэлбэрээр бичигдэнэ). Suppressed finding нь тайлан болон JSON-д шалтгаантайгаа үлдэнэ — зөвхөн идэвхтэй жагсаалтаас хасагдана, бичлэгээс арилдаггүй.
 
+Энэ нь хувилбар бүрт байсан үндсэн хэсэг. Дараагийн schema хувилбарууд нотолгоо ба уншихад зориулсан талбар нэмсэн: `confidenceReason`, `module`, `collected_at`, `paths[]`, `fingerprint`, `contentHash`, `relatedIds[]`, 1.10-д `usuallyNormal` гэх мэт; бүрэн жагсаалт нь [`schema/findings.schema.json`](../schema/findings.schema.json), тайлбар нь [Гаралт](OUTPUT.mn.md).
+
 ### Allowlist — дуу чимээнээс дохиог ялгах
 
 Мэдэгдэж байгаа цэвэр зүйлсийг зам, Authenticode нийтлэгч (Windows), `dpkg`/`rpm` багц эзэмшил (Linux), эсвэл SHA-256-аар нууна. Цэвэр хост дээр хийсэн нэг run-д 11 finding-ээс **4 нь идэвхтэй, 7 нь suppressed** болсон.
