@@ -33,7 +33,7 @@ TATAR ships as two parity editions — `Tatar.ps1` (Windows, 33 modules) and `li
 
 1. Parse arguments, create the private output folder (a symlink or junction path, or an existing evidence folder, is refused) and the chain of custody.
 2. Detect the runtime environment (virtualization / container / security module).
-3. Run collectors in **order of volatility** (memory · network · process → disk · registry · logs). Each collector writes raw evidence to disk *and* a structured finding in memory.
+3. Run collectors in RFC 3227 **order of volatility** (memory · network · process → disk · registry · logs). Each collector writes raw evidence to disk *and* a structured finding in memory.
 4. The **allowlist engine** suppresses known-good findings — kept for audit, never deleted.
 5. The **IOC engine** annotates known-bad findings, overrides the allowlist, and raises new findings from the collected evidence.
 6. Sort into active vs suppressed, then write `summary.txt` / `summary.json` (with a `moduleStatus[]` per module), `findings.json`, neutralise control and bidi characters in the generated text, and write the SHA-256 manifest and its own digest. `tools/viewer.html` reads the JSON offline.

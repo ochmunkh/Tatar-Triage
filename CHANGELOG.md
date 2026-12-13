@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 ### Documentation
 - **README "Validation at a glance" names the version of each measurement:** 1.17.4 for the tests and stand-ins, 1.17.0 for Atomic Red Team, 1.17.2 for the clean-host count; real systems now 11 (adds the developer workstation, openSUSE, Artix and Manjaro), with 10 faults found and fixed.
 - **The version badge shows the full release (1.17.4, not 1.17)** in all four READMEs; the docs-parity gate now holds it to the full `X.Y.Z` of the collectors.
+- **Stale figures:** `tests/WINDOWS_TEST_PLAN.md` no longer cites the 1.x test count and module total; `docs/ARCHITECTURE.md` names RFC 3227 like its Mongolian twin.
 - **`docs/VALIDATION.md` scope table:** the hosts once marked "(later)" are marked done or, for a domain controller and a domain-joined host, not yet run.
 - **`docs/SECURITY-TESTING.md` cites the CI run of the tagged commit** (`46ad1b2`, v1.17.4) instead of the commit before it.
 

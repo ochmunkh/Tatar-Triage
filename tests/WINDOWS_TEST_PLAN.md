@@ -4,8 +4,8 @@
 
 `Tatar.ps1` is a Windows collector. Most of it can now be exercised on any
 platform — PowerShell 7 runs the script, and `tests/Invoke-Tests.ps1` passes
-**98/98 on Linux** — but a green suite on Linux does **not** mean the collector
-works, because 18 of its 30 modules depend on Windows APIs that are absent
+on Linux — but a green suite on Linux does **not** mean the collector
+works, because most of its 33 modules depend on Windows APIs that are absent
 there. Those modules are proven only on Windows, and this file says exactly how.
 
 Run everything below on Windows before tagging a release.
