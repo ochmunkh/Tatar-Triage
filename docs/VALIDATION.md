@@ -312,7 +312,7 @@ The Defender check cannot be tried in the Sandbox, where Defender does not run. 
 workstation it read 300 detection events (the cap) and named the threats and paths Defender had
 quarantined, with the action taken; the 7045 rule matched none of the 65 services installed there. On a second test workstation, 300 detection events made 97 threats: 88 that Defender had stopped, now Review, and 9 it had not (7 with no action event, 2 whose action failed), now High and listed first. Before 1.17.1 all ten findings there were stopped ones.
 
-## Pilot on real machines (1.17.3)
+## Pilot on real machines (1.17.3, fixed in 1.17.4)
 
 Runs on machines in ordinary use, each once as the logged-on user and once elevated. Every run finished without an error in one to two minutes. They found three faults, fixed after this round: Java 8's `{CAFEEFAC-...}` CLSIDs registered in HKCU as well as HKLM with the same server raised thousands of High findings because the COM hijack rule did not compare the two; the `IEX` pattern matched inside a longer identifier in a game's JavaScript; and IFEO entries that block a program were described as launching one.
 
