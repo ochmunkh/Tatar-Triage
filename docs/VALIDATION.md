@@ -83,6 +83,8 @@ A host passes when all of these hold:
 
 ## Results
 
+The sections after this table are dated rounds. Each records what the version it names did and is kept as it was, not rewritten for later versions; the current figures are in the README's *Validation at a glance* and in [Tested on](TESTED.md).
+
 One row per host and run. Keep the raw `summary.json` and `tatar.log` of each
 run; they are the evidence for the row.
 
@@ -97,6 +99,10 @@ run; they are the evidence for the row.
 | 2026-11-18 | Kali Rolling 6.19, VirtualBox VM | Linux 1.9.0 | not root | 0 | 28 s | 0 findings | Journal extracts present; `btmp`, `/etc/shadow`, `/etc/sudoers` named as limitations in `summary.json`; manifest verifies; found: the run's own scratch directory appeared in `timeline.csv` (fixed, unreleased) |
 | 2026-11-18 | same host | Linux 1.9.0 | root | 0 | 27 s | 0 findings | Journal extracts present, SUID/SGID listed, 78 binaries hashed; SUID walk 18 s of 27 s (cold disk) |
 | 2026-11-18 | Windows 11 Pro 10.0.26300, physical developer workstation | Windows 1.9.0 | not elevated | 0 | 80 s | 34 findings: 18 `obfscan` (the collector's own tests, installer copies, third-party scripts: expected), 8 `useractivity` (own build scripts: expected; two MUICache entries for an `xmrig` miner `.bat` that is no longer on disk and one for a Nexpose service script: left to the owner to confirm), 2 `motw`, 2 `rmm` (AnyDesk from an earlier test), 1 hosts file (own anti-phishing entries), 1 `indicators` (29,202 executables under Temp from a .NET single-file app), 2 `users` (an account with no password-required flag; Administrators member) | 0 errors, all modules `ok`. Gaps named: prefetch, shadow copies, other users' activity. Slowest: `obfscan` 31 s, `indicators` 27 s (fixed after this run, unreleased) |
+| 2026-12-13 | Artix Linux 2024 (OpenRC, no systemd), kernel 6.10.6, VirtualBox VM | Linux 1.17.4 | not root, `--quick` | 0 | 3 s | 0 findings | `indicators` reported as AccessDenied, not as clean |
+| 2026-12-13 | same host | Linux 1.17.4 | root, `--all` | 0 | 11 s | 1 finding, usually normal (`%wheel NOPASSWD` from the image) | pacman packages listed (`apps` failed on 1.17.3); `logs` NotAvailable: no auditd, syslog or persistent journal on the image |
+| 2026-12-13 | Manjaro 22, kernel 6.1.1, VirtualBox VM | Linux 1.17.4 | not root, `--quick` | 0 | 3 s | 0 findings | `indicators` AccessDenied |
+| 2026-12-13 | same host | Linux 1.17.4 | root, `--all` | 0 | 13 s | 2 findings, both usually normal (`%wheel NOPASSWD`, VirtualBox SUID helper) | All 18 modules finished; pacman packages listed |
 
 ## Technique-injection round (1.10.0)
 

@@ -67,7 +67,7 @@ Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next
 
 ## What you get
 
-- **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.10`).
+- **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.10`). The summary puts first what needs attention, groups what a clean machine usually shows anyway (kept, never hidden), lists findings with a timestamp in UTC order, and ends with what could not be checked and why, so an empty section is never mistaken for a clean host ([Output](docs/OUTPUT.md)).
 - **Minutes, not hours.** A full run took 10 seconds to a minute on the Linux systems tested and 25 seconds to 3.5 minutes on Windows, the longest on a developer workstation with large project folders; `-Quick` takes seconds ([Tested on](docs/TESTED.md)).
 - **Read-only first.** Heavy or destructive actions (memory dump, hive save, full EVTX) are off unless you switch them on. It never extracts or decrypts passwords.
 - **Standard user, offline, AV-safe.** No network calls, no obfuscation, no AV/AMSI bypass. Actions an EDR can notice (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) are off unless you ask. [What it does and does not do on a live host](docs/AV-SAFETY.md).

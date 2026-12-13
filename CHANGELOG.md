@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - **The version badge shows the full release (1.17.4, not 1.17)** in all four READMEs; the docs-parity gate now holds it to the full `X.Y.Z` of the collectors.
 - **`docs/ARCHITECTURE` (EN/MN) names the finding fields later schema versions added** (`fingerprint`, `contentHash`, `relatedIds[]`, `usuallyNormal` and the evidence fields) and points to the schema for the full list.
 - **README validation table:** the 45-of-50 line counts the original 50 stand-ins, apart from W50–W52; the developer workstation is named as Windows. `CONTRIBUTING.md` separates the per-module budget (seconds) from a full run (bounded minutes).
+- **`docs/VALIDATION.md` Results table** gains the 1.17.4 Artix and Manjaro runs (it had stopped at 1.9.0) and says that the dated rounds below it are records of the version they name. **README (EN/MN)** says in one sentence what the 1.10 summary shows: attention first, usually normal grouped, timed findings, what could not be checked.
 - **Stale figures:** `tests/WINDOWS_TEST_PLAN.md` no longer cites the 1.x test count and module total; `docs/ARCHITECTURE.md` names RFC 3227 like its Mongolian twin.
 - **`docs/VALIDATION.md` scope table:** the hosts once marked "(later)" are marked done or, for a domain controller and a domain-joined host, not yet run.
 - **`docs/SECURITY-TESTING.md` cites the CI run of the tagged commit** (`46ad1b2`, v1.17.4) instead of the commit before it.
