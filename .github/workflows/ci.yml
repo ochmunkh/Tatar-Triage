@@ -256,6 +256,8 @@ jobs:
         run: |
           pwsh -File ./Tatar.ps1 -Modules sysinfo,users,process,persistence -Silent -OutputPath "$env:TEMP\tt"
           "Collector exit code: $LASTEXITCODE"
+          # 0 = clean, 2 = finished with module errors; anything else is fatal.
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
           $d = (Get-ChildItem "$env:TEMP\tt" -Directory | Select-Object -First 1).FullName
           foreach ($f in 'summary.json','findings.json') {
             $fp = Join-Path $d $f
@@ -294,6 +296,8 @@ jobs:
         run: |
           pwsh -File ./Tatar.ps1 -Modules sysinfo,users,process,persistence,hashes -Silent -Allowlist ./allowlist.sample.json -IOCFile ./ioc.sample.json -OutputPath "$env:TEMP\tt2"
           "Collector exit code: $LASTEXITCODE"
+          # 0 = clean, 2 = finished with module errors; anything else is fatal.
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
           $d = (Get-ChildItem "$env:TEMP\tt2" -Directory | Select-Object -First 1).FullName
           $s = Get-Content (Join-Path $d 'summary.json') -Raw | ConvertFrom-Json
           # schemaVersion is NOT checked against a literal here. It was, and that
@@ -519,6 +523,8 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./Tatar.ps1 -Modules sysinfo,users,process,persistence -Silent -OutputPath "$env:TEMP\tt51"
           "Collector exit code: $LASTEXITCODE"
+          # 0 = clean, 2 = finished with module errors; anything else is fatal.
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
           $d = (Get-ChildItem "$env:TEMP\tt51" -Directory | Select-Object -First 1).FullName
           foreach ($f in 'summary.json','findings.json') {
             $fp = Join-Path $d $f
@@ -562,6 +568,8 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./Tatar.ps1 -Modules sysinfo,users,process,persistence,hashes -Silent -Allowlist ./allowlist.sample.json -IOCFile ./ioc.sample.json -OutputPath "$env:TEMP\tt51b"
           "Collector exit code: $LASTEXITCODE"
+          # 0 = clean, 2 = finished with module errors; anything else is fatal.
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
           $d = (Get-ChildItem "$env:TEMP\tt51b" -Directory | Select-Object -First 1).FullName
           python .github/scripts/validate_summary.py (Join-Path $d 'summary.json')  schema/summary.schema.json
           python .github/scripts/validate_summary.py (Join-Path $d 'findings.json') schema/findings.schema.json
