@@ -100,7 +100,7 @@ The folder holds sensitive information about the examined host. Treat it as conf
 2. Check the manifest before you start and after you finish. Check the manifest itself against its digest. `tatar.log` is not in the manifest on purpose.
 3. Record the time yourself. `chain_of_custody.txt` gives the time zone and says the host clock was not compared with an outside time source, because the tool is offline. Note the difference between the host clock and a reliable clock when you collect.
 4. Encrypt the folder or the archive at rest and in transit. The tool hashes and compresses (`-Compress`) but does not encrypt. Keep the key apart from the data.
-5. Write to an external drive and do not leave a copy on the examined host.
+5. Write to an external drive and do not leave a copy on the examined host. Format it NTFS (Windows) or ext4/XFS (Linux): on FAT32 or exFAT the evidence folder cannot be made private, and the run says so.
 6. Hand over the folder and its digest by separate channels. The receiver checks the digest first, and you keep a note of who received it and when.
 7. Read the "not collected" part of `tatar.log` before you say a host is clean.
 

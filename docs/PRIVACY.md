@@ -39,7 +39,7 @@ An evidence folder from a real host contains personal data: the names of the peo
 
 ## Where the folder goes and who can read it
 
-- The collector writes only to the output path you give. On Windows the folder is made private to SYSTEM, Administrators and the collecting user; on Linux it is mode 0700.
+- The collector writes only to the output path you give. On Windows the folder is made private to SYSTEM, Administrators and the collecting user; on Linux it is mode 0700. That needs a file system with permissions: FAT32 and exFAT, the usual format of a USB stick, have none, so there the folder stays readable by every user of the machine. The run says so (console, `tatar.log`, and the run limitations in `summary.txt` / `summary.json`); format the evidence drive NTFS (Windows) or ext4/XFS (Linux), or encrypt the folder after collection.
 - Write it to external media where you can, and do not leave a copy on the examined host.
 - Move it encrypted and only to people who are authorised to see it. `manifest_sha256.txt` lets the receiver confirm nothing changed on the way.
 
