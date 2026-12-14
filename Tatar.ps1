@@ -1659,6 +1659,18 @@ function Write-JsonNoBom {
 function New-SubDir { param([string]$Name) $p = Join-Path $script:OutDir $Name; New-Item -ItemType Directory -Force -Path $p | Out-Null; return $p }
 
 # Safe test: never throw on access-denied
+# Whether the evidence folder could be made private, as a note or ''. Pure, so
+# it is tested without a FAT32 stick: FAT and exFAT have no access control
+# list at all, and a Set-Acl that threw (a network share, an odd driver) means
+# the folder kept whatever access it inherited.
+function Get-EvidencePrivacyNote {
+    param([string]$FileSystem, [string]$AclError)
+    $fat = $FileSystem -match '^(FAT|FAT12|FAT16|FAT32|exFAT)$'
+    if (-not $fat -and -not $AclError) { return '' }
+    $where = if ($FileSystem) { " on this $FileSystem volume" } else { '' }
+    $why   = if ($fat) { "$FileSystem has no access control list" } else { $AclError }
+    return ("the evidence folder could NOT be made private{0} ({1}): other users of this computer can read the collected evidence; collect to an NTFS drive, or encrypt the folder after collection" -f $where, $why)
+}
 function Test-PathSafe { param([string]$Path) try { return [bool](Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue) } catch { return $false } }
 function Copy-Safe {
     param([string]$Src, [string]$Dst)
@@ -5383,7 +5395,11 @@ try {
         $acl.SetAccessRuleProtection($true, $false)
         foreach ($sid in @('S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)) { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))) }
         Set-Acl -LiteralPath $script:OutDir -AclObject $acl -ErrorAction Stop
-    } catch { }
+    } catch { $script:EvidenceNotPrivate = $_.Exception.Message }
+    # FAT32 and exFAT have no access control list at all: the folder above
+    # cannot be private there, and this used to go unsaid. USB sticks are
+    # mostly formatted that way. Note it once the log exists (below).
+    $script:OutFs = try { ([IO.DriveInfo]([IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $script:OutDir).Path))).DriveFormat } catch { '' }
 } catch {
     if (-not $Silent) { Write-Host "[x] FATAL: cannot create output directory ${script:OutDir}: $_" -ForegroundColor Red }
     exit 1
@@ -5446,6 +5462,11 @@ foreach ($spec in @(@{ Name = 'Allowlist'; Path = $Allowlist }, @{ Name = 'IOC f
         Write-Console ("    It will NOT be applied. Fix the path and re-run.") 'Red'
         Add-Err ("{0} not readable, so it was NOT applied: {1}" -f $spec.Name, $spec.Path)
     }
+}
+$privNote = Get-EvidencePrivacyNote -FileSystem $script:OutFs -AclError $script:EvidenceNotPrivate
+if ($privNote) {
+    Write-Console '[!] Evidence folder is NOT private. Prefer an NTFS drive or encrypt it afterwards.' 'Red'
+    Add-Note $privNote
 }
 
 # Same class of quiet no-op: an unknown option was a console-only warning, which

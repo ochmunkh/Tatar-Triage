@@ -3142,6 +3142,20 @@ execlog "INFO" "$TOOL_DISPLAY v$VERSION starting on $HOSTN as $(id -un) (root=$I
 execlog "INFO" "CaseId='$CASE_ID' Examiner='$EXAMINER' OutDir=$OUTDIR"
 execlog "INFO" "Modules selected: $TO_RUN"
 [ "$IS_ROOT" = false ] && add_note "Not running as root: every module that needs privilege collected less than its section header claims."
+# Evidence is private (umask 077, chmod go-rwx). A FAT32/exFAT stick takes its
+# permissions from the mount options instead, and chmod there fails or does
+# nothing - silently, because its errors go to /dev/null. Check what the folder
+# really is, and say so when it is readable by others: it holds command lines,
+# accounts and browser metadata.
+chmod go-rwx "$OUTDIR" 2>/dev/null
+_perm="$(stat -c %a "$OUTDIR" 2>/dev/null)"
+_fs="$(stat -f -c %T "$OUTDIR" 2>/dev/null)"
+case "$_perm" in
+    ''|*00) ;;
+    *)  add_note "the evidence folder could NOT be made private${_fs:+ on this $_fs volume} (mode $_perm): other users of this machine can read the collected evidence; collect to an ext4 or XFS drive, or encrypt the folder after collection"
+        c_out "[!] Evidence folder is NOT private (mode $_perm${_fs:+, $_fs}). Prefer an ext4/XFS drive or encrypt it afterwards." ;;
+esac
+unset _perm _fs
 
 {
     echo "$TOOL_DISPLAY v$VERSION - Collection Report"

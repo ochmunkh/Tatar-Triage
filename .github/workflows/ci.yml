@@ -156,6 +156,8 @@ jobs:
         run: bash tests/test-hosts-kind.sh
       - name: Timed findings unit tests (summary.txt, oldest first)
         run: bash tests/test-timed-findings.sh
+      - name: Evidence folder privacy (a FAT/exFAT-like volume is named, not passed in silence)
+        run: bash tests/test-evidence-private.sh
 
       # Failed SSH passwords counted per source, from auth.log or the journal.
       - name: SSH password-guess unit tests
@@ -419,6 +421,9 @@ jobs:
       - name: Finding time unit tests
         shell: pwsh
         run: pwsh -File tests/Test-FindingTime.ps1
+      - name: Evidence folder privacy unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-EvidencePrivacy.ps1
       - name: Obfuscation scan unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ObfScan.ps1
@@ -657,6 +662,9 @@ jobs:
       - name: Finding time unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-FindingTime.ps1
+      - name: Evidence folder privacy unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-EvidencePrivacy.ps1
       - name: Obfuscation scan unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ObfScan.ps1
