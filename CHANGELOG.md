@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.6] — 2026-12-14
+
 ### Fixed
 - **An evidence folder that could not be made private is now reported (both editions).** The folder is locked to SYSTEM, Administrators and the collecting user (Windows) or mode 0700 (Linux). On FAT32 or exFAT, the usual format of a USB stick, there are no permissions to set, and a failed `Set-Acl` was swallowed by an empty `catch` and a failed `chmod` sent to `/dev/null`: the folder stayed readable by every user and nothing said so. Windows now reads the volume's file system and keeps the `Set-Acl` error; Linux checks the folder's real mode after `chmod`. Either case is a console warning and a run limitation in `tatar.log`, `summary.txt` and `summary.json`. Tests: `tests/Test-EvidencePrivacy.ps1`, `tests/test-evidence-private.sh` (a stat double for a vfat mount).
 
