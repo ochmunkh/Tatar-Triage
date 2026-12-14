@@ -314,6 +314,25 @@ jobs:
           python .github/scripts/validate_summary.py (Join-Path $d 'findings.json') schema/findings.schema.json
           "OK: allowlist/ioc run; version=$($s.version) active=$($s.activeFindingsCount) suppressed=$($s.suppressedCount)"
 
+      # An evidence folder named like a case ('Evidence [IR-1]') is a wildcard to
+      # every cmdlet given -Path. 1.17.4 read the IOC feed and walked the output
+      # folder that way, and the summary failed outright. Both paths here carry
+      # brackets; the run must finish, write its summary and apply the feed.
+      - name: Output and IOC paths with brackets
+        shell: pwsh
+        run: |
+          $b = Join-Path $env:TEMP 'Evidence [IR-1]'
+          New-Item -ItemType Directory -Path $b -Force | Out-Null
+          Copy-Item -LiteralPath ./ioc.sample.json -Destination (Join-Path $b 'ioc [feed].json')
+          pwsh -File ./Tatar.ps1 -Modules sysinfo,network -Silent -IOCFile (Join-Path $b 'ioc [feed].json') -OutputPath (Join-Path $b 'out')
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
+          $d = (Get-ChildItem -LiteralPath (Join-Path $b 'out') -Directory | Select-Object -First 1).FullName
+          $log = Get-Content -LiteralPath (Join-Path $d 'tatar.log') -Raw
+          if ($log -match 'Summary failed') { throw 'the summary failed on a bracketed path' }
+          if ($log -notmatch 'IOC matching: \d+ findings total after Pass B') { throw 'the IOC feed was not applied on a bracketed path' }
+          if (-not (Test-Path -LiteralPath (Join-Path $d 'summary.json'))) { throw 'summary.json missing' }
+          'OK: bracketed output and feed paths'
+
       - name: IOC boundary unit tests
         shell: pwsh
         run: pwsh -File tests/Test-IocBoundary.ps1

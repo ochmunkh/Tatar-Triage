@@ -95,7 +95,7 @@
 $ErrorActionPreference = 'Continue'
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.17.4'
+$script:ToolVersion = '1.17.5'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -1753,9 +1753,9 @@ function Collect-Memory {
     if (-not (Test-PathSafe $tool)) { Add-Report 'winpmem.exe not in tools\. Skipping.'; Add-Note 'memory was NOT captured: tools\winpmem.exe is not present'; return }
     $img = Join-Path $script:OutDir 'memory.raw'
     Invoke-Ext -File $tool -Arguments @('--output', $img, '--format', 'raw') -OutFile (Join-Path $script:OutDir 'winpmem_log.txt')
-    if ((Test-PathSafe $img) -and ((Get-Item $img -ErrorAction SilentlyContinue).Length -gt 0)) {
+    if ((Test-PathSafe $img) -and ((Get-Item -LiteralPath $img -ErrorAction SilentlyContinue).Length -gt 0)) {
         (Get-FileHash -LiteralPath $img -Algorithm SHA256).Hash | Out-FileNoBom (Join-Path $script:OutDir 'memory.raw.sha256.txt')
-        Add-Report ("Memory image captured: {0:N0} bytes." -f (Get-Item $img).Length)
+        Add-Report ("Memory image captured: {0:N0} bytes." -f (Get-Item -LiteralPath $img).Length)
     } else {
         Add-Err 'winpmem produced no/empty image - on Win10/11 with HVCI / Core Isolation / Memory Integrity the driver is commonly blocked. Check winpmem_log.txt; use a signed acquisition tool or disable VBS on the forensic host.'
     }
@@ -4265,9 +4265,9 @@ function Write-Summary {
         } catch { Add-Err "Allowlist failed: $_" }
     }
     # ---- IOC matching (known-bad OVERRIDES the allowlist) ----
-    if ($IOCFile -and (Test-Path $IOCFile)) {
+    if ($IOCFile -and (Test-Path -LiteralPath $IOCFile)) {
         try {
-            $ioc       = Get-Content $IOCFile -Raw | ConvertFrom-Json
+            $ioc       = Get-Content -LiteralPath $IOCFile -Raw | ConvertFrom-Json
             # foreach statements, not pipelines: a feed can hold hundreds of thousands of entries
             $iocHashes = New-Object 'System.Collections.Generic.List[string]'
             foreach ($x in @($ioc.hashes)) { $v = "$x".ToLower(); if ($v) { $iocHashes.Add($v) } }
@@ -4327,7 +4327,9 @@ function Write-Summary {
             $iocFiles = @(@($ioc.filenames) | Where-Object { $_ })
 
             # Pass B: raise new findings for IOCs seen anywhere in collected artifacts.
-            $scan = @(Get-ChildItem -Path $script:OutDir -Recurse -File -Include *.txt,*.csv,*.log -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'summary.txt' })
+            # -LiteralPath: an evidence folder such as 'E:\Evidence [IR-1]' is not a wildcard.
+            # -Include does not filter a -LiteralPath walk, so the extensions are matched here.
+            $scan = @(Get-ChildItem -LiteralPath $script:OutDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.txt','.csv','.log' -and $_.Name -ne 'summary.txt' })
             # Each file is read once and every indicator looked up in it, instead
             # of every file being read again for every indicator. The first line
             # that holds an indicator, in file order, is the one reported - the

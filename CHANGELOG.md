@@ -6,7 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.5] — 2026-12-14
+
 ### Fixed
+- **An evidence folder or IOC feed whose path holds `[` or `]` no longer breaks the run (Windows).** The IOC step read the feed with `Test-Path` / `Get-Content` and walked the output folder with `Get-ChildItem -Path`, all of which treat brackets as a wildcard: with `-OutputPath 'E:\Evidence [IR-1]'` or a feed named like that, the summary failed outright (`Summary failed: ... wildcard character pattern is not valid`, exit 2) and no `summary.json` was written. All three now use `-LiteralPath`, as does the memory-image size check. A CI step runs the collector with both paths bracketed and requires the summary and the feed to go through. The Linux edition was checked the same way and was not affected.
 - **CI: a fatal collector exit fails the build on Windows too.** The four PowerShell 7 and 5.1 smoke and allowlist/IOC runs printed `$LASTEXITCODE` and went on; they now accept only 0 and 2, as the 32-bit run already did.
 - **CI: a fatal Linux collector exit fails the build.** The two Linux smoke runs ended in `|| true`, so exit 1 (a fatal or usage error) passed as long as an earlier `summary.json` happened to exist. Exit 0 and 2 (finished with module errors, normal without root) are accepted; anything else fails.
 
