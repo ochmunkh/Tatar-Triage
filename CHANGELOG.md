@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.8] — 2026-12-15
+
 ### Documentation
 - **`docs/THREATS.md` (EN/MN): what the tool finds, by threat type.** Trojans, user-executed lures (ClickFix), RATs, persistence, defense impairment, brute force, accounts, privilege-escalation exposure, lateral movement and name-resolution tampering are in scope; fileless attacks, credential theft, C2 and botnets, ransomware, cryptominers, rootkits, keyloggers and model supply-chain are partial, each with the reason; scanning, removal, real-time monitoring, memory and disk forensics, traffic capture and fleet work are out of scope, with the tool to use instead. A threat missing from the findings is not evidence that it is absent. Linked from both READMEs. The docs-parity gate checks that every module named there exists and that both languages name the same ones.
 
