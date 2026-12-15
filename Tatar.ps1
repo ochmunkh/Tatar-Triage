@@ -852,7 +852,7 @@ function Get-FilesByExtension {
     # files), and a standard-user run has no time to spare on it. Same
     # semantics as -Include: case-insensitive, hidden and system files are not
     # listed unless the caller asks for them.
-    # Walked by Get-FilesFast since 1.17.8, so it is bounded by time like the
+    # Walked by Get-FilesFast, so it is bounded by time like the
     # other walks (a temp folder on a machine in ordinary use held 20 000
     # executables); hidden and system files are still left out, as before.
     param([string]$Path, [string[]]$Extension, [datetime]$Since = [datetime]::MinValue, [double]$BudgetSeconds = 0)
