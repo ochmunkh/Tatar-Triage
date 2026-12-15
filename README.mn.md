@@ -140,6 +140,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 | [Мэдэгдсэн malware-ийн feed](docs/IOC-FEEDS.mn.md) | Мэдэгдсэн malware-ийг офлайнаар таних: feed юуг барьдаг, хэр том байж болох, хэрхэн бэлдэх |
 | [Аюулгүй байдлын загвар](docs/SECURITY-MODEL.mn.md) | Юуг амладаг, амладаггүй, итгэлийн хил, өөрөө хэрхэн шалгах |
 | [Цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md) | Халдлагагүй машины гаргадаг Review finding, тэдгээрийг хэрхэн батлах, нуух |
+| [Аюулын төрлөөр юу илрүүлдэг вэ](docs/THREATS.mn.md) | Trojan, RAT, ClickFix, persistence, ransomware, rootkit гэх мэт: илрүүлдэг, хэсэгчлэн эсвэл зорилгогүй, холбогдох модуль, юуг харж чадахгүй |
 | [Хувийн мэдээлэл ба хадгалалт](docs/PRIVACY.mn.md) | Гаралтын аль нь хувийн мэдээлэл, бага цуглуулах, хаана очих, хэр удаан хадгалах |
 | [Алхам алхмаар](docs/WALKTHROUGH.mn.md) · [Playbook](docs/PLAYBOOKS.mn.md) · [Тайлан](docs/REPORTING.mn.md) | Анхны шинжилгээ, finding бүртэй юу хийх, finding-ийг тайланд хэрхэн оруулах |
 | [Linux хувилбар](linux/README.mn.md) | Bash цуглуулагч тусдаа |

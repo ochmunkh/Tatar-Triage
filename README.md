@@ -138,6 +138,7 @@ Measured on 1.17.4 unless a row names an earlier version. These are lab and test
 | [Feeds of known malware](docs/IOC-FEEDS.md) | Recognise known malware offline: what a feed catches, how large it can be, how to prepare one |
 | [Security model](docs/SECURITY-MODEL.md) | What it promises and does not, trust boundaries, how to check it yourself |
 | [What a clean machine shows](docs/EXPECTED.md) | The Review findings an unattacked machine raises, and how to confirm and quiet them |
+| [What it finds, by threat type](docs/THREATS.md) | Trojans, RATs, ClickFix, persistence, ransomware, rootkits and more: in scope, partial or out of scope, with the modules involved and what each cannot see |
 | [Personal data and retention](docs/PRIVACY.md) | What in the output is personal data, collecting less, where it goes, how long to keep it |
 | [Walkthrough](docs/WALKTHROUGH.md) · [Playbooks](docs/PLAYBOOKS.md) · [Reporting](docs/REPORTING.md) | A first investigation, what to do with each finding, how to carry findings into a report |
 | [Linux edition](linux/README.md) | The Bash collector on its own |

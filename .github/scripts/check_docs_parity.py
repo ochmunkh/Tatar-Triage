@@ -616,6 +616,31 @@ def main(argv):
                 fail("docs/MITRE_ATTACK.md 'By tactic (Linux)': module(s) in neither the "
                      "findings table nor the evidence-only list: %s" % ", ".join(absent))
 
+    # docs/THREATS.md (EN/MN): every module named in the Modules column of the
+    # in-scope and partial tables is a real module of either edition, and both
+    # languages name the same ones row for row. A threat must never be shown
+    # as covered by a module that does not exist.
+    for rel in ("docs/THREATS.md", "docs/THREATS.mn.md"):
+        try:
+            th = read(root, rel)
+        except Exception:
+            fail("%s is missing" % rel)
+            continue
+        rows = re.findall(r"^\|[^|\n]+\|((?:\s*`[a-z0-9]+`)+)\s*\|", th, re.M)
+        if not rows:
+            fail("%s: no Modules column found" % rel)
+        for cell in rows:
+            for m in re.findall(r"`([a-z0-9]+)`", cell):
+                if m not in win and m not in lin:
+                    fail("%s: the Modules column names `%s`, which neither collector has" % (rel, m))
+    try:
+        th_en = re.findall(r"^\|[^|\n]+\|((?:\s*`[a-z0-9]+`)+)\s*\|", read(root, "docs/THREATS.md"), re.M)
+        th_mn = re.findall(r"^\|[^|\n]+\|((?:\s*`[a-z0-9]+`)+)\s*\|", read(root, "docs/THREATS.mn.md"), re.M)
+        if [c.split() for c in th_en] != [c.split() for c in th_mn]:
+            fail("docs/THREATS.md and docs/THREATS.mn.md name different modules in their Modules columns")
+    except Exception:
+        pass
+
     if FAILURES:
         for f in FAILURES:
             sys.stderr.write("FAIL  %s\n" % f)
