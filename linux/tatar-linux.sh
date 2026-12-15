@@ -1849,7 +1849,10 @@ m_suid() {
     # ONE walk of the file system, not two: the walk is what takes the time, and a
     # host with a large tree paid for it twice. Only the matching files are stat'ed.
     local all mode path list="" sgid=""
-    all=$(find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec stat -c '%a %n' {} + 2>/dev/null)
+    # Bounded by time: on a large server one walk of / can take minutes, and
+    # a triage run must not. What was found before the limit is still judged.
+    all=$(bounded 60 find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec stat -c '%a %n' {} + 2>/dev/null)
+    [ "$?" = 124 ] && add_note "the SUID/SGID walk of / stopped after 60 seconds: files it had not reached were not checked"
     while IFS=' ' read -r mode path; do
         [ -n "$path" ] || continue
         case "$mode" in *[!0-7]*) continue ;; esac
@@ -2127,7 +2130,8 @@ m_indicators() {
         [ -d "$d" ] || continue
         # one find per directory, not two: the report listing, the counter and
         # the finding detail all come from the same result set.
-        tl="$(find "$d" -xdev -type f -perm -111 ! -path "$OUTPUT_BASE/*" ! -path "$OUTDIR/*" ! -path "$TATAR_TMP/*" 2>/dev/null)"
+        tl="$(bounded 30 find "$d" -xdev -type f -perm -111 ! -path "$OUTPUT_BASE/*" ! -path "$OUTDIR/*" ! -path "$TATAR_TMP/*" 2>/dev/null)"
+        [ "$?" = 124 ] && add_note "the executable walk of $d stopped after 30 seconds: the count is a lower bound"
         [ -n "$tl" ] || continue
         printf '%s\n' "$tl" >> "$REPORT"
         tc=$((tc + $(printf '%s\n' "$tl" | grep -c '^/')))
@@ -2163,15 +2167,19 @@ m_indicators() {
     # Downloads and Desktop: three folder levels deep, without build output
     # and package trees (as the Windows edition). Model caches: all of it.
     if [ "${#uroots[@]}" -gt 0 ]; then
-        acand="$(find "${uroots[@]}" -xdev -maxdepth 4 -type d \( -name node_modules -o -name .git -o -name target -o -name build -o -name dist \
+        acand="$(bounded 30 find "${uroots[@]}" -xdev -maxdepth 4 -type d \( -name node_modules -o -name .git -o -name target -o -name build -o -name dist \
                  -o -name .venv -o -name venv -o -name site-packages -o -name __pycache__ \) -prune -o -type f \( -iname '*.gguf' -o -iname '*.pt' \
                  -o -iname '*.pth' -o -iname '*.bin' -o -iname '*.ckpt' -o -iname '*.pkl' -o -iname '*.pickle' -o -iname '*.joblib' \
                  -o -name 'tokenizer_config.json' -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' \) -print 2>/dev/null)"
+        [ "$?" = 124 ] && add_note "the walk of Downloads and Desktop for model files stopped after 30 seconds: folders it had not reached were not checked"
     fi
     if [ "${#croots[@]}" -gt 0 ]; then
-        acand="$(printf '%s\n%s\n' "$acand" "$(find "${croots[@]}" -xdev -type f \( -iname '*.gguf' -o -iname '*.pt' -o -iname '*.pth' -o -iname '*.bin' \
+        local cfound
+        cfound="$(bounded 30 find "${croots[@]}" -xdev -type f \( -iname '*.gguf' -o -iname '*.pt' -o -iname '*.pth' -o -iname '*.bin' \
                  -o -iname '*.ckpt' -o -iname '*.pkl' -o -iname '*.pickle' -o -iname '*.joblib' -o -name 'tokenizer_config.json' \
-                 -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' -o -name 'sha256[-:]*' \) 2>/dev/null)")"
+                 -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' -o -name 'sha256[-:]*' \) 2>/dev/null)"
+        [ "$?" = 124 ] && add_note "the walk of the model caches stopped after 30 seconds: models it had not reached were not checked"
+        acand="$(printf '%s\n%s\n' "$acand" "$cfound")"
     fi
     acand="$(printf '%s\n' "$acand" | grep '^/' | sort -u)"
     # NEWEST FIRST, as the Windows edition orders the same scan. sort -u above
