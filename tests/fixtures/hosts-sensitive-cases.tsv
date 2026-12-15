@@ -1,0 +1,11 @@
+# line<TAB>sensitive names (space-separated), as both editions must return them
+127.0.0.1 api.esign.gov.mn	api.esign.gov.mn
+0.0.0.0 ads.example.com	
+203.0.113.9 www.mybank.example	www.mybank.example
+203.0.113.9 portal.gov.uk login.example.org	portal.gov.uk
+10.0.0.5 intranet.army.mil	intranet.army.mil
+127.0.0.1 e-sign.example.com tracker.example.com	e-sign.example.com
+127.0.0.1 government-news.example.com	
+127.0.0.1 example.gov # comment bank.example	example.gov
+# 127.0.0.1 bank.example	
+127.0.0.1	

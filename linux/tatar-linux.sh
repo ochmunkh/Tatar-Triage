@@ -956,6 +956,15 @@ EOF
     printf '%s' "$s"
 }
 
+hosts_sensitive() {  # hosts_sensitive LINE -> the government/military/bank/e-signature names on it, space-separated
+    # An ad blocker has no reason to touch these: blocking one stops a signing
+    # client's or a bank's checks, and redirecting one puts another server
+    # behind the real name. Twin of Get-HostsSensitiveName (Tatar.ps1); both
+    # are held to tests/fixtures/hosts-sensitive-cases.tsv.
+    printf '%s\n' "$1" | sed 's/#.*//' | awk '{for (i = 2; i <= NF; i++) print $i}' \
+        | sed 's/[^A-Za-z0-9._-]//g' \
+        | grep -E -i '((^|\.)(gov|mil)(\.[a-z]{2,3})?$|bank|e-?sign)' | tr '\n' ' ' | sed 's/ $//'
+}
 hosts_is_default() {  # hosts_is_default LINE OWNNAME -> exit 0 if LINE is a stock entry
     # A line is stock only if its ADDRESS is one of the well-known ones AND
     # every name on it is a name that address ships with. The previous test was
@@ -1461,11 +1470,16 @@ m_network() {
         # Two passes so redirects are named FIRST: a line pointing a name at
         # a routable address is the one worth a look, and it was being read
         # after fifty ad-blocker entries that only stop a name resolving.
-        local hred=0 hblk=0 hk
+        local hred=0 hblk=0 hk hsn hsens="" hsensn=0 hsensred=0
         while IFS= read -r hl || [ -n "$hl" ]; do
             hosts_is_default "$hl" "$hown" && continue
             hx=$((hx+1))
             hk="$(hosts_entry_kind "$hl")"
+            hsn="$(hosts_sensitive "$hl")"
+            if [ -n "$hsn" ]; then
+                for _n in $hsn; do hsensn=$((hsensn+1)); [ "$hsensn" -le 5 ] && hsens="${hsens:+$hsens, }$_n"; done
+                [ "$hk" = redirect ] && hsensred=1
+            fi
             if [ "$hk" = redirect ]; then
                 hred=$((hred+1))
                 if [ "$hn" -lt 5 ]; then hsum="${hsum:+$hsum ; }$(hosts_entry "$hl")"; hn=$((hn+1)); fi
@@ -1482,7 +1496,12 @@ m_network() {
             done < /etc/hosts
         fi
         if [ "$hx" -gt 0 ]; then
-            add_finding "Review" "network" "/etc/hosts has $hx custom entries ($hred redirect to a routable address, $hblk only block a name)" "First $hn of $hx, redirects first: $hsum | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review /etc/hosts in report."
+            # A government, bank or e-signature name is named on its own, and a
+            # redirect of one is High: that is a phishing page behind the real name.
+            local hsev=Review hstxt=""
+            [ "$hsensred" = 1 ] && hsev=High
+            [ "$hsensn" -gt 0 ] && hstxt="$hsensn of them name a government, bank or e-signature service ($hsens): an ad blocker has no reason to touch these; a blocked one stops that service's checks, a redirected one puts another server behind the real name. "
+            add_finding "$hsev" "network" "/etc/hosts has $hx custom entries ($hred redirect to a routable address, $hblk only block a name)" "${hstxt}First $hn of $hx, redirects first: $hsum | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review /etc/hosts in report."
         fi
     fi
     report "Sockets, addresses, routes, neighbours, resolver and hosts are in this report (no separate files)."
