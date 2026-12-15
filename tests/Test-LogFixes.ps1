@@ -24,7 +24,7 @@ function Check {
 }
 $tokens = $null; $errs = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $Collector).Path, [ref]$tokens, [ref]$errs)
-foreach ($n in @('Read-TextAuto', 'Hide-UrlSecret', 'Remove-ExeToken', 'Test-WritableByUsers', 'Test-WmiDefaultBinding', 'Get-FilesByExtension', 'Get-NoPasswordSeverity')) {
+foreach ($n in @('Read-TextAuto', 'Hide-UrlSecret', 'Remove-ExeToken', 'Test-WritableByUsers', 'Test-WmiDefaultBinding', 'Get-FilesFast', 'Get-FilesByExtension', 'Get-NoPasswordSeverity')) {
     $def = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }, $true)
     if (-not $def) { Write-Host ('FAIL  ' + $n + ' not found'); exit 1 }
     . ([scriptblock]::Create($def.Extent.Text))
@@ -116,6 +116,14 @@ Check 'L6 : .js1 and .ps1x are not matched' (-not ($got -contains 'k.js1' -or $g
 $recent = @(Get-FilesByExtension -Path $tree -Extension '.ps1' -Since (Get-Date).AddDays(-30) | ForEach-Object { $_.Name })
 Check 'L6 : the date cutoff drops the old file' (-not ($recent -contains 'old.ps1') -and ($recent -contains 'x.ps1'))
 Check 'L6 : a missing folder gives nothing and no error' (@(Get-FilesByExtension -Path (Join-Path $work 'nope') -Extension '.ps1').Count -eq 0)
+# A walk is bounded by time: with no budget left it stops at once, says so, and
+# returns what it had (here nothing); with a budget it reads the tree and says
+# it finished. (1.17.8: a temp folder on a machine in ordinary use held 20 000
+# executables, and the Recycle Bin listing alone took 265 seconds.)
+$null = Get-FilesByExtension -Path $tree -Extension '.ps1' -BudgetSeconds 0.000001
+Check 'L6 : a spent time budget stops the walk and sets the flag' ($script:FilesWalkStopped -eq $true)
+$full = @(Get-FilesByExtension -Path $tree -Extension '.ps1', '.js' -BudgetSeconds 60)
+Check 'L6 : a generous budget finishes and clears the flag' (($script:FilesWalkStopped -eq $false) -and ($full.Count -eq $got.Count))
 
 Write-Host "`nL7  Get-NoPasswordSeverity"
 Check 'L7 : a password date makes the flag a Review' ((Get-NoPasswordSeverity (Get-Date).AddDays(-30)) -eq 'Review')

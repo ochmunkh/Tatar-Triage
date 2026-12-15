@@ -852,10 +852,13 @@ function Get-FilesByExtension {
     # files), and a standard-user run has no time to spare on it. Same
     # semantics as -Include: case-insensitive, hidden and system files are not
     # listed unless the caller asks for them.
-    param([string]$Path, [string[]]$Extension, [datetime]$Since = [datetime]::MinValue)
-    $want = @($Extension | ForEach-Object { $_.ToLowerInvariant() })
-    Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.LastWriteTime -ge $Since -and ($want -contains $_.Extension.ToLowerInvariant()) }
+    # Walked by Get-FilesFast since 1.17.8, so it is bounded by time like the
+    # other walks (a temp folder on a machine in ordinary use held 20 000
+    # executables); hidden and system files are still left out, as before.
+    param([string]$Path, [string[]]$Extension, [datetime]$Since = [datetime]::MinValue, [double]$BudgetSeconds = 0)
+    $all = Get-FilesFast -Path @($Path) -Extension $Extension -BudgetSeconds $BudgetSeconds
+    $hs = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
+    @($all | Where-Object { $_.LastWriteTime -ge $Since -and -not ($_.Attributes -band $hs) })
 }
 function Get-FilesFast {
     # Files under one or more folders whose extension is in a set ('' for a
@@ -870,8 +873,14 @@ function Get-FilesFast {
     # package caches) by exact name, case-insensitive. -SkippedInto, if given,
     # collects the full path of every folder actually skipped, so a caller can
     # name what it really missed instead of reciting the whole -SkipDir list.
+    # -BudgetSeconds (0: none) bounds the walk by time: a profile with millions
+    # of files must not hold the run. When it is spent the walk stops, the
+    # files found so far are returned and $script:FilesWalkStopped is set, so
+    # the caller can say how far it got instead of reading as complete.
     param([string[]]$Path, [string[]]$Extension, [int]$MaxDepth = -1, [string[]]$SkipDir = @(),
-          [System.Collections.Generic.ICollection[string]]$SkippedInto = $null)
+          [System.Collections.Generic.ICollection[string]]$SkippedInto = $null, [double]$BudgetSeconds = 0)
+    $script:FilesWalkStopped = $false
+    $walkSw = [Diagnostics.Stopwatch]::StartNew()
     $want = New-Object 'System.Collections.Generic.HashSet[string]'([StringComparer]::OrdinalIgnoreCase)
     foreach ($e in $Extension) { [void]$want.Add([string]$e) }
     $out = New-Object System.Collections.Generic.List[IO.FileInfo]
@@ -880,6 +889,7 @@ function Get-FilesFast {
     $stack = New-Object System.Collections.Generic.Stack[object]
     foreach ($p in $Path) { if ($p -and (Test-Path -LiteralPath $p -PathType Container)) { $stack.Push(@([IO.DirectoryInfo]$p, 0)) } }
     while ($stack.Count -gt 0) {
+        if ($BudgetSeconds -gt 0 -and $walkSw.Elapsed.TotalSeconds -ge $BudgetSeconds) { $script:FilesWalkStopped = $true; break }
         $e = $stack.Pop(); $d = $e[0]; $lv = $e[1]
         try { foreach ($f in $d.GetFiles()) { if ($want.Contains($f.Extension)) { $out.Add($f) } } } catch { }
         if ($MaxDepth -ge 0 -and $lv -ge $MaxDepth) { continue }
@@ -3180,7 +3190,8 @@ function Collect-ObfScan {
             if (-not (Test-PathSafe $base)) { continue }
             # Get-FilesFast returns its list as ONE object; held in a variable
             # first, the pipeline below enumerates the files, not the list.
-            $scripts = Get-FilesFast -Path @($base) -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -SkipDir $obfSkipDirs -SkippedInto $obfSkipped
+            $scripts = Get-FilesFast -Path @($base) -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -SkipDir $obfSkipDirs -SkippedInto $obfSkipped -BudgetSeconds 30
+            if ($script:FilesWalkStopped) { Add-Note ("the script scan of {0} stopped after 30 seconds: folders it had not reached were not scanned" -f $base) }
             $recent = @($scripts | Where-Object { $_.LastWriteTime -ge $cutoff -and $_.FullName -ne $PSCommandPath } | Sort-Object LastWriteTime -Descending)
             # The cap is spent per immediate subfolder, not per root, so one
             # noisy project tree cannot starve the rest of the folder.
@@ -3885,7 +3896,8 @@ function Collect-Indicators {
         }
         foreach ($d in $tmpDirs) {
             if (Test-PathSafe $d) {
-                $items = Get-FilesByExtension -Path $d -Extension '.exe','.dll','.scr' -Since (Get-Date).AddDays(-14) | Select-Object FullName, Length, LastWriteTime, LastWriteTimeUtc
+                $items = Get-FilesByExtension -Path $d -Extension '.exe','.dll','.scr' -Since (Get-Date).AddDays(-14) -BudgetSeconds 30 | Select-Object FullName, Length, LastWriteTime, LastWriteTimeUtc
+                if ($script:FilesWalkStopped) { Add-Note ("the executable count under {0} stopped after 30 seconds: the count is a lower bound" -f $d) }
                 $tmpCount += @($items).Count
                 foreach ($it in @($items)) { $tmpAll.Add($it) }
                 foreach ($it in @($items)) {
@@ -3927,7 +3939,8 @@ function Collect-Indicators {
         # holds thousands of unsigned binaries of their own making.
         $userFiles = Get-FilesFast -Path @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:PUBLIC",
                                             "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup") -Extension ($sigExt + $aiExt) `
-                                   -MaxDepth 3 -SkipDir @('bin','obj','node_modules','.git','target','build','dist','out','publish','.venv','venv','site-packages','packages','.vs','__pycache__')
+                                   -MaxDepth 3 -SkipDir @('bin','obj','node_modules','.git','target','build','dist','out','publish','.venv','venv','site-packages','packages','.vs','__pycache__') -BudgetSeconds 30
+        if ($script:FilesWalkStopped) { Add-Note 'the walk of Downloads, Desktop and Public for signatures and model files stopped after 30 seconds: folders it had not reached were not checked' }
         $sigSince = (Get-Date).AddDays(-30)
         $sigUser = New-Object System.Collections.Generic.List[object]
         foreach ($it in $userFiles) { if ($sigExt -contains $it.Extension.ToLowerInvariant() -and $it.LastWriteTime -ge $sigSince) { $sigUser.Add($it) } }
@@ -3969,7 +3982,8 @@ function Collect-Indicators {
         $aiCache = @("$env:USERPROFILE\.cache\huggingface", "$env:HF_HOME", "$env:USERPROFILE\.ollama\models", "$env:OLLAMA_MODELS",
                      "$env:USERPROFILE\.lmstudio\models", "$env:USERPROFILE\.cache\lm-studio\models") | Where-Object { $_ -and $_.Trim() } | Sort-Object -Unique
         $aiCand = New-Object System.Collections.Generic.List[object]
-        $aiCacheFiles = Get-FilesFast -Path $aiCache -Extension ($aiExt + '')
+        $aiCacheFiles = Get-FilesFast -Path $aiCache -Extension ($aiExt + '') -BudgetSeconds 30
+        if ($script:FilesWalkStopped) { Add-Note 'the walk of the model caches stopped after 30 seconds: models it had not reached were not checked' }
         foreach ($it in @($userFiles) + @($aiCacheFiles)) {
             $n = $it.Name.ToLowerInvariant(); $x = $it.Extension.ToLowerInvariant()
             if ($sigExt -contains $x) { continue }
