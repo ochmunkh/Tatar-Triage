@@ -160,6 +160,8 @@ jobs:
         run: bash tests/test-evidence-private.sh
       - name: hosts government / bank / e-signature names
         run: bash tests/test-hosts-sensitive.sh
+      - name: File-system walks are bounded by time (a stopped walk is named)
+        run: bash tests/test-walk-budget.sh
 
       # Failed SSH passwords counted per source, from auth.log or the journal.
       - name: SSH password-guess unit tests
