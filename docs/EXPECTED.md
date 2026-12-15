@@ -29,6 +29,8 @@ A first run on a machine nobody has attacked is rarely empty. Every finding belo
 | `NT SERVICE\... was added to ...` (event 4732) | A product's installer giving its own service account a group, such as SQL Server adding its writer to Backup Operators | That the service belongs to software you installed, at that time | Expected once per install |
 | `... hosts has N custom entries (0 redirect ..., N only block a name)` | An ad-blocking or anti-tracking hosts file | That no line redirects to a routable address | Keep it; only the redirecting lines matter |
 
+Not in this group on purpose: a Defender detection on a **command line** (`...; it stopped a command line that had already started`). The command was running before Defender saw it, so someone or something started it - on a machine in ordinary use this was a ClickFix lure pasted into Win+R.
+
 ## What is not a finding
 
 The notes in `tatar.log` and under `moduleLimitations` ("logging gap on this host", "not running as root", "memory was NOT captured") say what the run could not see. They are not findings and an allowlist does not hide them. The allowlist itself is described in [Architecture](ARCHITECTURE.md) and [Usage](USAGE.md), with an example in `allowlist.sample.json`; every run also writes `allowlist.suggested.json`, a draft built from that host.

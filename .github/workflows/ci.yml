@@ -158,6 +158,8 @@ jobs:
         run: bash tests/test-timed-findings.sh
       - name: Evidence folder privacy (a FAT/exFAT-like volume is named, not passed in silence)
         run: bash tests/test-evidence-private.sh
+      - name: hosts government / bank / e-signature names
+        run: bash tests/test-hosts-sensitive.sh
 
       # Failed SSH passwords counted per source, from auth.log or the journal.
       - name: SSH password-guess unit tests
@@ -424,6 +426,12 @@ jobs:
       - name: Evidence folder privacy unit tests
         shell: pwsh
         run: pwsh -File tests/Test-EvidencePrivacy.ps1
+      - name: ClickFix and Defender action unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-ClickFix.ps1
+      - name: hosts government / bank / e-signature names
+        shell: pwsh
+        run: pwsh -File tests/Test-HostsSensitive.ps1
       - name: Obfuscation scan unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ObfScan.ps1
@@ -665,6 +673,12 @@ jobs:
       - name: Evidence folder privacy unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-EvidencePrivacy.ps1
+      - name: ClickFix and Defender action unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFix.ps1
+      - name: hosts government / bank / e-signature names
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-HostsSensitive.ps1
       - name: Obfuscation scan unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ObfScan.ps1

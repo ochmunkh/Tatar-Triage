@@ -29,6 +29,8 @@
 | `NT SERVICE\... was added to ...` (event 4732) | Бүтээгдэхүүний суулгагч өөрийн service бүртгэлд бүлэг өгсөн, жишээ нь SQL Server writer-ээ Backup Operators-д нэмсэн | Service нь тухайн үед суулгасан програмынх эсэх | Суулгалт бүрт нэг удаа хүлээгдэнэ |
 | `... hosts has N custom entries (0 redirect ..., N only block a name)` | Зар эсвэл tracking хаагч hosts файл | Аль ч мөр routable хаяг руу чиглүүлээгүй эсэх | Хэвээр үлдээ; зөвхөн чиглүүлдэг мөр чухал |
 
+Энэ бүлэгт зориуд ороогүй: **командын мөр** дээрх Defender илрүүлэлт (`...; it stopped a command line that had already started`). Командыг Defender харахаас өмнө ажиллаж эхэлсэн тул хэн нэгэн эсвэл ямар нэг зүйл түүнийг эхлүүлсэн - энгийн хэрэглээний машин дээр энэ нь Win+R-д буулгасан ClickFix хууран мэхлэлт байсан.
+
 ## Юу finding биш вэ
 
 `tatar.log` болон `moduleLimitations` доорх тэмдэглэлүүд ("logging gap on this host", "not running as root", "memory was NOT captured") ажиллуулалт юуг харж чадаагүйг хэлнэ. Тэд finding биш бөгөөд allowlist тэднийг нуудаггүй. Allowlist-ийн тайлбар [архитектур](ARCHITECTURE.mn.md) болон [хэрэглээ](USAGE.mn.md)-д, жишээ нь `allowlist.sample.json`-д бий; ажиллуулалт бүр тухайн хостоос бүтээсэн ноорог `allowlist.suggested.json`-ийг ч бичдэг.
