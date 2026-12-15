@@ -3,7 +3,7 @@
 [English](OUTPUT.md) · [← README](../README.mn.md)
 
 <p align="center">
-  <img src="screenshot_terminal.png" alt="Terminal дээрх run" width="780">
+  <img src="sample_summary.png" alt="Triage дүгнэлт (1.17.8, lab run)" width="780">
 </p>
 
 <p align="center">
@@ -12,6 +12,10 @@
 
 <p align="center">
   <img src="sample_report.png" alt="Нэгдсэн тайлан (жишээ, далдалсан өгөгдөл)" width="780">
+</p>
+
+<p align="center">
+  <img src="viewer.png" alt="Офлайн viewer" width="780">
 </p>
 
 ## Triage дүгнэлт ба finding

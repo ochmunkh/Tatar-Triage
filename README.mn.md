@@ -57,17 +57,17 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Анхны triage
 
-Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хүчтэйгээсээ эхлэн жагсана, тус бүр модуль, ATT&CK техник, үндэслэсэн нотолгоотойгоо. Энэ хэсэг [VALIDATION.md](docs/VALIDATION.md)-ийн Windows Sandbox lab-аас авсан, тэнд stand-in-уудыг зориуд тарьсан:
+Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хүчтэйгээсээ эхлэн жагсана, тус бүр модуль, ATT&CK техник, үндэслэсэн нотолгоотойгоо, төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.md](docs/VALIDATION.md)-ийн Windows Sandbox lab дээрх 1.17.8-ийн бодит run, тэнд stand-in-уудыг зориуд тарьсан:
 
-```text
-  [High] (drivers) [T1543.003,T1068] Kernel driver loads from a user-writable folder: tatarlabdrv
-        C:\Users\Public\tatarlabdrv.sys | state Stopped, start Auto | Loading a driver needs administrator rights ...
-  [High] (process) [T1059.001] Suspicious parent-child: winword.exe -> powershell.exe (PID 6504)
-  [High] (indicators) [T1195,T1059.006] ML model file runs code when loaded (pickle calls posix.system): ...\Downloads\lab-model.pkl
-  [Review] (process) [T1105] Command line carries a URL to a bare public IP address (9.9.9.9) in PowerShell history, line 2
-```
+<p align="center">
+  <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">
+</p>
 
 Дараа нь `summary.json`-ийг офлайн [`viewer`](tools/viewer.html)-ээр нээж finding бүрийн дараагийн алхмыг хар, `tatar.log`-оос юу цуглуулж чадаагүйг унш. Finding бол шалгах lead, дүгнэлт биш: хэн ч халдаагүй машин дээр хэдэн Review finding гарах нь хэвийн, түгээмэл гардгийг нь [Цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md) жагсаасан.
+
+<p align="center">
+  <img src="docs/viewer.png" alt="Офлайн viewer" width="760">
+</p>
 
 ## Юу өгдөг вэ
 
@@ -77,10 +77,6 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 - **Энгийн хэрэглэгч, offline, AV-д аюулгүй.** Сүлжээний дуудлага, обфускаци, AV/AMSI bypass үгүй. EDR-д мэдрэгдэж болох үйлдлүүд (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) таныг асуугаагүй цагт унтраалттай. [Амьд хост дээр юу хийдэг, юу хийдэггүй](docs/AV-SAFETY.md).
 - **Баталгаажуулж болох нотолгоо.** Файл бүрийн SHA-256 manifest, chain of custody, release attestation.
 - **Тогтвортой дугаартай finding.** Finding бүр тогтвортой `fingerprint`-тэй тул нэг хостын хоёр scan-ийг харьцуулж болно (доорх хэрэгслүүд).
-
-<p align="center">
-  <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">
-</p>
 
 ## Бусад хэрэгсэлтэй харьцуулахад
 

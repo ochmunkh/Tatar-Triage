@@ -3,7 +3,7 @@
 [Монгол](OUTPUT.mn.md) · [← README](../README.md)
 
 <p align="center">
-  <img src="screenshot_terminal.png" alt="Run in the terminal" width="780">
+  <img src="sample_summary.png" alt="Triage summary (1.17.8, lab run)" width="780">
 </p>
 
 <p align="center">
@@ -12,6 +12,10 @@
 
 <p align="center">
   <img src="sample_report.png" alt="Consolidated report (sample, redacted data)" width="780">
+</p>
+
+<p align="center">
+  <img src="viewer.png" alt="The offline viewer" width="780">
 </p>
 
 ## Triage summary & findings

@@ -53,17 +53,17 @@ Have your own indicators? Put SHA-256 hashes, IPs, domains and file names in a J
 
 ## Your first triage
 
-Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its module, ATT&CK technique and the evidence behind it. This excerpt is from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
+Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its module, ATT&CK technique and the evidence behind it, and the summary ends with what the run could not check. This is a real 1.17.8 run from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
 
-```text
-  [High] (drivers) [T1543.003,T1068] Kernel driver loads from a user-writable folder: tatarlabdrv
-        C:\Users\Public\tatarlabdrv.sys | state Stopped, start Auto | Loading a driver needs administrator rights ...
-  [High] (process) [T1059.001] Suspicious parent-child: winword.exe -> powershell.exe (PID 6504)
-  [High] (indicators) [T1195,T1059.006] ML model file runs code when loaded (pickle calls posix.system): ...\Downloads\lab-model.pkl
-  [Review] (process) [T1105] Command line carries a URL to a bare public IP address (9.9.9.9) in PowerShell history, line 2
-```
+<p align="center">
+  <img src="docs/sample_summary.png" alt="Triage summary" width="760">
+</p>
 
 Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next step per finding, and read `tatar.log` for what the run could not collect. A finding is a lead to check, not a verdict: on a machine nobody attacked, expect a few Review findings, and [What a clean machine shows](docs/EXPECTED.md) lists the usual ones.
+
+<p align="center">
+  <img src="docs/viewer.png" alt="The offline viewer" width="760">
+</p>
 
 ## What you get
 
@@ -75,10 +75,6 @@ Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next
 - **Findings with identity.** Each finding has a stable `fingerprint`, so two scans of a host can be compared (see the tools below).
 
 Not a sandbox, not a memory analyser, not full-disk forensics: it answers one question quickly, *what is wrong on this machine right now, and where should I look first?*
-
-<p align="center">
-  <img src="docs/sample_summary.png" alt="Triage summary" width="760">
-</p>
 
 ## How it compares
 
