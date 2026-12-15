@@ -34,6 +34,7 @@ Review	Remote access / RMM tool present: AnyDesk	true	someone installed it
 Review	Microsoft Defender detected Trojan:Win32/X and stopped it	true	already quarantined, history
 Review	Microsoft Defender detected Trojan:Win32/X	false	NOT stopped: that is the High variant's wording
 Review	Microsoft Defender detected Trojan:Win32/X; its action is not on record	true	older than 30 days, its 1117 rolled out of the log: history, not a live lead
+Review	Microsoft Defender detected Trojan:Win32/SuspClickFix.Z4; it stopped a command line that had already started	false	a command line was already running: someone or something started it (ClickFix)
 #
 # --- deliberately NOT on the list ------------------------------------------
 Review	Enabled local account with NO password required: guestuser	false	a real setting someone has to fix

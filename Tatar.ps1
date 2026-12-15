@@ -1460,6 +1460,55 @@ function Get-HostsEntryKind {
     if ($addr -match '^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$') { return 'block' }
     return 'redirect'
 }
+function Get-DefenderActionName {
+    # The action a Defender 1117 event records. 'Action Name' is a display
+    # string, and on some builds it arrives as an unresolved message reference
+    # such as %%809; read that way the action was not recognised, and a stopped
+    # Low PUA was raised as High. 'Action ID' is the number behind it. Pure;
+    # tests/Test-DefenderAction.ps1.
+    param([string]$Name, [string]$Id)
+    if ($Name -and $Name -notmatch '^%%') { return $Name }
+    switch ([string]$Id) {
+        '1'  { return 'Clean' }      '2' { return 'Quarantine' }  '3' { return 'Remove' }
+        '6'  { return 'Allow' }      '8' { return 'User defined' } '9' { return 'No action' }
+        '10' { return 'Block' }
+    }
+    if ($Name) { return "unresolved ($Name)" }
+    return ''
+}
+function Test-RunDialogDownloadRun {
+    # True when a command typed into Win+R downloads and runs code: the shape
+    # of a ClickFix lure, where a fake CAPTCHA or error page tells the visitor
+    # to press Win+R and paste a command. Seen on a machine in ordinary use as
+    # powershell iex(iwr <domain>/check -UseBasicParsing). Pure; tested in
+    # tests/Test-ClickFix.ps1.
+    param([string]$Command)
+    if (-not $Command) { return $false }
+    $c = $Command
+    if ($c -match '(?i)\b(iex|invoke-expression)\b' -and $c -match '(?i)\b(iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod|downloadstring|downloaddata|downloadfile|net\.webclient|start-bitstransfer)\b') { return $true }
+    if ($c -match '(?i)\bmshta(\.exe)?\s+["'']?https?://') { return $true }
+    if ($c -match '(?i)\\\\[^\\\s]+@(ssl|\d+)\\') { return $true }
+    if ($c -match '(?i)\b(certutil(\.exe)?\s+.*-urlcache|bitsadmin(\.exe)?\s+.*/transfer)\b') { return $true }
+    if ($c -match '(?i)\bpowershell(\.exe)?\b.*\s-(e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}') { return $true }
+    return $false
+}
+function Get-HostsSensitiveName {
+    # The names on one hosts line that belong to a government, military, bank or
+    # e-signature service. An ad blocker has no reason to touch these: blocking
+    # one stops a signing client's check or a bank's update, and redirecting one
+    # is how a phishing page is put behind the real name. Seen on a machine in
+    # ordinary use: a single blocking entry for a national e-signature API.
+    # Returns the names as written (only name characters kept), or nothing.
+    # Pure; tests/Test-HostsSensitive.ps1 and the Linux twin hosts_sensitive
+    # are held to the same cases.
+    param([string]$Line)
+    $t = ($Line -replace '#.*$', '').Trim()
+    if (-not $t) { return @() }
+    $f = @($t -split '\s+')
+    if ($f.Count -lt 2) { return @() }
+    @($f[1..($f.Count - 1)] | ForEach-Object { $_ -replace '[^A-Za-z0-9._-]', '' } |
+      Where-Object { $_ -match '(?i)((^|\.)(gov|mil)(\.[a-z]{2,3})?$|bank|e-?sign)' })
+}
 function Format-HostsEntry {
     # One hosts line -> "address -> name [name ...]", for a finding's detail.
     #
@@ -1887,9 +1936,14 @@ function Collect-Network {
             $hBlock = @($hx | Where-Object { (Get-HostsEntryKind $_) -ne 'redirect' })
             $hShow  = @(@($hRedir) + @($hBlock)) | Select-Object -First 5
             $hfirst = @($hShow | ForEach-Object { Format-HostsEntry $_ })
-            Add-Finding -Severity 'Review' -Category 'network' `
+            # A government, bank or e-signature name is named on its own, and a
+            # redirect of one is High: that is a phishing page behind the real name.
+            $hSens = @($hx | ForEach-Object { Get-HostsSensitiveName $_ } | Select-Object -Unique)
+            $hSensRedir = @($hRedir | Where-Object { @(Get-HostsSensitiveName $_).Count -gt 0 })
+            $hSensTxt = if ($hSens.Count) { "{0} of them name a government, bank or e-signature service ({1}): an ad blocker has no reason to touch these; a blocked one stops that service's checks, a redirected one puts another server behind the real name. " -f $hSens.Count, ((@($hSens) | Select-Object -First 5) -join ', ') } else { '' }
+            Add-Finding -Severity $(if ($hSensRedir.Count) { 'High' } else { 'Review' }) -Category 'network' `
                 -Message ("hosts file has {0} custom entries ({1} redirect to a routable address, {2} only block a name)" -f $hx.Count, $hRedir.Count, $hBlock.Count) `
-                -Detail ("First {0} of {1}, redirects first: {2} | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review hosts.txt in the output folder." -f $hfirst.Count, $hx.Count, ($hfirst -join ' ; '))
+                -Detail ($hSensTxt + "First {0} of {1}, redirects first: {2} | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review hosts.txt in the output folder." -f $hfirst.Count, $hx.Count, ($hfirst -join ' ; '))
         }
         Add-Report 'Network artifacts saved (arp/routes/dns_cache/ipconfig/hosts).'
     } catch { Add-Err "Network failed: $_" }
@@ -2228,6 +2282,11 @@ function Get-RiskyAutostartFolder {
     elseif ($c -match '(?i)\\AppData\\Local\\Temp\\')                           { return 'a user Temp folder' }
     elseif ($c -match '(?i)\\Users\\[^\\]+\\Downloads\\')                      { return 'a Downloads folder' }
     elseif ($c -match '(?i)\\\$Recycle\.Bin\\')                                 { return 'the Recycle Bin' }
+    # ProgramData stays out for programs (game launchers live there), but a
+    # SCRIPT run from it is another matter: seen on a machine in ordinary use
+    # as a task running %ProgramData%\Activation-Renewal\Activation_task.cmd,
+    # the shape of an unofficial Windows activator.
+    elseif ($c -match '(?i)\\ProgramData\\[^"]*\.(cmd|bat|ps1|vbs|vbe|js|jse|wsf|hta)\b') { return 'a script in ProgramData' }
     return ''
 }
 
@@ -2249,7 +2308,7 @@ function Add-AutostartFindings {
             -Detail ("{0} -> {1} . Software that autostarts from here is not installed the way ordinary software is; check who put it there." -f $e.Location, $cmd)
     }
     if ($n -gt 10) { Add-Report ("({0} more autostart entries point into those folders; only the first 10 are raised as findings.)" -f ($n - 10)) }
-    if ($n -gt 0) { Add-Report ("{0} autostart entr{1} point into a user-writable folder (Users\Public, Temp, Downloads, Recycle Bin)." -f $n, $(if ($n -eq 1) { 'y' } else { 'ies' })) }
+    if ($n -gt 0) { Add-Report ("{0} autostart entr{1} point into a user-writable folder (Users\Public, Temp, Downloads, Recycle Bin) or run a script from ProgramData." -f $n, $(if ($n -eq 1) { 'y' } else { 'ies' })) }
 }
 
 function Collect-Persistence {
@@ -3426,16 +3485,23 @@ function Collect-Deleted {
         $shell = New-Object -ComObject Shell.Application
         $rb = $shell.NameSpace(0x0a)   # Recycle Bin
         if ($rb) {
-            $rows = foreach ($it in $rb.Items()) {
-                [pscustomobject]@{
+            # Each GetDetailsOf goes through the shell, and on a machine in ordinary
+            # use 153 items took 265 seconds - three quarters of the whole run. The
+            # listing is bounded by time; what was not listed is said, not dropped.
+            $rbSw = [Diagnostics.Stopwatch]::StartNew(); $rbBudget = 30; $rbStopped = $false
+            $rbItems = @($rb.Items()); $rows = New-Object System.Collections.Generic.List[object]
+            foreach ($it in $rbItems) {
+                if ($rbSw.Elapsed.TotalSeconds -ge $rbBudget) { $rbStopped = $true; break }
+                $rows.Add([pscustomobject]@{
                     Name        = $it.Name
                     OrigLocation= $rb.GetDetailsOf($it, 1)
                     DateDeleted = $rb.GetDetailsOf($it, 2)
                     Size        = $rb.GetDetailsOf($it, 3)
-                }
+                })
             }
             $rows | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $script:OutDir 'recyclebin.csv')
-            Add-Report ("Recycle Bin items: {0} (saved to recyclebin.csv)" -f (@($rows).Count))
+            Add-Report ("Recycle Bin items: {0} of {1} listed (saved to recyclebin.csv)" -f $rows.Count, $rbItems.Count)
+            if ($rbStopped) { Add-Note ("the Recycle Bin listing stopped after {0} seconds: {1} of {2} items are in recyclebin.csv" -f $rbBudget, $rows.Count, $rbItems.Count) }
         } else { Add-Report 'Recycle Bin namespace not available.' }
     } catch { Add-Err "Deleted (Recycle Bin) failed: $_" }
     finally {
@@ -3591,14 +3657,19 @@ function Invoke-EventJudgement {
             try { foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$n.Name] = [string]$n.'#text' } } catch { continue }
             $tn = $d['Threat Name']; if (-not $tn) { continue }
             # Path holds one or more items, each with a type prefix (file:_, webfile:_, CmdLine:_ ...).
+            # A CmdLine:_ item is a command that was already running when Defender
+            # saw it - a ClickFix paste, a script host - not a file on disk.
+            $isCmd = [string]$d['Path'] -match '(^|;\s*)CmdLine:_'
             $path = ([string]$d['Path']) -replace '(^|;\s*)[A-Za-z]+:_', '$1'
             # One finding per threat and first item: the same file is often listed again with its container or download URL.
             $k = "$tn|" + (($path -split ';\s*')[0])
             if (-not $groups.Contains($k)) { $groups[$k] = [pscustomobject]@{ Threat = $tn; Path = $path; Severity = $d['Severity Name']; First = $e.TimeCreated; Last = $e.TimeCreated; Count = 0; Actions = New-Object System.Collections.Generic.List[string]; Failed = $false } }
             $g = $groups[$k]; $g.Count++
+            if ($isCmd) { $g | Add-Member -NotePropertyName CmdLine -NotePropertyValue $true -Force }
             if ($e.TimeCreated -lt $g.First) { $g.First = $e.TimeCreated }
             if ($e.TimeCreated -gt $g.Last) { $g.Last = $e.TimeCreated }
-            if ($e.Id -eq 1117 -and $d['Action Name'] -and -not $g.Actions.Contains($d['Action Name'])) { $g.Actions.Add($d['Action Name']) }
+            $an = Get-DefenderActionName $d['Action Name'] $d['Action ID']
+            if ($e.Id -eq 1117 -and $an -and -not $g.Actions.Contains($an)) { $g.Actions.Add($an) }
             if ($e.Id -in @(1118, 1119)) { $g.Failed = $true }
         }
         $groups.Values | Select-Object Threat, Severity, Path, First, Last, Count, @{ N = 'Actions'; E = { $_.Actions -join '; ' } }, @{ N = 'ActionFailed'; E = { $_.Failed } } | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path (Join-Path $script:OutDir 'EventLogs') 'evt_defender_detections.csv')
@@ -3616,12 +3687,17 @@ function Invoke-EventJudgement {
             # samples were all High only because their 1117 had rolled out.)
             $unknown = (-not $stopped) -and (-not $g.Failed) -and ($g.Actions.Count -eq 0) -and ($g.Last -lt (Get-Date).AddDays(-30))
             $act = if ($g.Failed) { 'Defender reported that it could NOT complete its action (event 1118 or 1119)' } elseif ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } elseif ($unknown) { 'no action event (1117) is on record: it may have rolled out of the log, or Defender did not act' } else { 'no action event (1117) was found for it' }
-            $suffix = if ($stopped) { ' and stopped it' } elseif ($unknown) { '; its action is not on record' } else { '' }
+            $suffix = if ($stopped -and $g.CmdLine) { '; it stopped a command line that had already started' } elseif ($stopped) { ' and stopped it' } elseif ($unknown) { '; its action is not on record' } else { '' }
+            # Defender's own severity Low is a potentially unwanted program, not a
+            # threat it would block: a lead to read, not a High (seen: a national
+            # e-signature client flagged PUA Low with an unresolved action).
+            $lowSev = ([string]$g.Severity) -match '^Low$'
+            $cmdTxt = if ($g.CmdLine) { 'The item is a command line: it was already running when Defender saw it, so something or someone started it - for a ClickFix lure, a person pasting into Win+R (see RunMRU). ' } else { '' }
             # Category 'indicators', not 'firewall': a detection is a lead about a
             # file, and in 'indicators' COR-02 links it to an autorun naming the same path.
-            Add-Finding -Severity $(if ($stopped -or $unknown) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
+            Add-Finding -Severity $(if ($stopped -or $unknown -or $lowSev) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
                 -Message ("Microsoft Defender detected {0}{1}" -f $g.Threat, $suffix) `
-                -Detail ("{0} | severity {1}; first {2}, last {3}, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, (Get-IsoUtc $g.First), (Get-IsoUtc $g.Last), $g.Count, $act)
+                -Detail ($cmdTxt + "{0} | severity {1}; first {2}, last {3}, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, (Get-IsoUtc $g.First), (Get-IsoUtc $g.Last), $g.Count, $act)
         }
         Add-Report ("Microsoft Defender: {0} detection event(s), {1} threat(s) and path(s)." -f $de.Count, $groups.Count)
         if ($groups.Count -gt 10) { Add-Report ("({0} more threats; only the first 10 are raised as findings, all are in evt_defender_detections.csv.)" -f ($groups.Count - 10)) }
@@ -4942,9 +5018,11 @@ function Collect-UserActivity {
                     $mruCount++
                     Add-Report ("    [{0}] {1}" -f $n, $cmd)
                     if ($cmd -match '(?i)(powershell|cmd\.exe|\\\\|https?://|\.ps1|\.vbs|\.hta|\.bat|certutil|bitsadmin|curl|mshta|rundll32|regsvr32)') {
-                        Add-Finding -Category 'useractivity' `
+                        $cfx = Test-RunDialogDownloadRun $cmd
+                        $cfxTxt = if ($cfx) { 'It downloads and runs code: the shape of a ClickFix lure, where a web page tells the visitor to press Win+R and paste a command. Treat the account as compromised until what it fetched is known. ' } else { '' }
+                        Add-Finding -Severity $(if ($cfx) { 'High' } else { 'Review' }) -Category 'useractivity' `
                             -Message ("Command typed into the Run dialog: {0}" -f $cmd) `
-                            -Detail ("RunMRU entry [{0}]. This was typed by a person at the keyboard of this account, not launched by a script - which is why it is worth reading even when the command itself is ordinary administration." -f $n)
+                            -Detail ($cfxTxt + "RunMRU entry [{0}]. This was typed by a person at the keyboard of this account, not launched by a script - which is why it is worth reading even when the command itself is ordinary administration." -f $n)
                     }
                 }
             }
