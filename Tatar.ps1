@@ -1609,6 +1609,16 @@ function Test-RunDialogDownloadRun {
     if ($c -match '(?i)\bpowershell(\.exe)?\b.*\s-(e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}') { return $true }
     return $false
 }
+function Test-ScriptBlockDownloadRun {
+    # True when a PowerShell script block (event 4104) downloads and runs
+    # code, judged like a Win+R command. Only a short block qualifies: a
+    # pasted lure is one line, while a module of thousands of lines names
+    # iex and a web cmdlet somewhere without doing that. Pure;
+    # tests/Test-ClickFixCorrelation.ps1.
+    param([string]$Text)
+    if (-not $Text -or $Text.Length -gt 2000) { return $false }
+    Test-RunDialogDownloadRun $Text
+}
 function Get-HostsSensitiveName {
     # The names on one hosts line that belong to a government, military, bank or
     # e-signature service. An ad blocker has no reason to touch these: blocking
@@ -3873,12 +3883,47 @@ function Collect-EventLogs {
             $log = if ($id -eq '4104') { 'Microsoft-Windows-PowerShell/Operational' } elseif ($id -in @('7045', '104')) { 'System' } else { 'Security' }
             try {
                 if ($id -eq '4104' -and $ownCode) {
-                    $all  = @(Get-WinEvent -FilterHashtable @{LogName=$log; Id=4104} -MaxEvents 500 -ErrorAction Stop)
+                    # 1000, not 500: a ClickFix paste is one short block among
+                    # many, and on a machine in ordinary use the trace of one
+                    # in RunMRU had no 4104 left within the newest 500.
+                    $all  = @(Get-WinEvent -FilterHashtable @{LogName=$log; Id=4104} -MaxEvents 1000 -ErrorAction Stop)
                     $kept = @($all | Where-Object {
                         $sb = if ($_.Properties.Count -gt 2) { [string]$_.Properties[2].Value } else { '' }
                         -not ($sb.Trim() -and $ownCode.Contains(($sb -replace "`r", ''))) })
                     $self = $all.Count - $kept.Count
                     if ($self -gt 0) { Add-Report ("Event 4104: {0} script block(s) of this collector's own code left out of evt_4104.csv." -f $self) }
+                    # The collector's own blocks are written when it starts, so
+                    # in a log that is already full they push the oldest events
+                    # out before this read. That cannot be avoided without
+                    # hiding code from the log, so it is said instead.
+                    if ($self -gt 0) {
+                        try {
+                            $li = Get-WinEvent -ListLog $log -ErrorAction Stop
+                            if ($li.MaximumSizeInBytes -gt 0 -and $li.FileSize -ge 0.9 * $li.MaximumSizeInBytes) {
+                                Add-Note ("event 4104: the PowerShell log is full ({0:N0} of {1:N0} bytes), so this run's own {2} script block(s) may have pushed the oldest events out; export the log before running a collector when old PowerShell activity matters" -f $li.FileSize, $li.MaximumSizeInBytes, $self)
+                            }
+                        } catch { }
+                    }
+                    # A short block that downloads and runs code: the trace a
+                    # ClickFix paste leaves when script-block logging is on (or
+                    # when PowerShell rates it suspicious on its own). Review,
+                    # not High: installers (scoop, choco) do the same, and the
+                    # host is linked to RunMRU by COR-03 when they agree.
+                    $sbSeen = @{}; $sbHits = 0
+                    foreach ($e in $kept) {
+                        $sb = if ($e.Properties.Count -gt 2) { [string]$e.Properties[2].Value } else { '' }
+                        if (-not (Test-ScriptBlockDownloadRun $sb)) { continue }
+                        $one = (($sb -replace '\s+', ' ').Trim())
+                        # One finding per host: PowerShell logs a pasted command
+                        # and the block inside it separately (seen in the lab).
+                        $key = (@(Get-CommandHost $one) -join ','); if (-not $key) { $key = $one }
+                        if ($sbSeen.ContainsKey($key) -or $sbHits -ge 10) { continue }
+                        $sbSeen[$key] = $true; $sbHits++
+                        $shown = if ($one.Length -gt 300) { $one.Substring(0, 300) + '...' } else { $one }
+                        Add-Finding -Severity 'Review' -Category 'eventlogs' -ArtifactClass 'event-log' -Technique @('T1059.001','T1105') `
+                            -Message ("PowerShell script block downloads and runs code (event 4104 at {0})" -f (Get-IsoUtc $e.TimeCreated)) `
+                            -Detail ("{0} | A short script block that fetches code and runs it: the shape of a ClickFix paste, but also of an installer one-liner (scoop, choco). Compare the host with RunMRU and the browser history at that time; see EventLogs\evt_4104.csv" -f $shown)
+                    }
                     if ($kept.Count -eq 0) { continue }
                     $evts = @($kept | Select-Object -First 50)
                 } else {
