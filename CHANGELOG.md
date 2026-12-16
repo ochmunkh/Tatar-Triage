@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+- **A folder a file walk could not read is now named, not passed over (both editions).** The Windows walk (`Get-FilesFast`) caught the error of a folder it could not open and moved on, and the Linux walks sent `find`'s errors to `/dev/null`; a folder that was never opened (another user's profile on a standard-user run) read as "checked, nothing found". Each bounded walk (script scan, temp executables, user folders, model caches, the Linux SUID walk) now counts such folders, access denied apart from other errors, and the run adds a limitation naming the walk, the count and the first folder. Access is not changed. A folder that vanished during the walk is not counted. Tests: `tests/Test-WalkUnreadable.ps1` (8, with a folder the user is denied) and `tests/test-walk-unreadable.sh` (8).
+
 ## [1.17.8] — 2026-12-15
 
 ### Documentation

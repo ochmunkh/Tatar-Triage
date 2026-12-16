@@ -1189,6 +1189,31 @@ bounded() {  # bounded SECONDS COMMAND... : run with a time limit when timeout e
     local secs="$1"; shift
     if have timeout; then timeout "$secs" "$@"; else "$@"; fi
 }
+walk_err_file() {  # where a file walk writes its errors: the run's temp folder, or nowhere
+    if [ -n "$TATAR_TMP" ] && [ -d "$TATAR_TMP" ]; then printf '%s' "$TATAR_TMP/walk.err"; else printf '/dev/null'; fi
+}
+walk_unreadable_msg() {  # walk_unreadable_msg WHAT ERRFILE -> the limitation, or nothing
+    # find used to write its errors to /dev/null, so a folder it could not
+    # open (another user's home on a standard-user run) read as "checked,
+    # nothing found". Counted from find's own messages (run with LC_ALL=C, so the
+    # wording is fixed); a folder that vanished during the walk is not one
+    # that could not be read. tests/test-walk-unreadable.sh.
+    local what="$1" f="$2" n d o why ex
+    [ -f "$f" ] && [ -s "$f" ] || return 0
+    n=$(grep '^find: ' "$f" | grep -vc 'No such file or directory')
+    [ "$n" -gt 0 ] 2>/dev/null || return 0
+    d=$(grep '^find: ' "$f" | grep -c 'Permission denied')
+    o=$((n - d)); why=""
+    [ "$d" -gt 0 ] && why="$d access denied"
+    [ "$o" -gt 0 ] && why="${why:+$why, }$o other error"
+    ex=$(grep '^find: ' "$f" | grep -v 'No such file or directory' | head -n 1 | sed -E "s/^find: .(.*).: [^:]+$/\1/")
+    printf '%s: %s folder(s) could not be read (%s), so files in them were not checked%s' "$what" "$n" "$why" "${ex:+; first: $ex}"
+}
+walk_unreadable_note() {  # walk_unreadable_note WHAT ERRFILE
+    local m; m="$(walk_unreadable_msg "$1" "$2")"
+    [ -n "$m" ] && add_note "$m"
+    return 0
+}
 
 # Execution-context detection (container / virtualization / LSM). Best-effort.
 ENV_VIRT="unknown"; ENV_CONTAINER=false; ENV_RUNTIME="none"; ENV_SECMOD="none"
@@ -1851,8 +1876,10 @@ m_suid() {
     local all mode path list="" sgid=""
     # Bounded by time: on a large server one walk of / can take minutes, and
     # a triage run must not. What was found before the limit is still judged.
-    all=$(bounded 60 find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec stat -c '%a %n' {} + 2>/dev/null)
+    local we; we="$(walk_err_file)"
+    all=$(bounded 60 env LC_ALL=C find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec stat -c '%a %n' {} + 2>"$we")
     [ "$?" = 124 ] && add_note "the SUID/SGID walk of / stopped after 60 seconds: files it had not reached were not checked"
+    walk_unreadable_note "the SUID/SGID walk of /" "$we"
     while IFS=' ' read -r mode path; do
         [ -n "$path" ] || continue
         case "$mode" in *[!0-7]*) continue ;; esac
@@ -2130,8 +2157,9 @@ m_indicators() {
         [ -d "$d" ] || continue
         # one find per directory, not two: the report listing, the counter and
         # the finding detail all come from the same result set.
-        tl="$(bounded 30 find "$d" -xdev -type f -perm -111 ! -path "$OUTPUT_BASE/*" ! -path "$OUTDIR/*" ! -path "$TATAR_TMP/*" 2>/dev/null)"
+        tl="$(bounded 30 env LC_ALL=C find "$d" -xdev -type f -perm -111 ! -path "$OUTPUT_BASE/*" ! -path "$OUTDIR/*" ! -path "$TATAR_TMP/*" 2>"$(walk_err_file)")"
         [ "$?" = 124 ] && add_note "the executable walk of $d stopped after 30 seconds: the count is a lower bound"
+        walk_unreadable_note "the executable walk of $d" "$(walk_err_file)"
         [ -n "$tl" ] || continue
         printf '%s\n' "$tl" >> "$REPORT"
         tc=$((tc + $(printf '%s\n' "$tl" | grep -c '^/')))
@@ -2167,18 +2195,20 @@ m_indicators() {
     # Downloads and Desktop: three folder levels deep, without build output
     # and package trees (as the Windows edition). Model caches: all of it.
     if [ "${#uroots[@]}" -gt 0 ]; then
-        acand="$(bounded 30 find "${uroots[@]}" -xdev -maxdepth 4 -type d \( -name node_modules -o -name .git -o -name target -o -name build -o -name dist \
+        acand="$(bounded 30 env LC_ALL=C find "${uroots[@]}" -xdev -maxdepth 4 -type d \( -name node_modules -o -name .git -o -name target -o -name build -o -name dist \
                  -o -name .venv -o -name venv -o -name site-packages -o -name __pycache__ \) -prune -o -type f \( -iname '*.gguf' -o -iname '*.pt' \
                  -o -iname '*.pth' -o -iname '*.bin' -o -iname '*.ckpt' -o -iname '*.pkl' -o -iname '*.pickle' -o -iname '*.joblib' \
-                 -o -name 'tokenizer_config.json' -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' \) -print 2>/dev/null)"
+                 -o -name 'tokenizer_config.json' -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' \) -print 2>"$(walk_err_file)")"
         [ "$?" = 124 ] && add_note "the walk of Downloads and Desktop for model files stopped after 30 seconds: folders it had not reached were not checked"
+        walk_unreadable_note "the walk of Downloads and Desktop for model files" "$(walk_err_file)"
     fi
     if [ "${#croots[@]}" -gt 0 ]; then
         local cfound
-        cfound="$(bounded 30 find "${croots[@]}" -xdev -type f \( -iname '*.gguf' -o -iname '*.pt' -o -iname '*.pth' -o -iname '*.bin' \
+        cfound="$(bounded 30 env LC_ALL=C find "${croots[@]}" -xdev -type f \( -iname '*.gguf' -o -iname '*.pt' -o -iname '*.pth' -o -iname '*.bin' \
                  -o -iname '*.ckpt' -o -iname '*.pkl' -o -iname '*.pickle' -o -iname '*.joblib' -o -name 'tokenizer_config.json' \
-                 -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' -o -name 'sha256[-:]*' \) 2>/dev/null)"
+                 -o -name 'chat_template.json' -o -iname '*.jinja' -o -iname '*.jinja2' -o -name 'sha256[-:]*' \) 2>"$(walk_err_file)")"
         [ "$?" = 124 ] && add_note "the walk of the model caches stopped after 30 seconds: models it had not reached were not checked"
+        walk_unreadable_note "the walk of the model caches" "$(walk_err_file)"
         acand="$(printf '%s\n%s\n' "$acand" "$cfound")"
     fi
     acand="$(printf '%s\n' "$acand" | grep '^/' | sort -u)"

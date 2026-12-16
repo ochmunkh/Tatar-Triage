@@ -162,6 +162,8 @@ jobs:
         run: bash tests/test-hosts-sensitive.sh
       - name: File-system walks are bounded by time (a stopped walk is named)
         run: bash tests/test-walk-budget.sh
+      - name: Folders a file walk could not read
+        run: bash tests/test-walk-unreadable.sh
 
       # Failed SSH passwords counted per source, from auth.log or the journal.
       - name: SSH password-guess unit tests
@@ -428,6 +430,9 @@ jobs:
       - name: Evidence folder privacy unit tests
         shell: pwsh
         run: pwsh -File tests/Test-EvidencePrivacy.ps1
+      - name: Folders a file walk could not read
+        shell: pwsh
+        run: pwsh -File tests/Test-WalkUnreadable.ps1
       - name: ClickFix and Defender action unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ClickFix.ps1
@@ -675,6 +680,9 @@ jobs:
       - name: Evidence folder privacy unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-EvidencePrivacy.ps1
+      - name: Folders a file walk could not read
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-WalkUnreadable.ps1
       - name: ClickFix and Defender action unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFix.ps1

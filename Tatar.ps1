@@ -844,6 +844,25 @@ function Get-ComVerdict {
     foreach ($one in $m) { if ((Get-ComServerPath $one) -eq $u) { return 'same' } }
     'hijack'
 }
+function Get-WalkUnreadableNote {
+    # The limitation for a file walk that met folders it could not read, or
+    # '' when it read them all. Pure, so the wording is tested without a
+    # protected folder (tests/Test-WalkUnreadable.ps1).
+    param([string]$What, [int]$Denied, [int]$Failed, [string]$Example)
+    $n = $Denied + $Failed
+    if ($n -le 0) { return '' }
+    $why = @()
+    if ($Denied -gt 0) { $why += ('{0} access denied' -f $Denied) }
+    if ($Failed -gt 0) { $why += ('{0} other error' -f $Failed) }
+    $msg = '{0}: {1} folder(s) could not be read ({2}), so files in them were not checked' -f $What, $n, ($why -join ', ')
+    if ($Example) { $msg += ('; first: {0}' -f $Example) }
+    $msg
+}
+function Add-WalkUnreadableNote {
+    param([string]$What)
+    $m = Get-WalkUnreadableNote -What $What -Denied $script:FilesWalkDenied -Failed $script:FilesWalkFailed -Example $script:FilesWalkUnreadableExample
+    if ($m) { Add-Note $m }
+}
 function Get-FilesByExtension {
     # Files under a folder whose extension is in a list, newer than a cutoff.
     # One directory walk, the extension tested afterwards. Get-ChildItem
@@ -880,6 +899,7 @@ function Get-FilesFast {
     param([string[]]$Path, [string[]]$Extension, [int]$MaxDepth = -1, [string[]]$SkipDir = @(),
           [System.Collections.Generic.ICollection[string]]$SkippedInto = $null, [double]$BudgetSeconds = 0)
     $script:FilesWalkStopped = $false
+    $script:FilesWalkDenied = 0; $script:FilesWalkFailed = 0; $script:FilesWalkUnreadableExample = ''
     $walkSw = [Diagnostics.Stopwatch]::StartNew()
     $want = New-Object 'System.Collections.Generic.HashSet[string]'([StringComparer]::OrdinalIgnoreCase)
     foreach ($e in $Extension) { [void]$want.Add([string]$e) }
@@ -891,15 +911,26 @@ function Get-FilesFast {
     while ($stack.Count -gt 0) {
         if ($BudgetSeconds -gt 0 -and $walkSw.Elapsed.TotalSeconds -ge $BudgetSeconds) { $script:FilesWalkStopped = $true; break }
         $e = $stack.Pop(); $d = $e[0]; $lv = $e[1]
-        try { foreach ($f in $d.GetFiles()) { if ($want.Contains($f.Extension)) { $out.Add($f) } } } catch { }
-        if ($MaxDepth -ge 0 -and $lv -ge $MaxDepth) { continue }
-        try {
-            foreach ($s in $d.GetDirectories()) {
-                if ($s.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-                if ($skip.Contains($s.Name)) { if ($null -ne $SkippedInto) { $SkippedInto.Add($s.FullName) }; continue }
-                $stack.Push(@($s, ($lv + 1)))
-            }
-        } catch { }
+        # A folder that cannot be read is counted, not passed over in
+        # silence: an empty result must not read as "checked, nothing found"
+        # when the folder was never opened (another user's profile on a
+        # standard-user run). Counted once per folder; access is not changed.
+        $unread = $null
+        try { foreach ($f in $d.GetFiles()) { if ($want.Contains($f.Extension)) { $out.Add($f) } } } catch { $unread = $_.Exception }
+        if ($null -eq $unread -and -not ($MaxDepth -ge 0 -and $lv -ge $MaxDepth)) {
+            try {
+                foreach ($s in $d.GetDirectories()) {
+                    if ($s.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                    if ($skip.Contains($s.Name)) { if ($null -ne $SkippedInto) { $SkippedInto.Add($s.FullName) }; continue }
+                    $stack.Push(@($s, ($lv + 1)))
+                }
+            } catch { $unread = $_.Exception }
+        }
+        if ($null -ne $unread) {
+            while ($unread -is [Management.Automation.MethodInvocationException] -and $unread.InnerException) { $unread = $unread.InnerException }
+            if ($unread -is [UnauthorizedAccessException] -or $unread -is [Security.SecurityException]) { $script:FilesWalkDenied++ } else { $script:FilesWalkFailed++ }
+            if (-not $script:FilesWalkUnreadableExample) { $script:FilesWalkUnreadableExample = $d.FullName }
+        }
     }
     , $out
 }
@@ -3192,6 +3223,7 @@ function Collect-ObfScan {
             # first, the pipeline below enumerates the files, not the list.
             $scripts = Get-FilesFast -Path @($base) -Extension '.ps1','.psm1','.js','.jse','.vbs','.vbe','.wsf','.bat','.hta' -SkipDir $obfSkipDirs -SkippedInto $obfSkipped -BudgetSeconds 30
             if ($script:FilesWalkStopped) { Add-Note ("the script scan of {0} stopped after 30 seconds: folders it had not reached were not scanned" -f $base) }
+            Add-WalkUnreadableNote ("the script scan of {0}" -f $base)
             $recent = @($scripts | Where-Object { $_.LastWriteTime -ge $cutoff -and $_.FullName -ne $PSCommandPath } | Sort-Object LastWriteTime -Descending)
             # The cap is spent per immediate subfolder, not per root, so one
             # noisy project tree cannot starve the rest of the folder.
@@ -3898,6 +3930,7 @@ function Collect-Indicators {
             if (Test-PathSafe $d) {
                 $items = Get-FilesByExtension -Path $d -Extension '.exe','.dll','.scr' -Since (Get-Date).AddDays(-14) -BudgetSeconds 30 | Select-Object FullName, Length, LastWriteTime, LastWriteTimeUtc
                 if ($script:FilesWalkStopped) { Add-Note ("the executable count under {0} stopped after 30 seconds: the count is a lower bound" -f $d) }
+                Add-WalkUnreadableNote ("the executable count under {0}" -f $d)
                 $tmpCount += @($items).Count
                 foreach ($it in @($items)) { $tmpAll.Add($it) }
                 foreach ($it in @($items)) {
@@ -3941,6 +3974,7 @@ function Collect-Indicators {
                                             "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup") -Extension ($sigExt + $aiExt) `
                                    -MaxDepth 3 -SkipDir @('bin','obj','node_modules','.git','target','build','dist','out','publish','.venv','venv','site-packages','packages','.vs','__pycache__') -BudgetSeconds 30
         if ($script:FilesWalkStopped) { Add-Note 'the walk of Downloads, Desktop and Public for signatures and model files stopped after 30 seconds: folders it had not reached were not checked' }
+        Add-WalkUnreadableNote 'the walk of Downloads, Desktop and Public for signatures and model files'
         $sigSince = (Get-Date).AddDays(-30)
         $sigUser = New-Object System.Collections.Generic.List[object]
         foreach ($it in $userFiles) { if ($sigExt -contains $it.Extension.ToLowerInvariant() -and $it.LastWriteTime -ge $sigSince) { $sigUser.Add($it) } }
@@ -3984,6 +4018,7 @@ function Collect-Indicators {
         $aiCand = New-Object System.Collections.Generic.List[object]
         $aiCacheFiles = Get-FilesFast -Path $aiCache -Extension ($aiExt + '') -BudgetSeconds 30
         if ($script:FilesWalkStopped) { Add-Note 'the walk of the model caches stopped after 30 seconds: models it had not reached were not checked' }
+        Add-WalkUnreadableNote 'the walk of the model caches'
         foreach ($it in @($userFiles) + @($aiCacheFiles)) {
             $n = $it.Name.ToLowerInvariant(); $x = $it.Extension.ToLowerInvariant()
             if ($sigExt -contains $x) { continue }
