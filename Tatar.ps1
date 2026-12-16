@@ -1609,6 +1609,24 @@ function Test-RunDialogDownloadRun {
     if ($c -match '(?i)\bpowershell(\.exe)?\b.*\s-(e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}') { return $true }
     return $false
 }
+function Get-DefenderDetectionSuffix {
+    # The end of a Defender finding's message, which also decides whether it
+    # reads as "usually normal" (Test-UsuallyNormal). A detection Defender
+    # stopped before anything ran is the usual case; one whose item is a
+    # command line or a running process (process:, pid:, ProcessStart:) had
+    # already run, and a stealer does its work in the first seconds, so the
+    # quarantine does not undo it. Seen on a machine in ordinary use: an
+    # infostealer from a cracked installer, caught while running, sat in the
+    # usually-normal group. Pure; tests/Test-ClickFix.ps1.
+    param([bool]$Stopped, [bool]$Unknown, [bool]$CmdLine, [string]$Path)
+    $running = $Path -match '(?i)(^|;\s*)process:|\bpid:\d|ProcessStart:'
+    if ($Stopped -and $CmdLine) { return '; it stopped a command line that had already started' }
+    if ($Stopped -and $running) { return '; it stopped a program that was already running' }
+    if ($Stopped)               { return ' and stopped it' }
+    if ($Unknown -and $running) { return '; it was already running and its action is not on record' }
+    if ($Unknown)               { return '; its action is not on record' }
+    ''
+}
 function Test-ScriptBlockDownloadRun {
     # True when a PowerShell script block (event 4104) downloads and runs
     # code, judged like a Win+R command. Only a short block qualifies: a
@@ -3816,12 +3834,12 @@ function Invoke-EventJudgement {
             # samples were all High only because their 1117 had rolled out.)
             $unknown = (-not $stopped) -and (-not $g.Failed) -and ($g.Actions.Count -eq 0) -and ($g.Last -lt (Get-Date).AddDays(-30))
             $act = if ($g.Failed) { 'Defender reported that it could NOT complete its action (event 1118 or 1119)' } elseif ($g.Actions.Count) { "Defender reported: $($g.Actions -join ', ')" } elseif ($unknown) { 'no action event (1117) is on record: it may have rolled out of the log, or Defender did not act' } else { 'no action event (1117) was found for it' }
-            $suffix = if ($stopped -and $g.CmdLine) { '; it stopped a command line that had already started' } elseif ($stopped) { ' and stopped it' } elseif ($unknown) { '; its action is not on record' } else { '' }
+            $suffix = Get-DefenderDetectionSuffix -Stopped $stopped -Unknown $unknown -CmdLine ([bool]$g.CmdLine) -Path ([string]$g.Path)
             # Defender's own severity Low is a potentially unwanted program, not a
             # threat it would block: a lead to read, not a High (seen: a national
             # e-signature client flagged PUA Low with an unresolved action).
             $lowSev = ([string]$g.Severity) -match '^Low$'
-            $cmdTxt = if ($g.CmdLine) { 'The item is a command line: it was already running when Defender saw it, so something or someone started it - for a ClickFix lure, a person pasting into Win+R (see RunMRU). ' } else { '' }
+            $cmdTxt = if ($g.CmdLine) { 'The item is a command line: it was already running when Defender saw it, so something or someone started it - for a ClickFix lure, a person pasting into Win+R (see RunMRU). ' } elseif ([string]$g.Path -match '(?i)(^|;\s*)process:|\bpid:\d|ProcessStart:') { 'The item is a running process: the program had already started when Defender stopped it, and what it did in that time (a stealer sends saved passwords in its first seconds) is not undone by the quarantine. ' } else { '' }
             # Category 'indicators', not 'firewall': a detection is a lead about a
             # file, and in 'indicators' COR-02 links it to an autorun naming the same path.
             Add-Finding -Severity $(if ($stopped -or $unknown -or $lowSev) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
@@ -3927,7 +3945,13 @@ function Collect-EventLogs {
                     if ($kept.Count -eq 0) { continue }
                     $evts = @($kept | Select-Object -First 50)
                 } else {
-                    $evts = Get-WinEvent -FilterHashtable @{LogName=$log; Id=[int]$id} -MaxEvents 50 -ErrorAction Stop
+                    # 104 and 1102 mean "a log was cleared" only from the event
+                    # log service itself: other providers reuse the number (a
+                    # smartcard reader's 104 in the System log was reported as
+                    # "7 logs cleared" on a machine in ordinary use).
+                    $fh = @{LogName=$log; Id=[int]$id}
+                    if ($id -in @('104','1102')) { $fh['ProviderName'] = 'Microsoft-Windows-Eventlog' }
+                    $evts = Get-WinEvent -FilterHashtable $fh -MaxEvents 50 -ErrorAction Stop
                 }
                 $evts | Select-Object TimeCreated, Id, Message | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $ev ("evt_$id.csv"))
                 if ($id -eq '1102' -and @($evts).Count -gt 0) {

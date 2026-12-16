@@ -14,14 +14,14 @@ param([string]$Collector = (Join-Path $PSScriptRoot '..\Tatar.ps1'))
 $ErrorActionPreference = 'Stop'
 $pass = 0; $fail = 0
 $src = [IO.File]::ReadAllText($Collector)
-foreach ($fn in @('Test-RunDialogDownloadRun','Get-DefenderActionName')) {
+foreach ($fn in @('Test-RunDialogDownloadRun','Get-DefenderActionName','Get-DefenderDetectionSuffix','Test-UsuallyNormal')) {
     $st = $src.IndexOf("function $fn")
     if ($st -lt 0) { Write-Host "FAIL  $fn not found" -ForegroundColor Red; exit 1 }
     $d = 0; $i = $src.IndexOf('{', $st)
     while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
     Invoke-Expression $src.Substring($st, $i - $st + 1)
 }
-Write-Host ("Lifted {0} from {1}" -f (@('Test-RunDialogDownloadRun','Get-DefenderActionName') -join ', '), (Split-Path $Collector -Leaf)); Write-Host ''
+Write-Host ("Lifted {0} from {1}" -f (@('Test-RunDialogDownloadRun','Get-DefenderActionName','Get-DefenderDetectionSuffix','Test-UsuallyNormal') -join ', '), (Split-Path $Collector -Leaf)); Write-Host ''
 function Check { param([string]$L, $Got, $Want)
     if ("$Got" -eq "$Want") { $script:pass++; Write-Host "  PASS  $L" -ForegroundColor Green }
     else { $script:fail++; Write-Host "  FAIL  $L  expected [$Want], got [$Got]" -ForegroundColor Red } }
@@ -49,6 +49,23 @@ Check 'Block by ID'                               (Get-DefenderActionName '%%887
 Check 'No action by ID'                           (Get-DefenderActionName '%%809' '9') 'No action'
 Check 'unresolved with an unknown ID'             (Get-DefenderActionName '%%809' '77') 'unresolved (%%809)'
 Check 'nothing at all'                            (Get-DefenderActionName '' '') ''
+
+# ---- Defender: a detection that had already run is not "usually normal" ----
+$m = 'Microsoft Defender detected Trojan:Win32/AgentTesla!ml' + (Get-DefenderDetectionSuffix -Stopped $true -Unknown $false -CmdLine $false -Path 'F:\x\Crack\Patch.exe; pid:14364,ProcessStart:133495273844300855')
+Check 'stopped while running: says so'            ($m -like '*already running') $true
+Check 'stopped while running: needs attention'    (Test-UsuallyNormal -Severity 'Review' -Message $m) $false
+$m = 'Microsoft Defender detected Behavior:Win32/X' + (Get-DefenderDetectionSuffix -Stopped $true -Unknown $false -CmdLine $false -Path 'process: C:\Windows\SysWOW64\rundll32.exe, pid:6180:1; C:\a.lnk')
+Check 'a process: item counts as running'         (Test-UsuallyNormal -Severity 'Review' -Message $m) $false
+$m = 'Microsoft Defender detected Worm:Win32/X' + (Get-DefenderDetectionSuffix -Stopped $false -Unknown $true -CmdLine $false -Path 'C:\a.exe; pid:1')
+Check 'running, action not on record: attention'  (Test-UsuallyNormal -Severity 'Review' -Message $m) $false
+$m = 'Microsoft Defender detected Worm:Win32/X' + (Get-DefenderDetectionSuffix -Stopped $true -Unknown $false -CmdLine $false -Path 'C:\Users\a\Downloads\x.exe')
+Check 'a file stopped before it ran: usually normal' (Test-UsuallyNormal -Severity 'Review' -Message $m) $true
+$m = 'Microsoft Defender detected Worm:Win32/X' + (Get-DefenderDetectionSuffix -Stopped $false -Unknown $true -CmdLine $false -Path 'C:\Users\a\Downloads\x.exe')
+Check 'old file, action not on record: usually normal' (Test-UsuallyNormal -Severity 'Review' -Message $m) $true
+Check 'a command line keeps its own wording'      (Get-DefenderDetectionSuffix -Stopped $true -Unknown $false -CmdLine $true -Path 'pid:1') '; it stopped a command line that had already started'
+
+# ---- Event 104 / 1102: only the event log service means "log cleared" ----
+Check '104 and 1102 are read from Microsoft-Windows-Eventlog only' ($src.Contains('if ($id -in @(''104'',''1102'')) { $fh[''ProviderName''] = ''Microsoft-Windows-Eventlog'' }')) $true
 
 Write-Host ''
 Write-Host ("clickfix and defender action: {0} passed, {1} failed" -f $pass, $fail)
