@@ -47,6 +47,9 @@ agreement means.
 |------|-----------|---------------|
 | **COR-01** `download-then-execute` | `motw` and `useractivity` name the same path | a file that arrived from the internet was also executed |
 | **COR-02** `autorun-on-suspect-file` | `persistence` and (`motw` or `indicators`) name the same path | an autorun entry points at a file that is itself suspect |
+| **COR-03** `clickfix-lure-and-detection` | a Win+R command that downloads and runs code (`useractivity`, High) and a Defender detection or PowerShell script block name the same host, for the same user | the command a person was lured into typing is the one Defender or the script-block log saw |
+
+COR-03 (Windows only, from 1.17.9) links by host, not by path: a ClickFix command names a web address, not a file. One machine alone is not enough, a detection recorded for another account is not linked, and RunMRU keeps no time for an entry, so no time window is forced on it and the reason says which came first is not known. Two lures to different hosts on the same machine stay two findings.
 
 `prefetch` and `autoruns` were named in these rules when they shipped and have
 since been removed: both collect into the report but neither raises a finding,

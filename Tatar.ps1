@@ -535,6 +535,82 @@ function Invoke-EvidenceCorrelation {
     return $corrCount
 }
 
+function Get-CommandHost {
+    # The host names a command line or a detection path points at: URLs
+    # (http, https, ftp), WebDAV/UNC paths (\\host@SSL\ and \\host\) and a
+    # bare name.tld/... handed to iwr, irm or curl. Lowercased, unique. A
+    # file name with a script or program extension is not a host.
+    param([string]$Text)
+    $out = New-Object System.Collections.Generic.List[string]
+    if (-not $Text) { return ,@() }
+    $notTld = '^(?i)(exe|dll|ps1|psm1|bat|cmd|vbs|vbe|js|jse|hta|wsf|msi|scr|lnk|txt|log|zip|rar|7z|iso|img|dat|tmp|ini|xml|json|csv|sys|cpl|ocx|png|jpg|gif|pdf|docx?|xlsx?|pptx?)$'
+    $pats = @(
+        '(?i)\b(?:https?|ftp)://([a-z0-9.-]+)',
+        '(?i)\\\\([a-z0-9.-]+)(?:@ssl)?(?:@\d+)?\\',
+        '(?i)(?<![\w.@/\\-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})(?=[/:]|\s|$|[''")])'
+    )
+    foreach ($pt in $pats) {
+        foreach ($m in [regex]::Matches($Text, $pt)) {
+            $h = $m.Groups[1].Value.ToLowerInvariant().Trim('.')
+            if (-not $h -or $h -notmatch '\.') { continue }
+            if (($h -split '\.')[-1] -match $notTld) { continue }
+            if (-not $out.Contains($h)) { $out.Add($h) }
+        }
+    }
+    ,$out.ToArray()
+}
+function Test-HostShared {
+    # True when two host lists name the same host, or one is a subdomain of
+    # the other (check.example.com and example.com).
+    param([string[]]$A, [string[]]$B)
+    foreach ($x in @($A)) { foreach ($y in @($B)) {
+        if (-not $x -or -not $y) { continue }
+        if ($x -eq $y -or $x.EndsWith('.' + $y) -or $y.EndsWith('.' + $x)) { return $true }
+    } }
+    $false
+}
+function Invoke-ClickFixCorrelation {
+    <#
+        COR-03 clickfix-lure-and-detection (Windows only: RunMRU has no Linux
+        counterpart). A ClickFix lure leaves a command typed into Win+R
+        (RunMRU, useractivity) and often a Defender detection or a script
+        block of the same command. Two such findings are linked only when they
+        point at the same host; one machine alone is not enough, and a
+        detection recorded for another user is not linked to this user's
+        RunMRU. RunMRU keeps no time for an entry, so no time window is
+        forced on it and the reason says the order is not known. Like COR-01
+        and COR-02: raises confidence to 0.85 and records relatedIds both
+        ways; severity is never changed, nothing is merged or created.
+        tests\Test-ClickFixCorrelation.ps1.
+    #>
+    param([object[]]$Findings, [string]$User = $env:USERNAME)
+    $n = 0
+    $lures = @($Findings | Where-Object { -not $_.suppressed -and $_.module -eq 'useractivity' -and $_.severity -eq 'High' -and ([string]$_.message).StartsWith('Command typed into the Run dialog:') })
+    $others = @($Findings | Where-Object { -not $_.suppressed -and -not $_.iocMatch -and $_.module -in @('indicators','eventlogs') -and ([string]$_.message -match '^(Microsoft Defender detected|PowerShell script block)') })
+    foreach ($l in $lures) {
+        $lh = Get-CommandHost ([string]$l.message)
+        if (@($lh).Count -eq 0) { continue }
+        foreach ($o in $others) {
+            $txt = '{0} {1}' -f $o.message, $o.detail
+            $oh = Get-CommandHost $txt
+            if (-not (Test-HostShared $lh $oh)) { continue }
+            # a detection for another account is not this account's lure
+            if ($User -and $txt -match '; user ([^;|\s]+?)\.?(?=\s|;|$)' -and ($Matches[1] -split '\\')[-1] -ne $User) { continue }
+            $shared = @($lh | Where-Object { Test-HostShared @($_) $oh })[0]
+            foreach ($pair in @(@($l,$o), @($o,$l))) {
+                $f = $pair[0]; $other = $pair[1]
+                if ($f.PSObject.Properties.Name -notcontains 'relatedIds') { $f | Add-Member -NotePropertyName relatedIds -NotePropertyValue @() }
+                if (@($f.relatedIds) -notcontains $other.id) { $f.relatedIds = @(@($f.relatedIds) + $other.id | Sort-Object) }
+                if ($f.confidence -ge 0.85) { continue }
+                $f.confidence = 0.85
+                $f.confidenceReason = ('clickfix-lure-and-detection (COR-03): a command typed into Win+R and {0} point at the same host {1}; RunMRU keeps no time for an entry, so which came first is not known (see {2})' -f $(if ($o.module -eq 'eventlogs') { 'a PowerShell script block' } else { 'a Defender detection' }), $shared, $other.id)
+                $n++
+            }
+        }
+    }
+    $n
+}
+
 function Get-ConfidenceReason {
     param([double]$Confidence)
     switch ($Confidence) {
@@ -3740,7 +3816,7 @@ function Invoke-EventJudgement {
             # file, and in 'indicators' COR-02 links it to an autorun naming the same path.
             Add-Finding -Severity $(if ($stopped -or $unknown -or $lowSev) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
                 -Message ("Microsoft Defender detected {0}{1}" -f $g.Threat, $suffix) `
-                -Detail ($cmdTxt + "{0} | severity {1}; first {2}, last {3}, {4} event(s); {5}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, (Get-IsoUtc $g.First), (Get-IsoUtc $g.Last), $g.Count, $act)
+                -Detail ($cmdTxt + "{0} | severity {1}; first {2}, last {3}, {4} event(s); {5}{6}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, (Get-IsoUtc $g.First), (Get-IsoUtc $g.Last), $g.Count, $act, $(if ($g.User -and $g.User -ne '-') { '; user ' + $g.User } else { '' }))
         }
         Add-Report ("Microsoft Defender: {0} detection event(s), {1} threat(s) and path(s)." -f $de.Count, $groups.Count)
         if ($groups.Count -gt 10) { Add-Report ("({0} more threats; only the first 10 are raised as findings, all are in evt_defender_detections.csv.)" -f ($groups.Count - 10)) }
@@ -4545,6 +4621,7 @@ function Write-Summary {
     $corrCount = 0
     try {
         $corrCount = Invoke-EvidenceCorrelation -Findings $sorted
+        $corrCount += Invoke-ClickFixCorrelation -Findings $sorted
         if ($corrCount -gt 0) {
             Write-ExecLog 'INFO' ("Evidence correlation: {0} finding(s) raised to confidence 0.85" -f $corrCount)
         }

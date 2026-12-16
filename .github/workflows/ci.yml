@@ -433,6 +433,9 @@ jobs:
       - name: Folders a file walk could not read
         shell: pwsh
         run: pwsh -File tests/Test-WalkUnreadable.ps1
+      - name: COR-03 ClickFix correlation
+        shell: pwsh
+        run: pwsh -File tests/Test-ClickFixCorrelation.ps1
       - name: ClickFix and Defender action unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ClickFix.ps1
@@ -683,6 +686,9 @@ jobs:
       - name: Folders a file walk could not read
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-WalkUnreadable.ps1
+      - name: COR-03 ClickFix correlation
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFixCorrelation.ps1
       - name: ClickFix and Defender action unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFix.ps1

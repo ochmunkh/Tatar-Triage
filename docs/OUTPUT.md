@@ -35,7 +35,7 @@ Each finding in `findings.json` also carries a `fingerprint` (16 hex characters)
 
 Since schema 1.10 every finding also carries `usuallyNormal`, and `summary.json` carries `attentionCount` and `usuallyNormalCount` (which always add up to `activeFindingsCount`). A finding is *usually normal* when its shape is one that a machine nobody has touched shows anyway — the list in [EXPECTED.md](EXPECTED.md). This is a **reading order, not a severity and not a suppression**: the finding keeps its severity, stays in `findings[]`, and `summary.txt` lists it under its own `USUALLY NORMAL` heading rather than hiding it, so the two or three findings worth a look first are not buried under the dozen that a clean host always raises. A `High` finding is never marked usually normal. A reader who filters on `severity` sees exactly what they saw before.
 
-Since schema 1.9 every finding also carries `relatedIds[]`: the ids of the other findings in the same document that a correlation rule linked to it (COR-01, COR-02), sorted, recorded both ways and whether or not the link raised the confidence. It is empty when nothing was linked. Ids are numbered per run; to follow a link across scans, take the linked finding's fingerprint (`tatar-siem.py` writes both).
+Since schema 1.9 every finding also carries `relatedIds[]`: the ids of the other findings in the same document that a correlation rule linked to it (COR-01, COR-02, COR-03), sorted, recorded both ways and whether or not the link raised the confidence. It is empty when nothing was linked. Ids are numbered per run; to follow a link across scans, take the linked finding's fingerprint (`tatar-siem.py` writes both).
 
 ## Execution log (`tatar.log`)
 
