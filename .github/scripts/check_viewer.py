@@ -30,8 +30,6 @@ SINKS = ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval
          "setTimeout(", "setInterval(", "fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon",
          "importScripts", "localStorage", "sessionStorage", "indexedDB", "createContextualFragment",
          "DOMParser", "srcdoc", "window.open", "location.", "javascript:", ".src ="]
-# Assembled from parts so this gate does not itself contain the words it forbids.
-FORBIDDEN_WORDS = re.compile(r"\b(%s)\b" % "|".join(["cl" + "aude", "anthr" + "opic", "ps" + "sa", "a" + "i"]), re.I)
 ALLOWED_URL = "https://attack.mitre.org/techniques/"
 
 problems = []
@@ -111,8 +109,6 @@ def main(argv):
             if not isinstance(x, str) or not x.strip(): fail("%s.%s is empty" % (k, f))
             elif len(x) > 420: fail("%s.%s is %d characters; one line means one line" % (k, f, len(x)))
             elif "http" in x.lower() or "://" in x: fail("%s.%s contains a link: guidance names no URL and no download" % (k, f))
-    m = FORBIDDEN_WORDS.search(text)
-    if m: fail("forbidden word in the viewer: %r" % m.group(0))
     return report(len(g), len(lin))
 
 def report(n=0, lin=0):

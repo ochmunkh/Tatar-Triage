@@ -1,5 +1,5 @@
 <#
-    TATAR Triage Toolkit - unit tests for the WINDOWS_STATIC_REVIEW fixes that
+    TATAR Triage Toolkit - unit tests for the Windows-only module fixes that
     have a Linux-testable surface.
 
     The modules those fixes live in need Win32_*, Get-WinEvent and the registry

@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed
+- **No ip, route or arp left the routes and neighbours empty (Linux).** The same minimal hosts that have no ss now get the routing table from `/proc/net/route` (`proc_route_decode`, pure awk: interface, destination/prefix, gateway) and the neighbours from `/proc/net/arp`. `tests/test-proc-net.sh` (+3).
+- **The Windows report pointed at a file that is not part of the repository.** The note under the HKCU Run keys now says what to do instead: `-CollectHives` copies each profile's NTUSER.DAT where it is not locked.
+
+### Documentation
+- **The self check is named for what it is (`docs/USAGE.md`).** An integrity check, not a signature: whoever can replace the script can replace `SHA256SUMS.txt` beside it; the release itself is verified with `gh attestation verify`.
+- **Exit code 3 and step errors (`docs/USAGE.md`).** A `3` does not say whether a step also failed; the `Errors` line and `errorsLogged` are written either way.
+- **Validation at a glance (README)** gains the EVTX-ATTACK-SAMPLES row and the 1.17.9 Sandbox re-run.
+
 ## [1.17.9] — 2026-12-20
 
 ### Changed
@@ -16,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - **PowerShell script blocks were not read for the text indicators (Windows).** A credential dump, a URL written in hex or base64 and a URL to a bare public IP were looked for in command lines, shell history and 4688, not in 4104. They are now.
 - **Event 7045 is read only from the Service Control Manager (Windows).** The same rule as 104 and 1102: another provider can reuse the number, and only the Service Control Manager's 7045 means a service was installed.
 
-### Fixed (from an outside review of the code)
+### Fixed (reliability)
 - **Constrained Language Mode is named and the run stops (Windows).** Under an AppLocker or WDAC policy PowerShell runs scripts in ConstrainedLanguage mode, which blocks the .NET calls the collector uses; it would have failed module by module into a folder that looked thin but clean. It now stops before writing anything, exits 1 and says why. `tests/Test-LanguageMode.ps1` (4).
 - **No ss, netstat or lsof left the socket table empty (Linux).** A minimal container, a BusyBox or a hardened host often has none of them. The table is now read from `/proc/net/{tcp,tcp6,udp,udp6}` (`proc_net_decode`, pure awk), with the owning process from `/proc/<pid>/fd` where this account can see it, and `external_ips.txt` is written from it; a note says so. `tests/test-proc-net.sh` (7).
 - **tatar.log and the report's NOTE and ERROR lines were local time with no zone (both editions).** They are now UTC with a `Z`, like the findings and the summary, so they line up in a timeline.
@@ -148,7 +157,7 @@ Found on one Windows machine in ordinary use that had been the target of ClickFi
 - **`docs/COVERAGE.md`: Windows and Linux side by side,** area by area, with the reason wherever one edition has no counterpart.
 - **`docs/EXPECTED.md`** adds three ordinary Windows shapes: an old Defender detection whose action is not on record, an installer giving its own `NT SERVICE` account a group, and an ad-blocking hosts file.
 - **`docs/TESTED.md`: a PASS / PARTIAL status per system,** and the developer workstation, openSUSE Leap 15.4, Artix and Manjaro rows.
-- **`docs/MODULES.md`** describes the COM comparison and the script scan's scope; the Windows test plan and static review no longer list unsigned-driver flagging as missing (it was added in 1.16).
+- **`docs/MODULES.md`** describes the COM comparison and the script scan's scope; the Windows test plan no longer lists unsigned-driver flagging as missing (it was added in 1.16).
 - **No single country's law is singled out.** The evidence-folder paragraph (README, `docs/ARCHITECTURE.md`, both languages) now refers to the law, contract or policy that governs the work, `docs/PRIVACY.md` names the GDPR and CCPA as examples only, and the standards map in `docs/SECURITY-TESTING.md` replaces the national-law rows with RFC 3227, NIST SP 800-61 Rev. 3 and ISO/IEC 27035.
 
 ## [1.17.3] — 2026-12-09

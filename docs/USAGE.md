@@ -83,7 +83,9 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 | `2` | Collection completed, but one or more steps logged errors — check `tatar.log`. An unreadable `-Allowlist` / `-IOCFile` path lands here, as does an unknown option or an unknown module name. |
 | `3` | Only with `-FailOn High`: an active High finding was raised (it outranks `2`) |
 
-A `SHA256SUMS.txt` beside the script (each release attaches one) is checked against the script before collection: the result is the `Self check` line in `summary.txt`, `tatar.log` and the dry run, and a mismatch is logged as an error. An evidence volume with under 1 GB free is named before collection, on the console and under WHAT COULD NOT BE CHECKED.
+A `3` does not say whether a step also failed. A caller that needs both reads the `Errors` line of `summary.txt` (or `errorsLogged` in `summary.json`), which is written either way.
+
+A `SHA256SUMS.txt` beside the script (each release attaches one) is checked against the script before collection: the result is the `Self check` line in `summary.txt`, `tatar.log` and the dry run, and a mismatch is logged as an error. It is an integrity check, not a signature: it catches a copy that was edited by hand, cut short in transfer or swapped on a shared stick, but whoever can replace the script can replace `SHA256SUMS.txt` beside it. That the release itself is genuine is shown by `gh attestation verify` ([SECURITY-TESTING.md](SECURITY-TESTING.md)). An evidence volume with under 1 GB free is named before collection, on the console and under WHAT COULD NOT BE CHECKED.
 
 ## Questions people ask
 

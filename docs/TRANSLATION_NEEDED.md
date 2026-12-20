@@ -40,8 +40,7 @@ history is `CHANGELOG.md` alone (English).
 
 | Section | File | Words | Note |
 |---|---|---:|---|
-| *(whole file)* | `tests/WINDOWS_STATIC_REVIEW.md` | 4,607 | A code review of the 18 Windows-only modules. Read by whoever fixes them. |
-| *(whole file)* | `tests/WINDOWS_TEST_PLAN.md` | 1,005 | What to verify on a real Windows host. Same audience. |
+| *(whole file)* | `tests/WINDOWS_TEST_PLAN.md` | 1,005 | What to verify on a real Windows host. Read by whoever changes those modules. |
 | *(whole file)* | `CHANGELOG.md` | 2,982 | A historical record. Translating past entries has little value; new entries could be written bilingually from here on. |
 | *(whole file)* | `CODE_OF_CONDUCT.md` | 313 | **Do not hand-translate.** Contributor Covenant v2.1 has an official Mongolian translation — use it rather than writing a second, divergent wording. |
 | *(whole file)* | `.github/ISSUE_TEMPLATE/*.md`, `PULL_REQUEST_TEMPLATE.md` | 203 | Contributor-facing. |

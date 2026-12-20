@@ -4,7 +4,8 @@
 # With no ss, netstat or lsof the network module used to collect no socket
 # table at all. It now reads /proc/net/{tcp,tcp6,udp,udp6} with
 # proc_net_decode (pure awk). Fixed kernel lines in, decoded rows out:
-# little-endian IPv4, IPv6 words, v4-mapped IPv6, ports, TCP states.
+# little-endian IPv4, IPv6 words, v4-mapped IPv6, ports, TCP states; and
+# /proc/net/route (proc_route_decode) when there is no ip and no route.
 #
 # Run from the repo root:  bash tests/test-proc-net.sh
 set -u
@@ -13,6 +14,7 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 check() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "  PASS  $1"; else fail=$((fail+1)); echo "  FAIL  $1  expected [$3] got [$2]"; fi; }
 eval "$(awk '/^proc_net_decode\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$ROOT/linux/tatar-linux.sh")"
+eval "$(awk '/^proc_route_decode\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$ROOT/linux/tatar-linux.sh")"
 H='  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode'
 {
     echo "$H"
@@ -36,6 +38,14 @@ check 'v4-mapped IPv6 reads as ::ffff:a.b.c.d' "$(proc_net_decode "$T/tcp6" tcp6
 check 'global IPv6 remote 2001:0db8:...'     "$(proc_net_decode "$T/tcp6" tcp6 | sed -n 3p | cut -f4)" '2001:0db8:0000:0000:0000:0000:0000:0001'
 check 'UDP socket'                           "$(proc_net_decode "$T/udp" udp | cut -f1,3,6,7)" "$(printf 'udp\t68\tUNCONN\t6666')"
 check 'a missing file is no rows, no error'  "$(proc_net_decode "$T/nope" tcp; echo rc=$?)" 'rc=0'
+{
+    printf 'Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n'
+    printf 'eth0\t00000000\t0102000A\t0003\t0\t0\t100\t00000000\t0\t0\t0\n'
+    printf 'eth0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n'
+} > "$T/route"
+check 'route: default via 10.0.2.1'          "$(proc_route_decode "$T/route" | sed -n 1p)" "$(printf 'eth0\t0.0.0.0/0\t10.0.2.1')"
+check 'route: 10.0.2.0/24 on link'           "$(proc_route_decode "$T/route" | sed -n 2p)" "$(printf 'eth0\t10.0.2.0/24\t0.0.0.0')"
+check 'route: a missing file is no rows'     "$(proc_route_decode "$T/nope"; echo rc=$?)" 'rc=0'
 echo
 echo "proc net: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

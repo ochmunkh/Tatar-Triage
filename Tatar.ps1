@@ -2234,7 +2234,7 @@ function Collect-Network {
             # visible in the report and the log instead of only as a missing
             # key. Parsing the two counters back out of netstat is the real
             # repair; netstat's state column is localised, so it needs a
-            # non-English Windows first (N-2 in tests/WINDOWS_STATIC_REVIEW.md).
+            # non-English Windows first.
             Add-Note 'ListeningTcpPorts / EstablishedConnections were NOT measured on the netstat fallback path.'
             Add-Note 'external_ips.txt was NOT written on the netstat fallback path.'
             Invoke-Bounded 'netstat.exe' '-ano' 60 | Out-FileNoBom $script:ReportFile -Append
@@ -2721,10 +2721,10 @@ function Collect-Persistence {
         # user, and this module then reports on a hive nobody cares about while
         # looking like it covered per-user persistence. Sweeping HKU\* instead
         # means mounting other users' NTUSER.DAT on a live host, which is a
-        # scope decision with evidence-integrity consequences and not a bug fix
-        # (PE-2). Until it is taken, the limit is named in the evidence rather
+        # scope decision with evidence-integrity consequences and not a bug fix.
+        # Until it is taken, the limit is named in the evidence rather
         # than left for the reader to infer from an empty section.
-        Add-Report ("`n(The HKCU keys below are the hive of the collecting user '{0}' ONLY. Other users' Run/RunOnce keys are NOT collected - see PE-2 in tests/WINDOWS_STATIC_REVIEW.md.)" -f $env:USERNAME)
+        Add-Report ("`n(The HKCU keys below are the hive of the collecting user '{0}' ONLY. Other users' Run/RunOnce keys are NOT collected; -CollectHives copies each profile's NTUSER.DAT for offline review where it is not locked.)" -f $env:USERNAME)
         foreach ($k in $runKeys) { if (Test-PathSafe $k) { Add-Report "`n[$k]"; (Get-ItemProperty $k -ErrorAction SilentlyContinue) | Out-String | Out-FileNoBom $script:ReportFile -Append } }
         Add-Report "`n-- Scheduled tasks (non-Microsoft) --"
         # Without its ACTION a task cannot be triaged from the report at all: an
@@ -2888,7 +2888,7 @@ function Collect-PersistenceMore {
         Six places an Atomic Red Team test left persistence, or a credential
         setting, that this module did not read (added in 1.17). All are reads
         a standard user can make. HKCU is the collecting user's hive only, like
-        the Run keys above (PE-2).
+        the Run keys above.
     #>
     try {
         # ---- Winlogon Shell / Userinit in the user's own hive (T1547.004) ----

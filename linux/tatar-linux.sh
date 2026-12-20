@@ -1531,6 +1531,18 @@ public_addr_filter() {
     ispub($1)'
 }
 
+proc_route_decode() {  # proc_route_decode FILE -> iface<TAB>destination/prefix<TAB>gateway
+    # /proc/net/route when there is no ip and no route: the same minimal hosts
+    # as proc_net_decode. Addresses are little-endian hex; the prefix length is
+    # the number of bits set in the mask. Pure awk. tests/test-proc-net.sh.
+    [ -r "$1" ] || return 0
+    awk '
+    function hx(s,    i, c, v) { v = 0; s = tolower(s); for (i = 1; i <= length(s); i++) { c = index("0123456789abcdef", substr(s, i, 1)); v = v * 16 + c - 1 }; return v }
+    function v4(h) { return hx(substr(h, 7, 2)) "." hx(substr(h, 5, 2)) "." hx(substr(h, 3, 2)) "." hx(substr(h, 1, 2)) }
+    function bits(h,    i, v, n) { n = 0; for (i = 1; i <= 8; i += 2) { v = hx(substr(h, i, 2)); while (v > 0) { n += v % 2; v = int(v / 2) } }; return n }
+    NR > 1 && NF >= 8 { printf "%s\t%s/%d\t%s\n", $1, v4($2), bits($8), v4($3) }' "$1"
+}
+
 proc_net_decode() {  # proc_net_decode FILE PROTO -> proto<TAB>laddr<TAB>lport<TAB>raddr<TAB>rport<TAB>state<TAB>inode
     # /proc/net/{tcp,tcp6,udp,udp6} need no binary: a minimal container, a
     # BusyBox or a hardened host often has no ss, netstat or lsof, and the
@@ -1635,8 +1647,8 @@ m_network() {
         add_note "network: no ss, netstat or lsof; the socket table was read from /proc/net, and the owning process is named only for sockets of processes this account can see"
     fi
     { echo "--- ip addr ---"; ip addr 2>/dev/null || ifconfig -a 2>/dev/null; } >> "$REPORT"
-    { echo "--- ip route ---"; ip route 2>/dev/null || route -n 2>/dev/null; } >> "$REPORT"
-    { echo "--- arp / neighbours ---"; ip neigh 2>/dev/null || arp -a 2>/dev/null; } >> "$REPORT"
+    { echo "--- ip route ---"; ip route 2>/dev/null || route -n 2>/dev/null || { echo "(no ip or route: read from /proc/net/route; iface, destination, gateway)"; proc_route_decode /proc/net/route; }; } >> "$REPORT"
+    { echo "--- arp / neighbours ---"; ip neigh 2>/dev/null || arp -a 2>/dev/null || { echo "(no ip or arp: /proc/net/arp)"; cat /proc/net/arp 2>/dev/null; }; } >> "$REPORT"
     for f in /etc/resolv.conf /etc/hosts; do
         [ -r "$f" ] && { echo "--- $f ---" >> "$REPORT"; cat "$f" >> "$REPORT" 2>/dev/null; }
     done
