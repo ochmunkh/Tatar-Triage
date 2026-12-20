@@ -94,6 +94,15 @@
 
 $ErrorActionPreference = 'Continue'
 
+# Constrained Language Mode (an AppLocker or WDAC policy) blocks the .NET
+# calls this collector is built on. Without this check it would fail module
+# by module and leave a folder that looks like a thin but clean collection.
+# Stop before anything is written, with a reason the operator can act on.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    Write-Host ("[x] FATAL: PowerShell is in {0} mode (an AppLocker or WDAC policy). This collector needs FullLanguage and has collected nothing. Ask the administrator for an approved way to run it." -f $ExecutionContext.SessionState.LanguageMode)
+    exit 1
+}
+
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
 $script:ToolVersion = '1.17.8'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
@@ -267,7 +276,9 @@ function Write-ExecLog {
     # P4: execution log (tatar.log). Levels: INFO / START / OK / WARN / FAILED / ERROR / FATAL
     param([string]$Level, [string]$Msg)
     if (-not $script:ExecLog) { return }
-    $t = Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'
+    # UTC with a Z, like every timestamp in the findings and the summary: a
+    # local time with no zone could not be lined up with them in a timeline.
+    $t = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     ("[{0}] [{1,-6}] {2}" -f $t, $Level, $Msg) | Out-FileNoBom -FilePath $script:ExecLog -Append
 }
 
@@ -1939,9 +1950,9 @@ function Add-Section { param([string]$Title) "`n===== $Title =====`n" | Out-File
 function Add-Err     {
     param([string]$Msg)
     $script:ErrorCount++
-    $t = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    $t = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     "[$t] ERROR: $Msg" | Out-FileNoBom -FilePath $script:ReportFile -Append
-    if ($script:ExecLog) { ("[{0}] [{1,-6}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), 'ERROR', $Msg) | Out-FileNoBom -FilePath $script:ExecLog -Append }
+    if ($script:ExecLog) { ("[{0}] [{1,-6}] {2}" -f ((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')), 'ERROR', $Msg) | Out-FileNoBom -FilePath $script:ExecLog -Append }
 }
 
 # A GlobalFlag or ReportingMode value as a number: a DWORD, or a string in decimal or 0x hex
@@ -2056,7 +2067,7 @@ function Copy-Safe {
 # point: a limitation nobody can query is a limitation nobody acts on.
 function Add-Note {
     param([string]$Msg)
-    $t = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    $t = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     "[$t] NOTE: $Msg" | Out-FileNoBom -FilePath $script:ReportFile -Append
     Write-ExecLog 'WARN' $Msg
     $script:ModuleLimitations.Add([pscustomobject]@{

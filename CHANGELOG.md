@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Fixed (from an outside review of the code)
+- **Constrained Language Mode is named and the run stops (Windows).** Under an AppLocker or WDAC policy PowerShell runs scripts in ConstrainedLanguage mode, which blocks the .NET calls the collector uses; it would have failed module by module into a folder that looked thin but clean. It now stops before writing anything, exits 1 and says why. `tests/Test-LanguageMode.ps1` (4).
+- **No ss, netstat or lsof left the socket table empty (Linux).** A minimal container, a BusyBox or a hardened host often has none of them. The table is now read from `/proc/net/{tcp,tcp6,udp,udp6}` (`proc_net_decode`, pure awk), with the owning process from `/proc/<pid>/fd` where this account can see it, and `external_ips.txt` is written from it; a note says so. `tests/test-proc-net.sh` (7).
+- **tatar.log and the report's NOTE and ERROR lines were local time with no zone (both editions).** They are now UTC with a `Z`, like the findings and the summary, so they line up in a timeline.
+- **The allowlist hash match read the hash as a pattern (Linux).** `grep -qix` is now `grep -qixF`, like the IOC match. A SHA-256 has no pattern characters, so no result changes.
+
 ### Fixed (from two more machines in ordinary use)
 - **The per-user COM check took minutes on a profile with thousands of CLSIDs (Windows).** HKCU was walked with Get-ChildItem, Test-Path and Get-ItemProperty per key, about 0.1 s a CLSID: 4,208 per-user CLSIDs held `persistence` for over two minutes. HKCU is now read through .NET like HKLM already was. Lab stand-in W54: 3,000 per-user CLSIDs.
 - **One program taking over another product's COM classes raised one High per class (Windows).** An office suite registered its own `wps.exe` per user for 23 Word, Excel and PowerPoint CLSIDs: 23 Highs buried the rest of the report. Hijacks naming the same per-user server are now one finding with the count and the first CLSIDs (`Group-ComHijack`); a single hijack reads as before. Severity is unchanged. Lab stand-in W55.

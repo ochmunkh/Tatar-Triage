@@ -208,8 +208,9 @@ c_out() {   # console output, suppressed by --silent
     printf '%s\n' "$_m"
 }
 
-now() { date '+%Y-%m-%d %H:%M:%S'; }
-now_ms() { date '+%Y-%m-%d %H:%M:%S.%3N' 2>/dev/null || date '+%Y-%m-%d %H:%M:%S'; }
+# Log and report lines are UTC with a Z, like the findings and the summary.
+now() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
+now_ms() { date -u '+%Y-%m-%dT%H:%M:%S.%3NZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ'; }
 iso() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
 iso_mtime() {  # iso_mtime FILE -> the file's mtime as ISO 8601 UTC, or '-'
     # `stat -c '%y'` prints LOCAL time with nanoseconds and an offset
@@ -1530,6 +1531,40 @@ public_addr_filter() {
     ispub($1)'
 }
 
+proc_net_decode() {  # proc_net_decode FILE PROTO -> proto<TAB>laddr<TAB>lport<TAB>raddr<TAB>rport<TAB>state<TAB>inode
+    # /proc/net/{tcp,tcp6,udp,udp6} need no binary: a minimal container, a
+    # BusyBox or a hardened host often has no ss, netstat or lsof, and the
+    # socket table used to be left out entirely. Addresses are hex in host
+    # byte order (little-endian here); IPv6 is four 32-bit words. Pure awk
+    # (no strtonum), so mawk and BusyBox awk read it too.
+    # tests/test-proc-net.sh.
+    [ -r "$1" ] || return 0
+    awk -v P="$2" '
+    function hx(s,    i, c, v) { v = 0; s = tolower(s); for (i = 1; i <= length(s); i++) { c = index("0123456789abcdef", substr(s, i, 1)); v = v * 16 + c - 1 }; return v }
+    function v4(h) { return hx(substr(h, 7, 2)) "." hx(substr(h, 5, 2)) "." hx(substr(h, 3, 2)) "." hx(substr(h, 1, 2)) }
+    function v6(h,    w, g, b, out) {
+        if (toupper(substr(h, 1, 24)) == "0000000000000000FFFF0000") return "::ffff:" v4(substr(h, 25, 8))
+        out = ""
+        for (w = 0; w < 4; w++) {
+            g = substr(h, w * 8 + 1, 8); b = tolower(substr(g, 7, 2) substr(g, 5, 2) substr(g, 3, 2) substr(g, 1, 2))
+            out = out (out == "" ? "" : ":") substr(b, 1, 4) ":" substr(b, 5, 4)
+        }
+        return out
+    }
+    function addr(h) { return (length(h) == 8) ? v4(h) : v6(h) }
+    function st(x) {
+        if (P !~ /^tcp/) return (x == "07") ? "UNCONN" : "UDP"
+        x = toupper(x)
+        if (x == "01") return "ESTABLISHED"; if (x == "0A") return "LISTEN"; if (x == "06") return "TIME_WAIT"
+        if (x == "02") return "SYN_SENT"; if (x == "08") return "CLOSE_WAIT"; return "STATE_" x
+    }
+    NR == 1 { next }
+    {
+        split($2, l, ":"); split($3, r, ":")
+        printf "%s\t%s\t%d\t%s\t%d\t%s\t%s\n", P, addr(l[1]), hx(l[2]), addr(r[1]), hx(r[2]), st($4), $10
+    }' "$1"
+}
+
 m_network() {
     section "02 Network (connections, listening, routes, DNS)"
     local rc=0
@@ -1568,8 +1603,36 @@ m_network() {
         add_note "external_ips.txt was NOT written: it needs ss, and only lsof is present"
         echo "--- lsof -i -nP (network connections) ---" >> "$REPORT"; lsof -i -nP >> "$REPORT" 2>/dev/null
     else
-        report "No ss/netstat/lsof available - the socket table was NOT collected."
-        rc=1
+        # No socket tool: read the kernel's own tables. Which process owns a
+        # socket is found through /proc/<pid>/fd, which shows only this
+        # account's processes unless the run is root - said in a note.
+        local pf="$TATAR_TMP/procnet.tsv" pm="$TATAR_TMP/procnet.pid" f xf="$OUTDIR/external_ips.txt" xn lc ec d p l i
+        : > "$pf"
+        for f in tcp tcp6 udp udp6; do proc_net_decode "/proc/net/$f" "$f" >> "$pf"; done
+        : > "$pm"
+        for d in /proc/[0-9]*/fd; do
+            [ -r "$d" ] || continue
+            p="${d#/proc/}"; p="${p%/fd}"
+            for l in "$d"/*; do
+                case "$(readlink "$l" 2>/dev/null)" in socket:\[*\]) i="$(readlink "$l")"; i="${i#socket:\[}"; printf '%s\t%s\t%s\n' "${i%]}" "$p" "$(tr -d '\n' < "/proc/$p/comm" 2>/dev/null)" >> "$pm" ;; esac
+            done
+        done
+        {
+            echo "--- /proc/net (no ss, netstat or lsof on this host) ---"
+            echo "proto	local	port	remote	port	state	process (PID)"
+            awk -F '\t' 'NR == FNR { own[$1] = $3 " (PID " $2 ")"; next } { printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, $5, $6, (($7 in own) ? own[$7] : "?") }' "$pm" "$pf"
+        } >> "$REPORT"
+        lc=$(awk -F '\t' '$1 ~ /^tcp/ && $6 == "LISTEN"' "$pf" | grep -c .); ec=$(awk -F '\t' '$6 == "ESTABLISHED"' "$pf" | grep -c .)
+        add_stat "ListeningTcpPorts" "${lc:-0}"; add_stat "EstablishedConnections" "${ec:-0}"
+        {
+            echo "# Public remote addresses of established TCP connections at collection time (read from /proc/net)."
+            echo "# address<TAB>remote port<TAB>process (PID). Look them up on the analyst machine; the collector looks nothing up."
+            awk -F '\t' 'NR == FNR { own[$1] = $3 " (PID " $2 ")"; next } $1 ~ /^tcp/ && $6 == "ESTABLISHED" { printf "%s\t%s\t%s\n", $4, $5, (($7 in own) ? own[$7] : "? (PID ?)") }' "$pm" "$pf" | public_addr_filter | sort -u
+        } > "$xf"
+        xn=$(grep -v '^#' "$xf" | cut -f1 | sort -u | grep -c .)
+        add_stat "ExternalAddresses" "${xn:-0}"
+        report "Public remote addresses of established connections: ${xn:-0} -> external_ips.txt"
+        add_note "network: no ss, netstat or lsof; the socket table was read from /proc/net, and the owning process is named only for sockets of processes this account can see"
     fi
     { echo "--- ip addr ---"; ip addr 2>/dev/null || ifconfig -a 2>/dev/null; } >> "$REPORT"
     { echo "--- ip route ---"; ip route 2>/dev/null || route -n 2>/dev/null; } >> "$REPORT"
@@ -2599,7 +2662,7 @@ except Exception: print(1)' "$ALLOWLIST" 2>/dev/null || echo 1)"
                         # 1) sha256 of the referenced binary
                         if [ -n "$AL_HASHES" ] && [ -r "$path" ] && [ ! -d "$path" ]; then
                             h="$(sha256sum "$path" 2>/dev/null | awk '{print $1}')"
-                            if [ -n "$h" ] && grep -qix "$h" <<< "$AL_HASHES"; then
+                            if [ -n "$h" ] && grep -qixF -- "$h" <<< "$AL_HASHES"; then
                                 tok_ok=1; tok_reason="allowlist sha256"
                             fi
                         fi

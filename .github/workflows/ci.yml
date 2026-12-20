@@ -164,6 +164,8 @@ jobs:
         run: bash tests/test-walk-budget.sh
       - name: Folders a file walk could not read
         run: bash tests/test-walk-unreadable.sh
+      - name: Socket table from /proc/net when no ss, netstat or lsof
+        run: bash tests/test-proc-net.sh
 
       # Failed SSH passwords counted per source, from auth.log or the journal.
       - name: SSH password-guess unit tests
@@ -443,6 +445,9 @@ jobs:
       - name: Folders a file walk could not read
         shell: pwsh
         run: pwsh -File tests/Test-WalkUnreadable.ps1
+      - name: Constrained Language Mode stops the run before anything is written
+        shell: pwsh
+        run: pwsh -File tests/Test-LanguageMode.ps1
       - name: COR-03 ClickFix correlation
         shell: pwsh
         run: pwsh -File tests/Test-ClickFixCorrelation.ps1
@@ -705,6 +710,9 @@ jobs:
       - name: Folders a file walk could not read
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-WalkUnreadable.ps1
+      - name: Constrained Language Mode stops the run before anything is written
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LanguageMode.ps1
       - name: COR-03 ClickFix correlation
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFixCorrelation.ps1
