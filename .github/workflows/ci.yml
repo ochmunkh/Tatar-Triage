@@ -204,6 +204,12 @@ jobs:
       - name: Usually-normal reading group (shared table with the Windows edition)
         run: bash tests/test-usually-normal.sh
 
+      - name: Finding shape for the summary (shared table with the Windows edition)
+        run: bash tests/test-finding-shape.sh
+
+      - name: Self check, free space and exit code (shared cases with the Windows edition)
+        run: bash tests/test-self-check.sh
+
       - name: Module coverage (shared table with the Windows edition)
         run: bash tests/test-module-coverage.sh
 
@@ -353,6 +359,10 @@ jobs:
         shell: pwsh
         run: pwsh -File tests/Test-AutostartTarget.ps1
 
+      - name: Autostart command unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-AutostartCommand.ps1
+
       - name: EncodedCommand pattern unit tests
         shell: pwsh
         run: pwsh -File tests/Test-EncodedArg.ps1
@@ -448,6 +458,15 @@ jobs:
       - name: Usually-normal unit tests
         shell: pwsh
         run: pwsh -File tests/Test-UsuallyNormal.ps1
+
+      - name: Finding shape unit tests
+        shell: pwsh
+        run: pwsh -File tests/Test-FindingShape.ps1
+
+      - name: Self check, free space and exit code
+        shell: pwsh
+        run: pwsh -File tests/Test-SelfCheck.ps1
+
       - name: Timestamp rule unit tests
         shell: pwsh
         run: pwsh -File tests/Test-TimeRule.ps1
@@ -701,6 +720,15 @@ jobs:
       - name: Usually-normal unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-UsuallyNormal.ps1
+
+      - name: Finding shape unit tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-FindingShape.ps1
+
+      - name: Self check, free space and exit code
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-SelfCheck.ps1
+
       - name: Timestamp rule unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-TimeRule.ps1

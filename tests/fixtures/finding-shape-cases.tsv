@@ -1,0 +1,17 @@
+# message	expected shape
+# Shared by tests/test-finding-shape.sh and tests/Test-FindingShape.ps1.
+# The shape groups findings of one rule so summary.txt lists three of them
+# and names the ids of the rest. PRESENTATION ONLY: findings.json keeps all.
+Scheduled task 'Updater' starts a program from Users\Public	Scheduled task '*' starts a program from <path>
+Scheduled task 'Other one' starts a program from Users\Public	Scheduled task '*' starts a program from <path>
+Suspicious pattern 'IEX (Invoke-Expression alias)' in C:\Users\bob\proj\a.ps1	Suspicious pattern '*' in <path>
+Suspicious pattern 'IEX (Invoke-Expression alias)' in C:\Program Files\Vendor\x.ps1	Suspicious pattern '*' in <path>
+Suspicious pattern 'eval(' in 3 cop(ies) of a.js, across 2 director(ies)	Suspicious pattern '*' in N cop(ies) of a.js, across N director(ies)
+Running process from a DELETED binary (PID 362)	Running process from a DELETED binary (PID N)
+SUID binary outside standard paths: /opt/VBoxGuestAdditions-7.0.18/bin/x	SUID binary outside standard paths: <path>
+sudoers grants NOPASSWD in /etc/sudoers.d/90-cloud-init-users	sudoers grants NOPASSWD in <path>
+Executable or container downloaded from the internet: C:\Users\bob\Downloads\setup 2.exe	Executable or container downloaded from the internet: <path> N.exe
+/etc/hosts has 3 custom entries (1 redirect to a routable address, 2 only block a name)	<path> has N custom entries (N redirect to a routable address, N only block a name)
+TATAR is running INSIDE a container (docker)	TATAR is running INSIDE a container (docker)
+user's note 'x' is odd	user'*'x' is odd
+  spaced   out   words  	spaced out words

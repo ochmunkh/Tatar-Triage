@@ -161,6 +161,18 @@ else
     ipmiss="$(runfind ipmiss --allowlist "$W/allow.json" --iocfile "$W/ip-miss.json")"
     check "a feed that names other addresses (203.0.113.70 included) leaves it suppressed" \
         "$([ "${ipmiss%% *}" = True ] && echo 1 || echo 0)" "$ipmiss"
+    # A large feed with the file's hash FIRST. The hash was matched with
+    # printf "$IOC_HASHES" | grep -q under pipefail: grep found it and exited at
+    # once, printf was still writing the rest of the feed and died of SIGPIPE,
+    # and pipefail turned the match into "no match". Every feed past the 64 KB a
+    # pipe buffers missed every hash near its top.
+    python3 - "$SH" > "$W/h-big.json" <<'PY'
+import json, sys
+print(json.dumps({"hashes": [sys.argv[1]] + ["%064x" % (i * 2654435761) for i in range(1, 20001)]}))
+PY
+    big="$(runfind bighash --allowlist "$W/allow.json" --iocfile "$W/h-big.json")"
+    check "a 20,000-hash feed with the file's SHA-256 first still matches it (pipefail / SIGPIPE)" \
+        "$([ "$big" = "False High True" ] && echo 1 || echo 0)" "$big"
 fi
 kill "$SP" 2>/dev/null; rm -rf "$SD"
 

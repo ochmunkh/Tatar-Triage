@@ -56,6 +56,9 @@ Running and auto-start kernel drivers are read the same way: their signature
 is checked, their file is hashed, and two registry values (the boot options and
 the vulnerable-driver blocklist setting) are read. No driver is loaded,
 unloaded or sent a request.
+The collector lowers its own priority (BelowNormal on Windows, put back before it
+exits; `renice` and `ionice` on Linux) so a run does not starve the host; it
+touches no other process.
 What it will not see is any of the behaviour in the table above, which is what
 actually generates alerts.
 
@@ -140,6 +143,9 @@ build-ийг амжилтгүй болгоно. Баримт бичиг, шал�
 event-д бичдэг, учир нь скрипт хайдаг хэрэгслүүдийнхээ нэрийг агуулдаг
 (Windows Sandbox дээр хэмжсэн: 1.13.0-ийн нэг гүйлтэд 23 блок). Collector өөрийн
 блокуудыг `evt_4104.csv`-ээс хасаж, хэдийг хассанаа хэлдэг.
+Collector өөрийнхөө priority-г бууруулдаг (Windows дээр BelowNormal, дуусахдаа
+буцаана; Linux дээр `renice`, `ionice`) тул host-ыг өлсгөхгүй; өөр ямар ч процесст
+хүрэхгүй.
 Downloads, Desktop, Documents, Temp, startup хавтас дахь Office баримтыг macro агуулсан эсэхийг харахын
 тулд байтаар нь (тус бүр 20 MB хүртэл) уншдаг; уншихаар нээх бүрт антивирус
 файлыг шалгаж магадгүй, доторх юу ч ажиллахгүй. Downloads, Desktop болон model-ийн

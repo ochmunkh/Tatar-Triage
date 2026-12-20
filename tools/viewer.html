@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ifp1lMofYiP88lpy+b4PGFe9K72gx9HUIWJc4sY7fyE='; style-src 'sha256-krITHNcPPkrvUOPmVIAvthhBxDok+9FMcTnZEso+mhE='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A+VPFuBoIItzz1Nxq4My/1IJ0VWNJ5FLE4mX/zFvhmw='; style-src 'sha256-V71x1rX6R2gkPnhy2oQ/lz8zZB7GVOj5mtmve/PvJ98='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -56,6 +56,9 @@ th,td{border-bottom:1px solid var(--bd);padding:3px 8px;text-align:left;font-siz
 .foot b{color:var(--ac);float:right;letter-spacing:.1em}
 .btn2{background:transparent;color:var(--ac);border:1px solid var(--ac)}
 .df-new{color:var(--ok)}.df-changed{color:var(--rv)}
+.fid{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--mut)}
+.divider{font-size:13px;font-weight:700;color:var(--mut);margin:18px 0 6px;border-bottom:1px solid var(--bd);padding-bottom:4px}
+button.more{background:none;border:1px dashed var(--bd);color:var(--ac);border-radius:6px;padding:4px 10px;margin:2px 0 10px;cursor:pointer;font:inherit;font-size:13px}
 button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-radius:6px;padding:0 8px;margin:2px 6px 2px 0;cursor:pointer;font:inherit;font-size:13px}
 #diff h3{margin:0 0 8px;font-size:15px}</style>
 </head>
@@ -83,6 +86,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     <label>Class <select id="fcls"></select></label>
     <label id="fdiffLbl" class="hidden">Change <select id="fdiff"></select></label>
     <label class="check"><input id="fsup" type="checkbox"> show suppressed</label>
+    <label class="check"><input id="fgrp" type="checkbox" checked> group repeats</label>
     <span id="count" class="muted"></span>
   </section>
   <section id="list" aria-label="Findings"></section>
@@ -441,7 +445,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
   var SEV_ORDER = { High: 0, Review: 1 };
   var LV_ORDER = { IOC: 0, Correlated: 1, High: 2, Review: 3 };
   var TECH_RE = /^T\d{4}(\.\d{3})?$/;
-  var state = { doc: null, base: null, items: [], truncated: 0 };
+  var state = { doc: null, base: null, items: [], truncated: 0, open: {} };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -549,9 +553,17 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     if (lim.length) {
       p.appendChild(el('p', 'warn', 'What the collector could not do on this run:'));
       var ul = el('ul', 'paths');
+      // Lines of one shape past the third are counted, as in summary.txt.
+      var ltot = {}, lseen = {};
+      function lkey(l) { return s(l.module, 60) + '|' + shape(s(l.limitation, 500)); }
+      lim.forEach(function (l) { if (l) { var k = lkey(l); ltot[k] = (ltot[k] || 0) + 1; } });
       lim.forEach(function (l) {
         if (!l) { return; }
+        var k = lkey(l);
+        lseen[k] = (lseen[k] || 0) + 1;
+        if (lseen[k] > 3) { return; }
         ul.appendChild(el('li', '', (l.module ? s(l.module, 60) + ': ' : '') + s(l.limitation, 500)));
+        if (lseen[k] === 3 && ltot[k] > 3) { ul.appendChild(el('li', 'muted', '... and ' + (ltot[k] - 3) + ' more of the same kind')); }
       });
       p.appendChild(ul);
     }
@@ -578,6 +590,21 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
   function guideFor(cls) {
     return Object.prototype.hasOwnProperty.call(GUIDE, cls) ? GUIDE[cls] : GENERIC;
   }
+  // The shape of a finding message: quoted names become '*', a word holding a
+  // path separator becomes <path> (consecutive ones are one), digits become N.
+  // The same rule as Get-FindingShape (Tatar.ps1) and finding_shape
+  // (tatar-linux.sh), so the viewer groups what summary.txt groups. Reading
+  // order only: a grouped card is one click away, never dropped.
+  function shape(m) {
+    var out = [];
+    String(m).replace(/'[^']*'/g, "'*'").split(/[ \t]+/).forEach(function (w) {
+      if (!w) { return; }
+      if (/[\\\/]/.test(w)) { w = '<path>'; } else { w = w.replace(/[0-9]+/g, 'N'); }
+      if (w === '<path>' && out.length && out[out.length - 1] === '<path>') { return; }
+      out.push(w);
+    });
+    return out.join(' ');
+  }
 
   function card(it) {
     var f = it.raw;
@@ -587,6 +614,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     sm.appendChild(el('span', 'chip lv-' + it.lv, it.lv));
     if (it.df === 'new' || it.df === 'changed') { sm.appendChild(el('span', 'chip df-' + it.df, it.df)); }
     if (it.un) { sm.appendChild(el('span', 'chip un', 'usually normal')); }
+    sm.appendChild(el('span', 'fid', s(f.id, 40)));
     sm.appendChild(el('span', 'cls', it.cls));
     sm.appendChild(el('span', 'fmsg', it.msg));
     d.appendChild(sm);
@@ -664,25 +692,70 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
 
   function apply() {
     var q = $('q').value.toLowerCase();
-    var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, fd = $('fdiff').value, showSup = $('fsup').checked;
+    var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, fd = $('fdiff').value, showSup = $('fsup').checked, grp = $('fgrp').checked;
     var list = $('list');
     list.textContent = '';
-    var shown = 0, hiddenSup = 0;
-    state.items.forEach(function (it) {
-      if (it.sup && !showSup) { hiddenSup++; return; }
-      if (fs && it.sev !== fs) { return; }
-      if (fc && it.lv !== fc) { return; }
-      if (fm && it.mod !== fm) { return; }
-      if (fl && it.cls !== fl) { return; }
-      if (fd && it.df !== fd) { return; }
-      if (q && it.hay.indexOf(q) < 0) { return; }
+    var shown = 0, hiddenSup = 0, folded = 0;
+    var pass = state.items.filter(function (it) {
+      if (it.sup && !showSup) { hiddenSup++; return false; }
+      if (fs && it.sev !== fs) { return false; }
+      if (fc && it.lv !== fc) { return false; }
+      if (fm && it.mod !== fm) { return false; }
+      if (fl && it.cls !== fl) { return false; }
+      if (fd && it.df !== fd) { return false; }
+      if (q && it.hay.indexOf(q) < 0) { return false; }
+      return true;
+    });
+    // Repeats of one shape: three cards, then a button for the rest.
+    var tot = {}, seen = {};
+    pass.forEach(function (it) { tot[it.key] = (tot[it.key] || 0) + 1; });
+    var group = '';
+    pass.forEach(function (it) {
+      var g = it.sup ? 'sup' : (it.un ? 'un' : 'att');
+      if (g !== group) {
+        if (group !== '' || g !== 'att') {
+          list.appendChild(el('h2', 'divider', g === 'un' ? 'Usually normal - the same severity, listed apart (docs/EXPECTED.md)' : (g === 'sup' ? 'Suppressed by the allowlist - kept for audit' : 'Need attention')));
+        }
+        group = g;
+      }
+      seen[it.key] = (seen[it.key] || 0) + 1;
+      if (grp && seen[it.key] > 3 && !state.open[it.key]) { folded++; return; }
       list.appendChild(card(it));
       shown++;
+      if (grp && seen[it.key] === 3 && tot[it.key] > 3 && !state.open[it.key]) {
+        var k = it.key;
+        var bt = el('button', 'more', (tot[k] - 3) + ' more of the same shape - show them');
+        bt.type = 'button';
+        bt.addEventListener('click', function () { state.open[k] = true; apply(); });
+        list.appendChild(bt);
+      }
     });
     var c = shown + ' of ' + state.items.length + ' findings shown';
+    if (folded) { c += ' (' + folded + ' repeats grouped)'; }
     if (hiddenSup) { c += ' (' + hiddenSup + ' suppressed hidden)'; }
     if (state.truncated) { c += '; ' + state.truncated + ' more not loaded'; }
     $('count').textContent = c;
+  }
+
+  // Where to start: the first lead of up to three different shapes among the
+  // findings that need attention, as summary.txt's NEXT STEPS names them.
+  function renderStart() {
+    var p = $('summary'), keys = {}, pick = [];
+    state.items.forEach(function (it) {
+      if (pick.length >= 3 || it.sup || it.un || Object.prototype.hasOwnProperty.call(keys, it.key)) { return; }
+      keys[it.key] = 1; pick.push(it);
+    });
+    if (!pick.length) { return; }
+    var sp = el('p');
+    sp.appendChild(el('span', 'muted', 'Start with: '));
+    pick.forEach(function (it) {
+      var id = s(it.raw.id, 40);
+      var bt = el('button', 'rel', (id || '(no id)') + ' ' + it.sev);
+      bt.type = 'button';
+      if (id) { bt.addEventListener('click', function () { showId(id); }); }
+      sp.appendChild(bt);
+    });
+    p.appendChild(sp);
   }
 
   function load(doc) {
@@ -705,6 +778,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
         ch: s(f.contentHash, 40),
         df: ''
       };
+      it.key = (it.sup ? 's' : (it.un ? 'u' : 'a')) + '|' + it.sev + '|' + s(f.category, 60) + '|' + shape(typeof f.message === 'string' ? f.message : s(f.message, 600));
       it.hay = (it.msg + ' ' + it.detail + ' ' + it.cls + ' ' + it.mod + ' ' + s(f.id, 40) + ' ' + (Array.isArray(f.paths) ? f.paths.map(function (p) { return s(p, 400); }).join(' ') : '')).toLowerCase();
       return it;
     });
@@ -719,12 +793,15 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
       return 0;
     });
     renderSummary(doc);
+    renderStart();
+    state.open = {};
     fillSelect($('fsev'), 'any', ['High', 'Review']);
     fillSelect($('fconf'), 'any', ['IOC', 'Correlated', 'High', 'Review']);
     fillSelect($('fmod'), 'any', uniq(state.items.map(function (i) { return i.mod; })));
     fillSelect($('fcls'), 'any', uniq(state.items.map(function (i) { return i.cls; })));
     $('q').value = '';
     $('fsup').checked = false;
+    $('fgrp').checked = true;
     state.base = null;
     computeDiff();
     $('baseLbl').classList.remove('hidden');
@@ -788,6 +865,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff'].forEach(function (x) { $(x).value = ''; });
     $('q').value = id;
     $('fsup').checked = true;
+    $('fgrp').checked = false;
     apply();
     var c = $('list').firstChild;
     if (c) { c.open = true; c.scrollIntoView(); }
@@ -829,7 +907,7 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
   ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
   drop.addEventListener('drop', function (e) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
-  ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff', 'fsup'].forEach(function (id) { $(id).addEventListener('input', apply); $(id).addEventListener('change', apply); });
+  ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff', 'fsup', 'fgrp'].forEach(function (id) { $(id).addEventListener('input', apply); $(id).addEventListener('change', apply); });
   // Test hook is deliberately absent: the page exposes nothing to its own scripts.
 })();</script>
 </body>

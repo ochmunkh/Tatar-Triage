@@ -51,7 +51,7 @@ chmod +x linux/tatar-linux.sh
 sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-014
 ```
 
-`-List` / `--list` модулиудыг харуулна, `-DryRun` / `--dry-run` юу ч бичихгүйгээр төлөвлөгөөг шалгана. Run бүр exit code (0 цэвэр, 2 асуудалтай дууссан)-той дуусаж, [`viewer`](tools/viewer.html)-ээр offline нээх боломжтой хавтас үлдээнэ.
+`-List` / `--list` модулиудыг харуулна, `-DryRun` / `--dry-run` юу ч бичихгүйгээр төлөвлөгөөг шалгана. Run бүр exit code (0 цэвэр, 2 асуудалтай дууссан, `-FailOn High`-тэй үед 3 нь High finding)-той дуусаж, [`viewer`](tools/viewer.html)-ээр offline нээх боломжтой хавтас үлдээнэ.
 
 Өөрийн indicator байгаа юу? SHA-256 hash, IP, domain, файлын нэрээ [`ioc.sample.json`](ioc.sample.json)-ийн хэлбэртэй JSON файлд хийж `-IOCFile feed.json` (Linux: `--iocfile feed.json`) гэж нэмнэ; sample нь хуулж авах загвар бөгөөд collector өөрийн feed-ийг яг ижилхэн уншина. Таарсан зүйл allowlist-д цэвэрлэгдсэн байсан ч IOC тэмдэгтэй High finding болно. Энэ нь баталгаажуулах lead бөгөөд дүгнэлт биш; [таарцыг хэрхэн хийдэг](docs/MODULES.mn.md).
 
@@ -111,7 +111,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 | Хэмжилт | Үр дүн |
 |---|---|
-| Commit бүрт автомат тест | 82 тест script. Windows contract 238, Linux contract 45; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
+| Commit бүрт автомат тест | 87 тест script. Windows contract 238, Linux contract 45; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
 | Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн |
 | Atomic Red Team, Windows, 60 тест (1.17.0) | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест (1.17.0) | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |

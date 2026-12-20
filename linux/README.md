@@ -73,6 +73,8 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `--silent` / `--quiet` | Suppress **all** console output (SSH / cron / remote runs) |
 | `--dry-run` / `--preview` | Print the resolved output directory, the module list in run order, which gated operations are armed and whether the allowlist / IOC feeds can be read — then exit `0` **without creating or writing anything** |
 | `--dump-deleted` | Recover deleted running binaries via `/proc/PID/exe` (opt-in; **off by default**, read-only-first) |
+| `--fail-on high` | Exit `3` when an active High finding was raised (for RMM / SOAR callers); without it the codes below are unchanged |
+| `--normal-priority` | Keep normal CPU and disk priority; by default the collector runs under `renice -n 10` and `ionice -c 2 -n 7` |
 | `--allowlist <json>` | **v1.2** Suppress known-good findings by path glob, SHA-256 or dpkg/rpm package ownership (see below) |
 | `--ioc <json>` | **v1.2** Match findings and collected evidence against an offline IOC feed (see below) |
 
@@ -83,6 +85,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `0` | Collection completed successfully |
 | `1` | Fatal / usage error (nothing selected, a value-taking flag with no value, output dir cannot be created, no valid modules) |
 | `2` | Collection completed, but one or more steps logged errors — check `tatar.log`. An unreadable `--allowlist` / `--ioc` path lands here, as does an unknown option or an unknown module name. |
+| `3` | Only with `--fail-on high`: an active High finding was raised (it outranks `2`) |
 
 ---
 

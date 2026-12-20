@@ -69,6 +69,25 @@ with sync_playwright() as p:
     pg.select_option('#fdiff',''); pg.uncheck('#fsup')
     pg.set_input_files('#file',pg_good); pg.wait_for_selector('details.f')
     check('loading a new file clears the comparison','hidden' in (pg.get_attribute('#diff','class') or ''))
+    # repeats of one shape: three cards and a button, the rest one click away (the
+    # rule of Get-FindingShape / finding_shape); the id is on the card line, and
+    # "Start with" names one lead per shape
+    rp=json.loads(json.dumps(good)); rp["findings"]=[{"id":"TTR-F-%03d"%i,"severity":"Review","category":"obfscan","message":"Suspicious pattern 'eval(' in C:\\p\\f%d.js"%i,"confidence":0.4,"suppressed":False,"module":"obfscan","artifactClass":"obfuscated-script"} for i in range(1,8)]+[{"id":"TTR-F-100","severity":"High","category":"process","message":"other lead","confidence":0.7,"suppressed":False,"module":"process","artifactClass":"process-commandline"}]
+    pg.set_input_files('#file',write('rep.json',rp)); pg.wait_for_timeout(400)
+    check('repeats grouped: 3 of the 7 plus the other lead',pg.locator('details.f').count()==4,pg.locator('details.f').count())
+    check('one button names the 4 more',pg.locator('button.more').count()==1 and '4 more' in pg.inner_text('button.more'))
+    check('the finding id is on the card line','TTR-F-100' in pg.locator('details.f summary').first.inner_text())
+    check('start with names one lead per shape',pg.locator('#summary button.rel').count()==2,pg.locator('#summary button.rel').count())
+    check('the count says how many were grouped','4 repeats grouped' in pg.inner_text('#count'),pg.inner_text('#count'))
+    pg.locator('button.more').click(); pg.wait_for_timeout(200)
+    check('the button shows the rest',pg.locator('details.f').count()==8 and pg.locator('button.more').count()==0)
+    pg.set_input_files('#file',write('rep2.json',rp)); pg.wait_for_timeout(400)
+    pg.uncheck('#fgrp'); check('group repeats off shows every card',pg.locator('details.f').count()==8)
+    pg.check('#fgrp')
+    lr=json.loads(json.dumps(rp)); lr["moduleLimitations"]=[{"module":"process","limitation":"the deleted binary behind PID %d was NOT recovered"%(300+i)} for i in range(6)]
+    pg.set_input_files('#file',write('lim.json',lr)); pg.wait_for_timeout(400)
+    st=pg.inner_text('#summary')
+    check('six limitations of one kind: three and a count',st.count('was NOT recovered')==3 and '3 more of the same kind' in st,st[-400:])
     # hostile
     pg.set_input_files('#file',pg_host); pg.wait_for_timeout(1500)
     check('hostile: page still alive and listing',pg.locator('details.f').count()>=1,pg.locator('details.f').count())

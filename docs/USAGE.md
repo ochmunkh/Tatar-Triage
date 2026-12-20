@@ -71,6 +71,8 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 | `-DryRun` / `-Preview` | Print the resolved output directory, the module list in run order, which gated operations are armed and whether the allowlist / IOC feeds can be read — then exit `0` **without creating or writing anything** |
 | `-Allowlist <json>` | Suppress known-good findings by path glob, Authenticode publisher, or SHA-256. Suppressed findings are kept for audit, not deleted |
 | `-IOCFile <json>` | Match findings & collected evidence against an offline IOC feed (hashes = SHA-256 only, ips, domains, filenames). A hit **overrides** the allowlist and escalates to High |
+| `-FailOn High` / `--fail-on high` | Exit `3` when an active (not suppressed) High finding was raised, for an RMM / SOAR caller that branches on the exit code. Without it the codes below are unchanged |
+| `-NormalPriority` / `--normal-priority` | Keep normal CPU (and on Linux disk) priority. By default the collector lowers its own priority so a production host is not starved; nothing else is touched |
 
 ### Exit codes
 
@@ -79,6 +81,9 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 | `0` | Collection completed successfully |
 | `1` | Fatal / usage error (nothing selected, a value-taking flag with no value, output dir cannot be created, no valid modules) |
 | `2` | Collection completed, but one or more steps logged errors — check `tatar.log`. An unreadable `-Allowlist` / `-IOCFile` path lands here, as does an unknown option or an unknown module name. |
+| `3` | Only with `-FailOn High`: an active High finding was raised (it outranks `2`) |
+
+A `SHA256SUMS.txt` beside the script (each release attaches one) is checked against the script before collection: the result is the `Self check` line in `summary.txt`, `tatar.log` and the dry run, and a mismatch is logged as an error. An evidence volume with under 1 GB free is named before collection, on the console and under WHAT COULD NOT BE CHECKED.
 
 ## Questions people ask
 

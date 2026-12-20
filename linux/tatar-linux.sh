@@ -98,6 +98,7 @@ need_val() {  # need_val FLAG_AS_TYPED [NEXT_TOKEN]
     esac
 }
 
+NORMAL_PRIORITY=0; FAIL_ON=""
 while [ $# -gt 0 ]; do
     raw="$1"
     key="$(printf '%s' "$raw" | sed 's/^--*//' | tr '[:upper:]' '[:lower:]')"
@@ -116,6 +117,16 @@ while [ $# -gt 0 ]; do
         examiner)    need_val "$raw" "${2-}"; shift; EXAMINER="$1" ;;
         allowlist|allow) need_val "$raw" "${2-}"; shift; ALLOWLIST="$1" ;;
         ioc|iocfile|iocs) need_val "$raw" "${2-}"; shift; IOCFILE="$1" ;;
+        normal-priority|normalpriority) NORMAL_PRIORITY=1 ;;
+        # --fail-on high: exit 3 when an active High finding was raised, for an
+        # RMM / SOAR caller that branches on the exit code. Opt-in, so the
+        # documented 0 / 1 / 2 of every existing caller is unchanged.
+        fail-on|failon)
+            need_val "$raw" "${2-}"; shift
+            case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+                high) FAIL_ON=High ;;
+                *) printf '%s\n' "[x] FATAL: $raw takes high, not '$1'" >&2; exit 1 ;;
+            esac ;;
         *)           UNKNOWN="$UNKNOWN $raw" ;;
     esac
     shift
@@ -292,15 +303,89 @@ recommendation_for() {  # recommendation_for CATEGORY -> one static next step (s
         kernelmods) printf '%s' "Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it." ;;
         network) printf '%s' "Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic." ;;
         sessions) printf '%s' "List the source addresses and target accounts in the logon events and check whether any attempt later succeeded." ;;
-        users) printf '%s' "Confirm the account is expected, who created it and when; set a password or disable the account if it is not needed." ;;
+        users) printf '%s' "Confirm the account or privilege rule is expected and who added it when; remove the extra privilege, set a password or disable the account if it is not needed." ;;
         eventlogs) printf '%s' "Check whether the log was cleared or stopped on purpose and compare it with a copy forwarded to a collector." ;;
         suid) printf '%s' "Verify the file against the package manager and confirm it is meant to carry the setuid bit." ;;
         sshkeys) printf '%s' "Confirm each key belongs to a known person or system and check when authorized_keys last changed." ;;
         bashhistory) printf '%s' "Read the surrounding commands and timestamps for downloads, credential use and cleanup." ;;
         context) printf '%s' "Confirm whether this host is meant to run containers or is inside one; review mounted paths and privileges." ;;
+        firewall) printf '%s' "Find who changed the protection setting and when (the event log of the product), and restore it unless the change is documented." ;;
         ioc) printf '%s' "A match from your own indicator list; confirm it is not a coincidence, then search other hosts for the same indicator." ;;
         *) printf '%s' "Review the evidence section named in this finding and confirm with the owner whether it is expected." ;;
     esac
+}
+
+# finding_shape MESSAGE -> the message with what varies between two findings
+# of one rule taken out: quoted names become '*', a token holding a path
+# separator becomes <path> (consecutive ones are one), digits become N.
+# PRESENTATION ONLY: summary.txt prints the first three findings of a shape
+# and names the ids of the rest; findings.json keeps every one. Pure; the
+# Windows twin is Get-FindingShape and tests/fixtures/finding-shape-cases.tsv
+# holds both to the same table.
+# The shape rule as one awk function, so summary.txt can take the shape of
+# every finding in a single pass instead of a process per finding.
+SHAPE_AWK='function shape(s,   out, n, T, r, prev, i, t) {
+    out = ""
+    while (match(s, /\047[^\047]*\047/)) { out = out substr(s, 1, RSTART - 1) "\047*\047"; s = substr(s, RSTART + RLENGTH) }
+    s = out s
+    n = split(s, T, /[ \t]+/); r = ""; prev = ""
+    for (i = 1; i <= n; i++) {
+        t = T[i]; if (t == "") continue
+        if (t ~ /[\\\/]/) t = "<path>"; else gsub(/[0-9]+/, "N", t)
+        if (t == "<path>" && prev == "<path>") continue
+        r = (r == "" ? t : r " " t); prev = t
+    }
+    return r
+}
+'
+finding_shape() {
+    printf '%s\n' "$1" | awk "$SHAPE_AWK"' { print shape($0) }'
+}
+
+# self_check_verdict HASH NAME SUMSFILE -> ok | mismatch | not-listed. The
+# collector's own SHA-256 against the SHA256SUMS file each release attaches
+# beside the scripts; a name is compared by its last path component, exactly
+# (the Windows twin Get-SelfCheckVerdict ignores case). Pure apart from reading
+# SUMSFILE; tests/test-self-check.sh.
+self_check_verdict() {
+    awk -v h="$1" -v n="$2" '
+        { sub(/\r$/, "") }
+        match($0, /^[ \t]*[0-9a-fA-F]{64}[ \t]+/) {
+            hh = $1; f = substr($0, RLENGTH + 1); sub(/^\*/, "", f); sub(/[ \t]+$/, "", f); sub(/.*\//, "", f)
+            if (f == n) { print (tolower(hh) == tolower(h) ? "ok" : "mismatch"); found = 1; exit }
+        }
+        END { if (!found) print "not-listed" }' "$3"
+}
+# free_space_note FREE_KB WHERE -> the limitation for an evidence volume short
+# of space (under 1 GB), or nothing. Same wording as the Windows edition's
+# Get-FreeSpaceNote.
+free_space_note() {
+    case "$1" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$1" -lt 1048576 ] || return 0
+    printf 'the evidence volume (%s) has only %s MB free; a run that fills it stops writing evidence midway (a memory image needs as much free space as the RAM)' "$2" "$(( $1 / 1024 ))"
+}
+# run_exit_code ERRORS FAIL_ON ACTIVE_HIGH -> 3 only with --fail-on high and an
+# active High finding (it outranks 2: it is what the caller asked about), else
+# 2 when a step logged an error, else 0. Same as Get-RunExitCode.
+run_exit_code() {
+    if [ "$2" = High ] && [ "${3:-0}" -gt 0 ]; then printf 3
+    elif [ "${1:-0}" -gt 0 ]; then printf 2
+    else printf 0; fi
+}
+
+# print_limit_lines: limitation lines on stdin -> "        - line" each, with
+# the lines of one shape (finding_shape) past the third counted on one line.
+# Six "the deleted binary behind PID n was NOT recovered" lines say one thing.
+print_limit_lines() {
+    awk "$SHAPE_AWK"'
+        NF { line[++n] = $0; k[n] = shape($0); tot[k[n]]++ }
+        END {
+            for (i = 1; i <= n; i++) {
+                if (++seen[k[i]] > 3) continue
+                print "        - " line[i]
+                if (seen[k[i]] == 3 && tot[k[i]] > 3) print "        - ... and " (tot[k[i]] - 3) " more of the same kind (all in summary.json)"
+            }
+        }'
 }
 
 limits_for_module() {  # limits_for_module MODULE -> its limitation lines, one per line
@@ -342,10 +427,10 @@ map_module_coverage() {  # map_module_coverage STATUS "LIMITATION LINES" -> one 
         [ "$1" = warn ] && { printf 'Partial'; return 0; }
         printf 'Collected'; return 0
     fi
-    if printf '%s' "$2" | grep -qiE 'without (root|administrator)|needs (root|administrator)|needs privilege|not readable|unreadable|could not be read|access denied|is needed to see|not running as (root|administrator)'; then
+    if grep -qiE 'without (root|administrator)|needs (root|administrator)|needs privilege|not readable|unreadable|could not be read|access denied|is needed to see|not running as (root|administrator)' <<< "$2"; then
         printf 'AccessDenied'; return 0
     fi
-    if printf '%s' "$2" | grep -qiE 'is not present|are not present|not installed|is not running|no .* (runs|daemon)|unavailable|is absent|does not exist|only lsof is present|only netstat is present|none of '; then
+    if grep -qiE 'is not present|are not present|not installed|is not running|no .* (runs|daemon)|unavailable|is absent|does not exist|only lsof is present|only netstat is present|none of ' <<< "$2"; then
         printf 'NotAvailable'; return 0
     fi
     printf 'Partial'
@@ -803,6 +888,9 @@ write_paste_log() {  # $1 = F2
             printf '\nNOT COLLECTED (so absence of evidence here is not evidence of absence):\n'
             while IFS="$FSEP" read -r lmod llim; do
                 [ -n "$lmod" ] || continue
+                # A limitation that already starts with its module's name
+                # ("kernelmods: /lib/modules ...") is not prefixed twice.
+                llim="${llim#"$lmod: "}"
                 printf '  - %s: %s\n' "$lmod" "$(printf '%s' "$llim" | cut -c1-110)"
             done < "$LIMITS_FILE"
         fi
@@ -1177,9 +1265,9 @@ ioc_scan() {
 # hash hit as T1071 (application layer protocol) was simply wrong, and a wrong
 # mapping is worse than no mapping at all.
 ioc_technique() {  # ioc_technique INDICATOR -> ATT&CK id
-    if   printf '%s\n' "${IOC_IPS:-}"   | grep -qxF -- "$1"; then printf 'T1071'
-    elif printf '%s\n' "${IOC_DOMS:-}"  | grep -qxF -- "$1"; then printf 'T1071.004'
-    elif printf '%s\n' "${IOC_FILES:-}" | grep -qxF -- "$1"; then printf 'T1204.002'
+    if   grep -qxF -- "$1" <<< "${IOC_IPS:-}"; then printf 'T1071'
+    elif grep -qxF -- "$1" <<< "${IOC_DOMS:-}"; then printf 'T1071.004'
+    elif grep -qxF -- "$1" <<< "${IOC_FILES:-}"; then printf 'T1204.002'
     else printf 'T1588.001'
     fi
 }
@@ -1356,6 +1444,8 @@ OPTIONS:
   --allowlist <json> Suppress known-good findings (paths[], hashes[], packageOwned)
   --iocfile <json>  Match findings/evidence vs IOCs (hashes[], ips[], domains[], filenames[]). Alias: --ioc
   --dump-deleted    Recover deleted running binaries via /proc/PID/exe (opt-in; off by default)
+  --fail-on high    Exit 3 when an active High finding was raised (for RMM / SOAR callers)
+  --normal-priority Keep normal CPU and disk priority (default: lowered, so the host is not starved)
 
 OUTPUT (always written):
   summary.txt / summary.json   Analyst-first triage summary + aggregated findings
@@ -1364,6 +1454,8 @@ OUTPUT (always written):
   chain_of_custody.txt
 
 EXIT CODES:  0 = success | 1 = fatal / usage error | 2 = completed with errors
+             3 = an active High finding, only with --fail-on high
+  A SHA256SUMS.txt beside the script is checked against the script before collection.
 
 NOTES:
   * A value-taking flag rejects a missing value: --output with no path exits 1.
@@ -2507,7 +2599,7 @@ except Exception: print(1)' "$ALLOWLIST" 2>/dev/null || echo 1)"
                         # 1) sha256 of the referenced binary
                         if [ -n "$AL_HASHES" ] && [ -r "$path" ] && [ ! -d "$path" ]; then
                             h="$(sha256sum "$path" 2>/dev/null | awk '{print $1}')"
-                            if [ -n "$h" ] && printf '%s\n' "$AL_HASHES" | grep -qix "$h"; then
+                            if [ -n "$h" ] && grep -qix "$h" <<< "$AL_HASHES"; then
                                 tok_ok=1; tok_reason="allowlist sha256"
                             fi
                         fi
@@ -2577,7 +2669,7 @@ EOF
                 path="$(al_path_of "$xm" "$xd")"
                 if [ -n "$path" ] && [ -r "$path" ]; then
                     h="$(sha256sum "$path" 2>/dev/null | awk '{print $1}')"
-                    if [ -n "$h" ] && printf '%s\n' "$IOC_HASHES" | grep -qixF -- "$h"; then hit="$h"; fi
+                    if [ -n "$h" ] && grep -qixF -- "$h" <<< "$IOC_HASHES"; then hit="$h"; fi
                 fi
             fi
             if [ -n "$hit" ]; then
@@ -2699,7 +2791,30 @@ EOF
         echo "Environment: virt=$ENV_VIRT container=$ENV_CONTAINER runtime=$ENV_RUNTIME secmod=$ENV_SECMOD"
         echo "Modules    : $mods"
         [ -n "$skipped" ] && echo "SKIPPED    :$skipped (not a module name - NOTHING was collected for it)"
+        # ---- what could NOT be checked ------------------------------
+        # The one section a reader needs before trusting an empty report.
+        # Each module's coverage is derived from the limitations it already
+        # recorded, so there is one source of truth. A module that crashed is
+        # NOT a clean module: its empty section is missing evidence.
+        local cov_m cov_s cov_c cov_inc=0 cov_tot=0 cov_denied=0 cov_e
+        for cov_e in ${MODSTATUS:-}; do
+            IFS=: read -r cov_m cov_s _ <<EOCOV
+$cov_e
+EOCOV
+            cov_tot=$((cov_tot + 1))
+            cov_c="$(map_module_coverage "$cov_s" "$(limits_for_module "$cov_m")")"
+            [ "$cov_c" = Collected ] || cov_inc=$((cov_inc + 1))
+            [ "$cov_c" = AccessDenied ] && cov_denied=$((cov_denied + 1))
+        done
         echo "Errors     : $ERROR_COUNT (see tatar.log)"
+        echo "Self check : $SELF_CHECK"
+        # One line a reader sees before any finding (same as the Windows edition):
+        # how much of the host this run actually saw.
+        if [ "$cov_inc" -eq 0 ]; then
+            echo "Coverage   : all $cov_tot module(s) saw everything they looked for"
+        else
+            echo "Coverage   : $cov_inc of $cov_tot module(s) did NOT see everything - see WHAT COULD NOT BE CHECKED"
+        fi
         echo ""
         echo "-------------------- QUICK STATS ----------------------------"
         if [ -s "$STATS_FILE" ]; then
@@ -2708,6 +2823,7 @@ EOF
             echo "  (no stats collected)"
         fi
         echo ""
+        local first_look="" first_look_n=0
         echo "---------- SUSPICIOUS FINDINGS: $att_count need attention, $norm_count usually normal${sup_suffix} (leads, NOT verdicts) ----------"
         if [ -s "$F2" ] && [ "$active_count" -gt 0 ]; then
             # Split for READING ORDER only. Both lists are active findings with
@@ -2715,6 +2831,22 @@ EOF
             # run on a clean machine raises a dozen of the shapes in
             # docs/EXPECTED.md, and the two or three worth a look were being
             # read last.
+            # relatedIds for the "linked" line, from the correlation sidecar
+            # (correlate_findings ran above).
+            local -A srel=(); local _sa _sb
+            if [ -s "$F2.related" ]; then
+                while IFS=$'\t' read -r _sa _sb; do
+                    [ -n "$_sa" ] && [ -n "$_sb" ] || continue
+                    srel[$_sa]="${srel[$_sa]:+${srel[$_sa]}, }$_sb"
+                done < "$F2.related"
+            fi
+            # Once per finding, not once per list: whether it is usually
+            # normal, and its shape (one awk pass for all of them).
+            local -A sh_un=() sh_shape=() sh_rec=(); local _fid _fs _fm _shp
+            while IFS=$'\t' read -r _fid _shp; do sh_shape[$_fid]="$_shp"; done \
+                < <(awk -F"$FSEP" "$SHAPE_AWK"' $8 != "true" { print $1 "\t" shape($4) }' "$F2")
+            while IFS="$FSEP" read -r _fid _fs _ _fm _; do sh_un[$_fid]="$(map_usually_normal "$_fs" "$_fm")"; done \
+                < <(awk -F"$FSEP" -v OFS="$FSEP" '$8 != "true" { print $1, $2, $3, $4 }' "$F2")
             for want in attention normal; do
                 if [ "$want" = normal ]; then
                     [ "$norm_count" -gt 0 ] || continue
@@ -2724,19 +2856,59 @@ EOF
                     echo "  lead and is worth one look the first time: the same finding matters"
                     echo "  when you did NOT expect it on this host."
                 fi
+                # Many findings of one rule are listed three at a time; the
+                # ids of the rest follow on one line (same as the Windows
+                # edition's Get-SummaryCollapse). First pass: group, in the
+                # order the list is printed, from the maps built once above.
+                local -A sh_of=() sh_tot=() sh_seen=() sh_rest=(); local shk
+                for sev in High Review; do
+                    while IFS="$FSEP" read -r fid fs fc _; do
+                        [ "$fs" = "$sev" ] || continue
+                        if [ "${sh_un[$fid]:-false}" = true ]; then [ "$want" = normal ] || continue
+                        else [ "$want" = attention ] || continue; fi
+                        shk="$fs|$fc|${sh_shape[$fid]:-}"
+                        sh_of[$fid]="$shk"; sh_tot[$shk]=$(( ${sh_tot[$shk]:-0} + 1 ))
+                        if [ "${sh_tot[$shk]}" -gt 3 ] && [ "${sh_tot[$shk]}" -le 13 ]; then
+                            sh_rest[$shk]="${sh_rest[$shk]:+${sh_rest[$shk]}, }$fid"
+                        fi
+                    done < <(awk -F"$FSEP" -v OFS="$FSEP" '$8 != "true" { print $1, $2, $3 }' "$F2")
+                done
                 for sev in High Review; do
                     while IFS="$FSEP" read -r fid fs fc fm fd ft fconf fsup freason fioc fmod fts fpaths fcr find_ facls; do
                         [ "$fs" = "$sev" ] || continue
                         [ "$fsup" = true ] && continue
-                        if [ "$(map_usually_normal "$fs" "$fm")" = true ]; then
+                        if [ "${sh_un[$fid]:-false}" = true ]; then
                             [ "$want" = normal ] || continue
                         else
                             [ "$want" = attention ] || continue
                         fi
+                        shk="${sh_of[$fid]:-}"
+                        sh_seen[$shk]=$(( ${sh_seen[$shk]:-0} + 1 ))
+                        [ "${sh_seen[$shk]}" -gt 3 ] && continue
                         local tag=""; [ "$fioc" = true ] && tag="[IOC] "
                         if [ -n "$ft" ]; then printf '  %s [%s] (%s) [%s] %s%s\n' "$fid" "$fs" "$fc" "$ft" "$tag" "$fm"
                         else printf '  %s [%s] (%s) %s%s\n' "$fid" "$fs" "$fc" "$tag" "$fm"; fi
                         [ -n "$fd" ] && printf '        %s\n' "$fd"
+                        # A lead that needs attention says what to do next and
+                        # what it is linked to, here where it is read; both
+                        # were only in findings.json. The usually-normal list
+                        # stays two lines a finding.
+                        if [ "$want" = attention ]; then
+                            [ -n "${srel[$fid]:-}" ] && printf '        linked : %s (same file or host, see relatedIds)\n' "${srel[$fid]}"
+                            [ -n "${sh_rec[$fc]:-}" ] || sh_rec[$fc]="$(recommendation_for "$fc")"
+                            printf '        next   : %s\n' "${sh_rec[$fc]}"
+                            # First look: the first lead of up to three different
+                            # shapes, so one rule firing five times does not fill it.
+                            if [ "${sh_seen[$shk]}" -eq 1 ] && [ "$first_look_n" -lt 3 ]; then
+                                if [ -z "$first_look" ]; then first_look="$fid ($fs)"; else first_look="$first_look, $fid"; fi
+                                first_look_n=$((first_look_n + 1))
+                            fi
+                        fi
+                        if [ "${sh_seen[$shk]}" -eq 3 ] && [ "${sh_tot[$shk]:-0}" -gt 3 ]; then
+                            local shn=$(( sh_tot[$shk] - 3 )) shl="${sh_rest[$shk]:-}"
+                            [ "$shn" -gt 10 ] && shl="$shl and $((shn - 10)) more"
+                            printf '        ... and %s more of the same shape: %s (every one is in findings.json)\n' "$shn" "$shl"
+                        fi
                     done < "$F2"
                 done
             done
@@ -2777,20 +2949,6 @@ EOF
             done
             [ "$tf_n" -gt 25 ] && printf '  ... and %s more\n' "$((tf_n - 25))"
         fi
-        # ---- what could NOT be checked ------------------------------
-        # The one section a reader needs before trusting an empty report.
-        # Each module's coverage is derived from the limitations it already
-        # recorded, so there is one source of truth. A module that crashed is
-        # NOT a clean module: its empty section is missing evidence.
-        local cov_m cov_s cov_c cov_inc=0 cov_tot=0 cov_e cov_l
-        for cov_e in ${MODSTATUS:-}; do
-            IFS=: read -r cov_m cov_s _ <<EOCOV
-$cov_e
-EOCOV
-            cov_tot=$((cov_tot + 1))
-            cov_c="$(map_module_coverage "$cov_s" "$(limits_for_module "$cov_m")")"
-            [ "$cov_c" = Collected ] || cov_inc=$((cov_inc + 1))
-        done
         echo ""
         echo "---------- WHAT COULD NOT BE CHECKED: $cov_inc of $cov_tot module(s) ----------"
         if [ "$cov_inc" -eq 0 ]; then
@@ -2806,9 +2964,7 @@ EOCOV2
                 cov_c="$(map_module_coverage "$cov_s" "$(limits_for_module "$cov_m")")"
                 [ "$cov_c" = Collected ] && continue
                 printf '  [%-12s] %s\n' "$cov_c" "$cov_m"
-                limits_for_module "$cov_m" | while IFS= read -r cov_l; do
-                    [ -n "$cov_l" ] && printf '        - %s\n' "$cov_l"
-                done
+                limits_for_module "$cov_m" | print_limit_lines
                 case "$cov_c" in
                     Error)   [ -z "$(limits_for_module "$cov_m")" ] && echo "        - the module crashed; see tatar.log for the error" ;;
                     Skipped) [ -z "$(limits_for_module "$cov_m")" ] && echo "        - requested but never ran (not a module name)" ;;
@@ -2819,17 +2975,37 @@ EOCOV2
         # and belong to the whole run, not to one module.
         if [ -n "$(limits_for_module '(run)')" ]; then
             echo "  [run         ] limits that apply to the whole run"
-            limits_for_module '(run)' | while IFS= read -r cov_l; do
-                [ -n "$cov_l" ] && printf '        - %s\n' "$cov_l"
-            done
+            limits_for_module '(run)' | print_limit_lines
         fi
         echo ""
         echo "-------------------- NEXT STEPS ------------------------------"
-        echo "  1. Review findings against the full report .txt"
-        echo "  2. Check tatar.log for FAILED/WARN steps (missing evidence)."
-        echo "  3. Submit binary_hashes.txt to VirusTotal / IOC matching."
-        echo "  4. Pivot on timeline.csv around confirmed finding timestamps."
-        echo "  5. Record your review and sign-off in your report, not in this folder:"
+        # The first steps are THIS run's: which lead to open first and what
+        # the run could not see. The rest is the same for every run.
+        local ns=1
+        if [ -n "$first_look" ]; then
+            [ "$att_count" -gt "$first_look_n" ] && first_look="$first_look and $((att_count - first_look_n)) more"
+            echo "  $ns. Start with $first_look; each has a \"next\" line above."; ns=$((ns + 1))
+        else
+            echo "  $ns. No finding needs attention. Read WHAT COULD NOT BE CHECKED before"
+            echo "     calling the host clean."; ns=$((ns + 1))
+        fi
+        if [ "$cov_inc" -gt 0 ]; then
+            # root is suggested only when a module was refused access; a missing
+            # tool or a crash is not cured by elevation.
+            if [ "$is_root" != true ] && [ "$cov_denied" -gt 0 ]; then
+                echo "  $ns. $cov_inc module(s) did not see everything; $cov_denied of them were refused access. Run again as root to read them."
+            else echo "  $ns. $cov_inc module(s) did not see everything; each limit above says why."; fi
+            ns=$((ns + 1))
+        fi
+        if [ "$norm_count" -gt 0 ]; then
+            echo "  $ns. Expected on this host? allowlist.suggested.json is a draft allowlist for"
+            echo "     the next run: review every line before passing it to --allowlist."; ns=$((ns + 1))
+        fi
+        echo "  $ns. Review findings against the full report .txt"; ns=$((ns + 1))
+        echo "  $ns. Check tatar.log for FAILED/WARN steps (missing evidence)."; ns=$((ns + 1))
+        echo "  $ns. Look up binary_hashes.txt in your IOC feed or a reputation service."; ns=$((ns + 1))
+        echo "  $ns. Pivot on timeline.csv around confirmed finding timestamps."; ns=$((ns + 1))
+        echo "  $ns. Record your review and sign-off in your report, not in this folder:"
         echo "     every file here is in the manifest (see docs/REPORTING.md)."
     } > "$S"
 
@@ -3092,6 +3268,37 @@ else
 fi
 
 IS_ROOT=false; [ "$(id -u)" -eq 0 ] && IS_ROOT=true
+
+# Lower CPU and disk priority for the collection and every helper it starts
+# (children inherit both). A run on a production server must not starve the
+# service under investigation; on an idle machine it takes the same time.
+# Lowering one's own priority needs no root. Disk: best-effort class at its
+# lowest level, NOT the idle class - idle gets no disk time at all while the
+# host is busy, and a triage that never finishes on a loaded server is worse
+# than one that shares the disk. Same rule as the Windows edition.
+if [ "$NORMAL_PRIORITY" -eq 0 ]; then
+    renice -n 10 -p $$ >/dev/null 2>&1 || true
+    if command -v ionice >/dev/null 2>&1; then ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true; fi
+fi
+
+# Self-check and free space, decided before --dry-run so the preview says them
+# too. Reads only: this script, a SHA256SUMS file beside it, and what df says.
+SELF_CHECK="not done: no SHA256SUMS.txt beside the script"; SELF_CHECK_BAD=0
+_self="$0"; _sums=""
+for _c in "$(dirname "$_self")/SHA256SUMS.txt" "$(dirname "$_self")/SHA256SUMS"; do [ -r "$_c" ] && { _sums="$_c"; break; }; done
+if [ -n "$_sums" ] && [ -r "$_self" ]; then
+    _own="$(sha256sum "$_self" 2>/dev/null | cut -d' ' -f1)"
+    case "$(self_check_verdict "$_own" "$(basename "$_self")" "$_sums")" in
+        ok)       SELF_CHECK="ok, matches $(basename "$_sums")" ;;
+        mismatch) SELF_CHECK="MISMATCH: this script is not the file $(basename "$_sums") lists"; SELF_CHECK_BAD=1 ;;
+        *)        SELF_CHECK="not done: $(basename "$_sums") does not list $(basename "$_self")" ;;
+    esac
+fi
+unset _self _sums _c _own
+FREE_NOTE=""
+_fs="$OUTPUT_BASE"; while [ -n "$_fs" ] && [ "$_fs" != "/" ] && [ ! -d "$_fs" ]; do _fs="$(dirname "$_fs")"; done
+FREE_NOTE="$(free_space_note "$(df -Pk "${_fs:-/}" 2>/dev/null | awk 'NR==2 {print $4}')" "${_fs:-/}")"
+unset _fs
 [ "$IS_ROOT" = false ] && c_out "[!] Not running as root - some artifacts will be incomplete."
 
 HOSTN="$(hostname 2>/dev/null | tr ' /' '__')"
@@ -3138,7 +3345,7 @@ if [ "$DRYRUN" -eq 1 ]; then
     _n=0; _unknown_mods=""
     for m in $TO_RUN; do
         _n=$((_n+1))
-        echo " $MOD_NAMES " | grep -q " $m " || _unknown_mods="$_unknown_mods $m"
+        grep -q " $m " <<< " $MOD_NAMES " || _unknown_mods="$_unknown_mods $m"
     done
     printf '\n=== TATAR DRY RUN - nothing is collected and nothing is written ===\n'
     printf '  %-14s: %s v%s\n' "Tool"        "$TOOL_DISPLAY" "$VERSION"
@@ -3160,6 +3367,8 @@ if [ "$DRYRUN" -eq 1 ]; then
             else printf '  %-14s: readable, WILL be applied: %s\n' "$_name" "$_path"; fi
         else printf '  %-14s: NOT READABLE, would NOT be applied: %s\n' "$_name" "$_path"; fi
     done
+    printf '  %-14s: %s\n' "Self check" "$SELF_CHECK"
+    [ -n "$FREE_NOTE" ] && printf '  %-14s: %s\n' "WARNING" "$FREE_NOTE"
     for u in $UNKNOWN; do printf '  %-14s: unknown option, would be ignored: %s\n' "WARNING" "$u"; done
     printf '\nRe-run without --dry-run to collect.\n\n'
     unset _n _unknown_mods _spec _name _path
@@ -3199,6 +3408,16 @@ execlog "INFO" "$TOOL_DISPLAY v$VERSION starting on $HOSTN as $(id -un) (root=$I
 execlog "INFO" "CaseId='$CASE_ID' Examiner='$EXAMINER' OutDir=$OUTDIR"
 execlog "INFO" "Modules selected: $TO_RUN"
 [ "$IS_ROOT" = false ] && add_note "Not running as root: every module that needs privilege collected less than its section header claims."
+# A mismatch is a counted error (exit 2): the run goes on, because stopping
+# would leave the responder with nothing, but the report says the collector
+# was not the released file.
+execlog "INFO" "Self check: $SELF_CHECK"
+if [ "$SELF_CHECK_BAD" -eq 1 ]; then c_out "[!] SELF CHECK FAILED: $SELF_CHECK"; add_err "Self check failed: $SELF_CHECK"; fi
+[ -n "$FREE_NOTE" ] && { c_out "[!] $FREE_NOTE"; add_note "$FREE_NOTE"; }
+# bounded() runs a helper under timeout(1) when the host has it. Without it
+# every external command runs with no time limit, and the run must say so
+# instead of reporting bounded steps it did not bound.
+have timeout || add_note "timeout(1) is not installed: external commands ran without a time limit, so one that hangs stops the run"
 # Evidence is private (umask 077, chmod go-rwx). A FAT32/exFAT stick takes its
 # permissions from the mount options instead, and chmod there fails or does
 # nothing - silently, because its errors go to /dev/null. Check what the folder
@@ -3278,7 +3497,7 @@ c_out " ------------------------------------------------------------------------
 I=0; N=$(echo $TO_RUN | wc -w); RAN=0; SKIPPED=""; MODSTATUS=""
 for m in $TO_RUN; do
     I=$((I+1))
-    if ! echo " $MOD_NAMES " | grep -q " $m "; then
+    if ! grep -q " $m " <<< " $MOD_NAMES "; then
         # A misspelled module name must never read as "collected and empty".
         c_out "[!] Unknown module: $m"
         SKIPPED="$SKIPPED $m"
@@ -3386,7 +3605,11 @@ if [ "$COMPRESS" -eq 1 ]; then
     fi
 fi
 
-EXIT_CODE=0; [ "$ERROR_COUNT" -gt 0 ] && EXIT_CODE=2
+# Active High findings, read back from findings.json (the IOC pass can raise one after the modules).
+# Without python3: each finding object starts with {"id":, which host text
+# cannot fake because json_escape escapes its quotes.
+ACTIVE_HIGH="$(awk 'BEGIN { RS = "[{]\"id\":" } NR > 1 && /"severity":"High"/ && /"suppressed":false/ { n++ } END { print n + 0 }' "$OUTDIR/findings.json" 2>/dev/null)"
+EXIT_CODE="$(run_exit_code "$ERROR_COUNT" "$FAIL_ON" "${ACTIVE_HIGH:-0}")"
 # Read back from findings.json: FINDINGS_FILE holds what the modules raised and misses what the
 # IOC feed and the correlation added afterwards.
 FCOUNT="$(sed -n 's/^  "findingsCount": \([0-9][0-9]*\),.*/\1/p' "$OUTDIR/findings.json" 2>/dev/null | head -n1)"

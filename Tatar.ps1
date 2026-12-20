@@ -102,7 +102,7 @@ $script:AttackVersion = '20.1'
 
 # ---- manual argument parsing (-flag / --flag / /flag, case-insensitive) ----
 $All=$false; $Quick=$false; $List=$false; $Help=$false; $Compress=$false; $DryRun=$false
-$CollectHives=$false; $ExportEvtx=$false; $MemoryDump=$false; $Silent=$false
+$CollectHives=$false; $ExportEvtx=$false; $MemoryDump=$false; $Silent=$false; $NormalPriority=$false; $FailOn=''
 $Modules=@(); $OutputPath='C:\Forensic'; $CaseId=''; $Examiner=''; $Allowlist=''; $IOCFile=''; $UnknownOpts=@()
 
 function Read-ArgValue {
@@ -162,6 +162,15 @@ for ($k = 0; $k -lt $args.Count; $k++) {
         'examiner'     { $Examiner   = Read-ArgValue $tok $next; $k++ }
         { $_ -in 'allowlist','allow' } { $Allowlist = Read-ArgValue $tok $next; $k++ }
         { $_ -in 'iocfile','ioc','iocs' } { $IOCFile = Read-ArgValue $tok $next; $k++ }
+        'normalpriority' { $NormalPriority = $true }
+        # -FailOn High: exit 3 when an active High finding was raised, for an
+        # RMM / SOAR caller that branches on the exit code. Opt-in, so the
+        # documented 0 / 1 / 2 of every existing caller is unchanged.
+        'failon'       {
+            $FailOn = Read-ArgValue $tok $next; $k++
+            if ($FailOn -ne 'High') { [Console]::Error.WriteLine("[x] FATAL: $tok takes High, not '$FailOn'"); exit 1 }
+            $FailOn = 'High'
+        }
         default        { $UnknownOpts += $tok }
     }
 }
@@ -267,12 +276,13 @@ function Get-Recommendation {
         'kernelmods' { return 'Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it.' }
         'network' { return 'Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic.' }
         'sessions' { return 'List the source addresses and target accounts in the logon events and check whether any attempt later succeeded.' }
-        'users' { return 'Confirm the account is expected, who created it and when; set a password or disable the account if it is not needed.' }
+        'users' { return 'Confirm the account or privilege rule is expected and who added it when; remove the extra privilege, set a password or disable the account if it is not needed.' }
         'eventlogs' { return 'Check whether the log was cleared or stopped on purpose and compare it with a copy forwarded to a collector.' }
         'suid' { return 'Verify the file against the package manager and confirm it is meant to carry the setuid bit.' }
         'sshkeys' { return 'Confirm each key belongs to a known person or system and check when authorized_keys last changed.' }
         'bashhistory' { return 'Read the surrounding commands and timestamps for downloads, credential use and cleanup.' }
         'context' { return 'Confirm whether this host is meant to run containers or is inside one; review mounted paths and privileges.' }
+        'firewall' { return 'Find who changed the protection setting and when (the event log of the product), and restore it unless the change is documented.' }
         'ioc' { return 'A match from your own indicator list; confirm it is not a coincidence, then search other hosts for the same indicator.' }
         default { return 'Review the evidence section named in this finding and confirm with the owner whether it is expected.' }
     }
@@ -874,6 +884,120 @@ function Test-UsuallyNormal {
     if ($m -match '^Running process from a deleted binary that its package has since replaced') { return $true }
     return $false
 }
+function Get-FindingShape {
+    <#
+        A finding's message with what varies between two findings of the same
+        rule taken out: quoted names become '*', a token holding a path
+        separator becomes <path> (a path split by its spaces is one <path>),
+        and digits become N. "Scheduled task 'a' starts a program from
+        Users\Public" and the same for task 'b' have one shape.
+
+        PRESENTATION ONLY, like Test-UsuallyNormal: summary.txt shows the first
+        three findings of a shape and names the ids of the rest; nothing is
+        merged, hidden or re-rated, and findings.json keeps every one. A busy
+        workstation raised 34 to 39 leads, most of them a handful of rules
+        firing on many files, and the two that mattered were read last.
+
+        Pure; the Linux twin finding_shape and tests/fixtures/finding-shape-
+        cases.tsv hold both editions to the same table.
+    #>
+    param([string]$Message)
+    $s = [regex]::Replace([string]$Message, "'[^']*'", "'*'")
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($t in ($s -split '[ \t]+')) {
+        if (-not $t) { continue }
+        if ($t -match '[\\/]') { $t = '<path>' } else { $t = $t -replace '[0-9]+', 'N' }
+        if ($t -eq '<path>' -and $out.Count -gt 0 -and $out[$out.Count - 1] -eq '<path>') { continue }
+        $out.Add($t)
+    }
+    $out -join ' '
+}
+function Get-SummaryCollapse {
+    <#
+        Which findings of a summary list to print in full and what to say for
+        the rest. Findings are grouped by severity, category and
+        Get-FindingShape; the first $Keep of a group (in list order) are
+        printed, and after the last of them one line names how many more there
+        are and their ids, at most ten. Returns @{ Skip = ids not printed;
+        After = id -> the line to print after that finding }. Presentation
+        only: the header counts, summary.json and findings.json are unchanged.
+        tests/Test-FindingShape.ps1.
+    #>
+    param([object[]]$Findings, [int]$Keep = 3)
+    $skip  = New-Object 'System.Collections.Generic.HashSet[string]'
+    $after = @{}
+    $byKey = [ordered]@{}
+    foreach ($f in @($Findings)) {
+        $k = '{0}|{1}|{2}' -f $f.severity, $f.category, (Get-FindingShape ([string]$f.message))
+        if (-not $byKey.Contains($k)) { $byKey[$k] = New-Object System.Collections.Generic.List[string] }
+        $byKey[$k].Add([string]$f.id)
+    }
+    foreach ($k in $byKey.Keys) {
+        $ids = $byKey[$k]
+        if ($ids.Count -le $Keep) { continue }
+        $rest = @($ids | Select-Object -Skip $Keep)
+        foreach ($r in $rest) { [void]$skip.Add($r) }
+        $shown = @($rest | Select-Object -First 10) -join ', '
+        if ($rest.Count -gt 10) { $shown += (' and {0} more' -f ($rest.Count - 10)) }
+        $after[$ids[$Keep - 1]] = ('        ... and {0} more of the same shape: {1} (every one is in findings.json)' -f $rest.Count, $shown)
+    }
+    @{ Skip = $skip; After = $after }
+}
+function Get-CollapsedLines {
+    # Limitation lines for summary.txt, with the lines of one shape
+    # (Get-FindingShape) past the third counted on one line. Six "the deleted
+    # binary behind PID n was NOT recovered" lines say one thing. The Linux
+    # twin is print_limit_lines; summary.json keeps every line.
+    param([string[]]$Lines, [int]$Keep = 3)
+    $tot = @{}; $seen = @{}; $keys = @()
+    foreach ($l in @($Lines)) { $k = Get-FindingShape $l; $keys += $k; $tot[$k] = 1 + [int]$tot[$k] }
+    $i = 0
+    foreach ($l in @($Lines)) {
+        $k = $keys[$i]; $i++
+        $seen[$k] = 1 + [int]$seen[$k]
+        if ($seen[$k] -gt $Keep) { continue }
+        $l
+        if ($seen[$k] -eq $Keep -and $tot[$k] -gt $Keep) { '... and {0} more of the same kind (all in summary.json)' -f ($tot[$k] - $Keep) }
+    }
+}
+function Get-SelfCheckVerdict {
+    <#
+        The collector's own SHA-256 against a SHA256SUMS file, the one each
+        release attaches beside the scripts. 'ok', 'mismatch', or 'not-listed'
+        when no line names the file. A name is compared by its last path
+        component, case-insensitively on Windows (the Linux twin
+        self_check_verdict compares exactly). Pure; tests/Test-SelfCheck.ps1.
+        A copy edited by hand, truncated by a bad transfer or replaced on a
+        shared USB stick is caught before it collects anything.
+    #>
+    param([string]$Hash, [string]$Name, [string]$Sums)
+    foreach ($line in ([string]$Sums -split "`r?`n")) {
+        if ($line -notmatch '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') { continue }
+        $h = $Matches[1]; $n = $Matches[2] -replace '^.*[\\/]', ''
+        if ($n -ieq $Name) { if ($h -ieq $Hash) { return 'ok' } else { return 'mismatch' } }
+    }
+    'not-listed'
+}
+function Get-FreeSpaceNote {
+    # The limitation for an evidence volume short of space, or '' when there
+    # is enough. A run that fills the disk stops writing evidence midway and
+    # leaves a partial folder that looks complete. 1 GB is far above what a
+    # default run writes (tens of MB) and below what -MemoryDump needs, which
+    # is named. Pure; the Linux twin is free_space_note.
+    param([double]$FreeBytes, [string]$Where)
+    if ($FreeBytes -lt 0 -or $FreeBytes -ge 1GB) { return '' }
+    'the evidence volume ({0}) has only {1} MB free; a run that fills it stops writing evidence midway (a memory image needs as much free space as the RAM)' -f $Where, [math]::Floor($FreeBytes / 1MB)
+}
+function Get-RunExitCode {
+    # 3 only when -FailOn High was given and an active (not suppressed) High
+    # finding was raised; it outranks 2 because it is the reason the caller
+    # asked to be told. Otherwise 2 when a step logged an error, else 0.
+    # Pure; tests/Test-SelfCheck.ps1 and the Linux twin run_exit_code.
+    param([int]$Errors, [string]$FailOn, [int]$ActiveHigh)
+    if ($FailOn -eq 'High' -and $ActiveHigh -gt 0) { return 3 }
+    if ($Errors -gt 0) { return 2 }
+    0
+}
 function Get-ComServerPath {
     # A COM server value reduced to the file it names, for comparing the HKCU
     # and HKLM registration of one CLSID: environment variables expanded,
@@ -1291,6 +1415,8 @@ OPTIONS:
                        then exit 0 without creating or writing anything. Alias: -Preview
   -Allowlist <json>    Suppress known-good findings (paths[], publishers[], hashes[])
   -IOCFile <json>      Match findings/evidence vs IOCs (hashes[],ips[],domains[],filenames[])
+  -FailOn High         Exit 3 when an active High finding was raised (for RMM / SOAR callers)
+  -NormalPriority      Keep normal CPU priority (default: BelowNormal, so the host is not starved)
 
 OUTPUT EXTRAS (always written):
   summary.txt / summary.json   Analyst-first triage summary + aggregated findings
@@ -1299,6 +1425,8 @@ OUTPUT EXTRAS (always written):
 
 EXIT CODES:
   0 = success   1 = fatal / usage error   2 = completed with errors (see tatar.log)
+  3 = an active High finding, only with -FailOn High
+  A SHA256SUMS.txt beside the script is checked against the script before collection.
 
 NOTES:
   * A value-taking flag rejects a missing value: -OutputPath with no path exits 1.
@@ -1367,6 +1495,8 @@ function Write-PasteLog {
             $L.Add("NOT COLLECTED (so absence of evidence here is not evidence of absence):")
             foreach ($m in $script:ModuleLimitations.ToArray()) {
                 $lim = [string]$m.limitation
+                # A limitation that already starts with its module's name is not prefixed twice.
+                $pfx = "$($m.module): "; if ($lim.StartsWith($pfx)) { $lim = $lim.Substring($pfx.Length) }
                 if ($lim.Length -gt 110) { $lim = $lim.Substring(0,110) + '...' }
                 $L.Add("  - $($m.module): $lim")
             }
@@ -2435,23 +2565,78 @@ function Get-RiskyAutostartFolder {
     return ''
 }
 
+function Get-AutostartCommandRisk {
+    # What an autostart command (Run / RunOnce value, Startup item, scheduled
+    # task action) is TOLD to do, judged apart from where its program lives.
+    # Get-RiskyAutostartFolder above only looks at the folder, so
+    #     powershell.exe -w hidden -enc JABjAD0A...
+    # registered as a task or a Run value raised nothing: powershell.exe lives
+    # in System32. That is the commonest way a one-time intrusion survives a
+    # reboot, and the Linux edition already reads the CONTENT of cron and
+    # systemd entries for the same shapes (curl | sh, base64 -d | sh).
+    #
+    # Returns a short reason or ''. Only shapes ordinary software has no reason
+    # to put in an autostart entry: an installer registers a program file and
+    # starts that, it does not download, decode or inline its code at every
+    # logon. Pure; tests/Test-AutostartCommand.ps1 holds the loud and the
+    # quiet cases.
+    param([string]$Command)
+    if (-not $Command) { return '' }
+    $c = $Command
+    # An encoded command: -e / -ec / -enc ... -EncodedCommand, every
+    # abbreviation powershell.exe accepts, followed by base64. pwsh as well as
+    # powershell - Test-RunDialogDownloadRun only knows the latter. What else
+    # the line does is judged with the encoded argument taken out, so a
+    # visible download outranks the encoding (High, not the Review an encoded
+    # command alone gets).
+    $encArg = '(?i)\s[-/](e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+["'']?[A-Za-z0-9+/=]{16,}["'']?'
+    $isEnc = ($c -match '(?i)\b(powershell|pwsh)(\.exe)?\b') -and ($c -match $encArg)
+    $plain = if ($isEnc) { [regex]::Replace($c, $encArg, ' ') } else { $c }
+    if (Test-RunDialogDownloadRun $plain) { return 'downloads code and runs it' }
+    # Script handed to mshta or rundll32 inline instead of a file (the shape of
+    # fileless registry persistence).
+    if ($c -match '(?i)\b(mshta|rundll32)(\.exe)?["'']?\s+.*\b(javascript|vbscript):') { return 'runs inline script through mshta or rundll32' }
+    # regsvr32 fetching a scriptlet from the internet.
+    if ($c -match '(?i)\bregsvr32(\.exe)?["'']?\s.*[/-]i:\s*["'']?https?://') { return 'registers a scriptlet from the internet with regsvr32' }
+    if ($isEnc) { return 'runs an encoded PowerShell command' }
+    return ''
+}
+
 function Add-AutostartFindings {
     # Entries: objects with Name, Command, Location, Kind (run-key | startup-folder |
     # scheduled-task) and What ('Autostart entry' | 'Scheduled task'). Capped so a
     # host with a whole folder of such entries is one readable lead, not fifty.
     param([object[]]$Entries)
-    $n = 0
+    $n = 0; $nc = 0
     foreach ($e in @($Entries)) {
         $where = Get-RiskyAutostartFolder ([string]$e.Command)
-        if (-not $where) { continue }
-        $n++
-        if ($n -gt 10) { continue }
+        $risk  = Get-AutostartCommandRisk ([string]$e.Command)
+        if (-not $where -and -not $risk) { continue }
         $tech = if ($e.Kind -eq 'scheduled-task') { 'T1053.005' } else { 'T1547.001' }
         $cmd = [string]$e.Command; if ($cmd.Length -gt 300) { $cmd = $cmd.Substring(0, 300) + '...' }
+        # What the command DOES outranks where it lives: one High per entry,
+        # never a High and a Review for the same line.
+        if ($risk) {
+            $nc++
+            if ($nc -gt 10) { continue }
+            $also = if ($where) { " It also starts from $where." } else { '' }
+            # An encoded command alone is Review, as it is on a running process
+            # (Collect-Process): some management agents register such tasks.
+            # Downloading or inlining code at every start is High.
+            $enc = ($risk -eq 'runs an encoded PowerShell command')
+            $why = if ($enc) { 'Malware registers encoded PowerShell to hide what it runs; some management agents do the same, so decode it and find which product made the entry.' } else { 'Ordinary software autostarts a program file; it does not download or inline its code at every start.' }
+            Add-Finding -Severity $(if ($enc) { 'Review' } else { 'High' }) -Category 'persistence' -ArtifactClass $e.Kind -Technique $tech `
+                -Message ("{0} '{1}' {2}" -f $e.What, $e.Name, $risk) `
+                -Detail ("{0} -> {1} . {2}{3} Find out who created the entry and when." -f $e.Location, $cmd, $why, $also)
+            continue
+        }
+        $n++
+        if ($n -gt 10) { continue }
         Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass $e.Kind -Technique $tech `
             -Message ("{0} '{1}' starts a program from {2}" -f $e.What, $e.Name, $where) `
             -Detail ("{0} -> {1} . Software that autostarts from here is not installed the way ordinary software is; check who put it there." -f $e.Location, $cmd)
     }
+    if ($nc -gt 10) { Add-Report ("({0} more autostart entries download, decode or inline code; only the first 10 are raised as findings.)" -f ($nc - 10)) }
     if ($n -gt 10) { Add-Report ("({0} more autostart entries point into those folders; only the first 10 are raised as findings.)" -f ($n - 10)) }
     if ($n -gt 0) { Add-Report ("{0} autostart entr{1} point into a user-writable folder (Users\Public, Temp, Downloads, Recycle Bin) or run a script from ProgramData." -f $n, $(if ($n -eq 1) { 'y' } else { 'ies' })) }
 }
@@ -2491,7 +2676,15 @@ function Collect-Persistence {
         # non-Microsoft task sent the analyst back to the host. The non-exec
         # action types (ComHandler, and the deprecated mail/message ones) have
         # no Execute and are named by what they are instead of coming out blank.
-        $autoTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })
+        # The report lists the non-Microsoft tasks only (a default install has a
+        # few hundred under \Microsoft\), but every task is JUDGED: \Microsoft\
+        # is a folder name, not a signature, and any process that may create a
+        # task can create one there - the place an intruder's task is least
+        # likely to be read. Both judges below fire only on shapes Windows' own
+        # tasks do not have, so judging them costs no noise.
+        $allTasks  = @(Get-ScheduledTask -ErrorAction SilentlyContinue)
+        $autoTasks = @($allTasks | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })
+        $msTasks   = @($allTasks | Where-Object { $_.TaskPath -like '\Microsoft\*' })
         $autoTasks |
             Select-Object TaskName, TaskPath, State, @{ Name = 'Action'; Expression = {
                 (@(foreach ($a in @($_.Actions)) {
@@ -2520,7 +2713,8 @@ function Collect-Persistence {
                 $autoEntries.Add([pscustomobject]@{ Name = $pn.Name; Command = $cmd2; Location = $rk2; Kind = 'run-key'; What = 'Autostart entry' })
             }
         }
-        foreach ($tk in $autoTasks) {
+        if ($msTasks.Count) { Add-Report ("({0} task(s) under \Microsoft\ are not listed above; their actions were judged by the same rules as the rest.)" -f $msTasks.Count) }
+        foreach ($tk in @($autoTasks + $msTasks)) {
             foreach ($a in @($tk.Actions)) {
                 if ($a.Execute) { $autoEntries.Add([pscustomobject]@{ Name = $tk.TaskName; Command = ("{0} {1}" -f $a.Execute, $a.Arguments).Trim(); Location = $tk.TaskPath; Kind = 'scheduled-task'; What = 'Scheduled task' }) }
             }
@@ -4497,7 +4691,38 @@ function Write-Summary {
     $L.Add(("Environment: virt={0} container={1} runtime={2} secmod={3}" -f $envVirt, $envContainer, $envRuntime, $envSecmod))
     $L.Add(("Modules    : {0}" -f ($ModulesRun -join ', ')))
     if ($script:ModulesSkipped.Count -gt 0) { $L.Add(("SKIPPED    : {0} (not a module name - NOTHING was collected for it)" -f ($script:ModulesSkipped -join ', '))) }
+    # ---- what could NOT be checked --------------------------------------
+    # The one section a reader needs before trusting an empty report. Every
+    # module's coverage is derived from the limitations it already recorded,
+    # so there is one source of truth and nothing for a collector to remember
+    # to set. A module that crashed is NOT a clean module: its empty section
+    # is missing evidence, and saying so here is the whole point.
+    $limByModule = @{}
+    foreach ($ml in $script:ModuleLimitations.ToArray()) {
+        $k = [string]$ml.module
+        if (-not $limByModule.ContainsKey($k)) { $limByModule[$k] = New-Object System.Collections.Generic.List[string] }
+        [void]$limByModule[$k].Add([string]$ml.limitation)
+    }
+    $moduleStatusOut = @(foreach ($ms in $script:ModuleStatus.ToArray()) {
+        $mk = [string]$ms.module
+        $mlims = @()
+        if ($limByModule.ContainsKey($mk)) { $mlims = @($limByModule[$mk].ToArray()) }
+        [pscustomobject]@{
+            module   = $ms.module
+            status   = $ms.status
+            coverage = (Get-ModuleCoverage -Status ([string]$ms.status) -Limitations $mlims)
+            seconds  = $ms.seconds
+            errors   = $ms.errors
+        }
+    })
     $L.Add(("Errors     : {0} (see tatar.log)" -f $script:ErrorCount))
+    $L.Add(("Self check : {0}" -f $script:SelfCheck))
+    # One line a reader sees before any finding: how much of the host this run
+    # actually saw. The detail is in WHAT COULD NOT BE CHECKED further down;
+    # an empty findings list means little until this line says the look was whole.
+    $covIncomplete = @($moduleStatusOut | Where-Object { $_.coverage -ne 'Collected' }).Count
+    if ($covIncomplete -eq 0) { $L.Add(("Coverage   : all {0} module(s) saw everything they looked for" -f $moduleStatusOut.Count)) }
+    else { $L.Add(("Coverage   : {0} of {1} module(s) did NOT see everything - see WHAT COULD NOT BE CHECKED" -f $covIncomplete, $moduleStatusOut.Count)) }
     $L.Add('')
     $L.Add('-------------------- QUICK STATS ----------------------------')
     if ($script:Stats.Count -gt 0) {
@@ -4707,11 +4932,24 @@ function Write-Summary {
     $normal    = @($active | Where-Object { $_.usuallyNormal })
     $L.Add(("---------- SUSPICIOUS FINDINGS: {0} need attention, {1} usually normal{2} (review leads, NOT verdicts) ----------" -f $attention.Count, $normal.Count, $(if ($suppressed.Count) { ", $($suppressed.Count) allowlisted" } else { '' })))
     if ($active.Count -gt 0) {
+        # Many findings of one rule are listed three at a time; the ids of the
+        # rest follow on one line (Get-SummaryCollapse).
+        $colA = Get-SummaryCollapse -Findings $attention
+        $colN = Get-SummaryCollapse -Findings $normal
         foreach ($f in $attention) {
+            if ($colA.Skip.Contains([string]$f.id)) { continue }
             $tech = if ($f.technique -and @($f.technique).Count -gt 0) { ' [' + (@($f.technique) -join ',') + ']' } else { '' }
             $ioc  = if ($f.iocMatch) { '[IOC] ' } else { '' }
-            $L.Add(("  [{0}] ({1}){2} {3}{4}" -f $f.severity, $f.category, $tech, $ioc, $f.message))
+            # The id leads the line, as in the Linux edition: it is what findings.json,
+            # relatedIds, the viewer and a case note all refer to.
+            $L.Add(("  {0} [{1}] ({2}){3} {4}{5}" -f $f.id, $f.severity, $f.category, $tech, $ioc, $f.message))
             if ($f.detail) { $L.Add(("        {0}" -f $f.detail)) }
+            # What to do next and what the lead is linked to, where it is read;
+            # both were only in findings.json. The usually-normal list stays two
+            # lines a finding.
+            if (@($f.relatedIds).Count -gt 0) { $L.Add(("        linked : {0} (same file or host, see relatedIds)" -f (@($f.relatedIds) -join ', '))) }
+            if ($f.recommendation) { $L.Add(("        next   : {0}" -f $f.recommendation)) }
+            if ($colA.After.ContainsKey([string]$f.id)) { $L.Add($colA.After[[string]$f.id]) }
         }
         if ($normal.Count -gt 0) {
             if ($attention.Count -gt 0) { $L.Add('') }
@@ -4720,10 +4958,12 @@ function Write-Summary {
             $L.Add('  lead and is worth one look the first time: the same finding matters')
             $L.Add('  when you did NOT expect it on this host.')
             foreach ($f in $normal) {
+                if ($colN.Skip.Contains([string]$f.id)) { continue }
                 $tech = if ($f.technique -and @($f.technique).Count -gt 0) { ' [' + (@($f.technique) -join ',') + ']' } else { '' }
                 $ioc  = if ($f.iocMatch) { '[IOC] ' } else { '' }
-                $L.Add(("  [{0}] ({1}){2} {3}{4}" -f $f.severity, $f.category, $tech, $ioc, $f.message))
+                $L.Add(("  {0} [{1}] ({2}){3} {4}{5}" -f $f.id, $f.severity, $f.category, $tech, $ioc, $f.message))
                 if ($f.detail) { $L.Add(("        {0}" -f $f.detail)) }
+                if ($colN.After.ContainsKey([string]$f.id)) { $L.Add($colN.After[[string]$f.id]) }
             }
         }
         $L.Add('')
@@ -4739,30 +4979,6 @@ function Write-Summary {
         $L.Add(("---------- SUPPRESSED BY ALLOWLIST: {0} (kept for audit) ----------" -f $suppressed.Count))
         foreach ($f in $suppressed) { $L.Add(("  [{0}] ({1}) {2}   <- {3}" -f $f.severity, $f.category, $f.message, $f.suppressReason)) }
     }
-    # ---- what could NOT be checked --------------------------------------
-    # The one section a reader needs before trusting an empty report. Every
-    # module's coverage is derived from the limitations it already recorded,
-    # so there is one source of truth and nothing for a collector to remember
-    # to set. A module that crashed is NOT a clean module: its empty section
-    # is missing evidence, and saying so here is the whole point.
-    $limByModule = @{}
-    foreach ($ml in $script:ModuleLimitations.ToArray()) {
-        $k = [string]$ml.module
-        if (-not $limByModule.ContainsKey($k)) { $limByModule[$k] = New-Object System.Collections.Generic.List[string] }
-        [void]$limByModule[$k].Add([string]$ml.limitation)
-    }
-    $moduleStatusOut = @(foreach ($ms in $script:ModuleStatus.ToArray()) {
-        $mk = [string]$ms.module
-        $mlims = @()
-        if ($limByModule.ContainsKey($mk)) { $mlims = @($limByModule[$mk].ToArray()) }
-        [pscustomobject]@{
-            module   = $ms.module
-            status   = $ms.status
-            coverage = (Get-ModuleCoverage -Status ([string]$ms.status) -Limitations $mlims)
-            seconds  = $ms.seconds
-            errors   = $ms.errors
-        }
-    })
     # ---- timed findings, oldest first ----
     # A finding that names when something happened is read in time order here,
     # so a sequence - service installed, user added, log cleared - shows as one.
@@ -4793,7 +5009,7 @@ function Write-Summary {
             $L.Add(("  [{0,-12}] {1}" -f $ms.coverage, $ms.module))
             $mk = [string]$ms.module
             if ($limByModule.ContainsKey($mk)) {
-                foreach ($one in $limByModule[$mk].ToArray()) { $L.Add(("        - {0}" -f $one)) }
+                foreach ($one in (Get-CollapsedLines -Lines $limByModule[$mk].ToArray())) { $L.Add(("        - {0}" -f $one)) }
             } elseif ($ms.coverage -eq 'Error') {
                 $L.Add('        - the module crashed; see tatar.log for the error')
             } elseif ($ms.coverage -eq 'Skipped') {
@@ -4805,15 +5021,46 @@ function Write-Summary {
     # belong to the whole run, not to one module.
     if ($limByModule.ContainsKey('(run)')) {
         $L.Add('  [run         ] limits that apply to the whole run')
-        foreach ($one in $limByModule['(run)'].ToArray()) { $L.Add(("        - {0}" -f $one)) }
+        foreach ($one in (Get-CollapsedLines -Lines $limByModule['(run)'].ToArray())) { $L.Add(("        - {0}" -f $one)) }
     }
     $L.Add('')
     $L.Add('-------------------- NEXT STEPS ------------------------------')
-    $L.Add('  1. Review the findings above against the full TATAR_Report_*.txt')
-    $L.Add('  2. Check tatar.log for FAILED/WARN collection steps (missing evidence).')
-    $L.Add('  3. Submit binary_hashes.txt to VirusTotal / IOC matching.')
-    $L.Add('  4. Pivot on timeline.csv around any confirmed finding timestamps.')
-    $L.Add('  5. Record your review and sign-off in your report, not in this folder:')
+    # The first steps are THIS run's: which lead to open first and what the run
+    # could not see. The rest is the same for every run. Same as the Linux edition.
+    $ns = 1
+    if ($attention.Count -gt 0) {
+        # The first lead of up to three different shapes, so one rule firing
+        # five times does not fill the line.
+        $seenShape = @{}; $pick = New-Object System.Collections.Generic.List[object]
+        foreach ($f in $attention) {
+            $k = '{0}|{1}|{2}' -f $f.severity, $f.category, (Get-FindingShape ([string]$f.message))
+            if ($seenShape.ContainsKey($k)) { continue }
+            $seenShape[$k] = $true; $pick.Add($f)
+            if ($pick.Count -ge 3) { break }
+        }
+        $firstLook = ('{0} ({1})' -f $pick[0].id, $pick[0].severity)
+        if ($pick.Count -gt 1) { $firstLook += ', ' + (@($pick | Select-Object -Skip 1 | ForEach-Object { $_.id }) -join ', ') }
+        if ($attention.Count -gt $pick.Count) { $firstLook += (' and {0} more' -f ($attention.Count - $pick.Count)) }
+        $L.Add(('  {0}. Start with {1}; each has a "next" line above.' -f $ns, $firstLook)); $ns++
+    } else {
+        $L.Add(('  {0}. No finding needs attention. Read WHAT COULD NOT BE CHECKED before' -f $ns)); $L.Add('     calling the host clean.'); $ns++
+    }
+    if ($covIncomplete -gt 0) {
+        # Administrator is suggested only when a module was refused access;
+        # a missing tool or a crash is not cured by elevation.
+        $covDenied = @($moduleStatusOut | Where-Object { $_.coverage -eq 'AccessDenied' }).Count
+        if (-not $IsAdmin -and $covDenied -gt 0) { $L.Add(('  {0}. {1} module(s) did not see everything; {2} of them were refused access. Run again as Administrator to read them.' -f $ns, $covIncomplete, $covDenied)) }
+        else { $L.Add(('  {0}. {1} module(s) did not see everything; each limit above says why.' -f $ns, $covIncomplete)) }
+        $ns++
+    }
+    if ($normal.Count -gt 0) {
+        $L.Add(('  {0}. Expected on this host? allowlist.suggested.json is a draft allowlist for' -f $ns)); $L.Add('     the next run: review every line before passing it to -Allowlist.'); $ns++
+    }
+    $L.Add(('  {0}. Review the findings above against the full TATAR_Report_*.txt' -f $ns)); $ns++
+    $L.Add(('  {0}. Check tatar.log for FAILED/WARN collection steps (missing evidence).' -f $ns)); $ns++
+    $L.Add(('  {0}. Look up binary_hashes.txt in your IOC feed or a reputation service.' -f $ns)); $ns++
+    $L.Add(('  {0}. Pivot on timeline.csv around any confirmed finding timestamps.' -f $ns)); $ns++
+    $L.Add(('  {0}. Record your review and sign-off in your report, not in this folder:' -f $ns))
     $L.Add('     every file here is in the manifest (see docs/REPORTING.md).')
     $L | Out-FileNoBom -FilePath (Join-Path $script:OutDir 'summary.txt')
 
@@ -5628,6 +5875,31 @@ $script:ReportFile = Join-Path $script:OutDir ("TATAR_Report_{0}_{1}.txt" -f $ho
 # -CollectHives / -MemoryDump are documented as EDR-triggering. Print it and
 # stop, touching nothing. Not silenced by -Silent: a preview nobody can see has
 # no purpose. (There is no param() block, so -WhatIf is not available.)
+# Self-check and free space, decided before -DryRun so the preview says
+# them too. Reads only: the script file, a SHA256SUMS file beside it, and the
+# free space the volume reports.
+$script:SelfCheck = 'not done: no SHA256SUMS.txt beside the script'
+$script:SelfCheckBad = $false
+try {
+    if ($PSCommandPath) {
+        $sumsFile = @('SHA256SUMS.txt', 'SHA256SUMS') | ForEach-Object { Join-Path (Split-Path -Parent $PSCommandPath) $_ } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($sumsFile) {
+            $own = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
+            $v = Get-SelfCheckVerdict -Hash $own -Name (Split-Path -Leaf $PSCommandPath) -Sums ([IO.File]::ReadAllText($sumsFile))
+            $script:SelfCheck = switch ($v) {
+                'ok'       { 'ok, matches ' + (Split-Path -Leaf $sumsFile) }
+                'mismatch' { 'MISMATCH: this script is not the file ' + (Split-Path -Leaf $sumsFile) + ' lists' }
+                default    { 'not done: ' + (Split-Path -Leaf $sumsFile) + ' does not list ' + (Split-Path -Leaf $PSCommandPath) }
+            }
+            $script:SelfCheckBad = ($v -eq 'mismatch')
+        }
+    }
+} catch { $script:SelfCheck = "not done: $($_.Exception.Message)" }
+$script:FreeNote = ''
+try {
+    $fsRoot = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($OutputPath))
+    if ($fsRoot) { $script:FreeNote = Get-FreeSpaceNote -FreeBytes ([IO.DriveInfo]::new($fsRoot).AvailableFreeSpace) -Where $fsRoot }
+} catch {}
 if ($DryRun) {
     $unknownMods = @($toRun | Where-Object { -not $script:Collectors.Contains($_) })
     Write-Host ''
@@ -5649,6 +5921,8 @@ if ($DryRun) {
         elseif (Test-PathSafe $spec.Path)   { Write-Host ("  {0,-14}: readable, WILL be applied: {1}" -f $spec.Name, $spec.Path) }
         else                                { Write-Host ("  {0,-14}: NOT READABLE, would NOT be applied: {1}" -f $spec.Name, $spec.Path) -ForegroundColor Red }
     }
+    Write-Host ("  {0,-14}: {1}" -f 'Self check', $script:SelfCheck) -ForegroundColor $(if ($script:SelfCheckBad) { 'Red' } else { 'Gray' })
+    if ($script:FreeNote) { Write-Host ("  {0,-14}: {1}" -f 'WARNING', $script:FreeNote) -ForegroundColor Red }
     foreach ($u in $UnknownOpts) { Write-Host ("  {0,-14}: unknown option, would be ignored: {1}" -f 'WARNING', $u) -ForegroundColor Red }
     Write-Host ''
     Write-Host 'Re-run without -DryRun to collect.'
@@ -5722,6 +5996,35 @@ else { Write-Console "  ADMIN     LIMITED   ! run as Administrator for full cove
 Write-Console ("  EVIDENCE  {0}   MODE  read-only" -f $script:OutDir) 'White'
 Write-Console (' ' + ('-' * 77)) 'DarkCyan'
 
+# Below-normal CPU priority for the collection and every helper it starts
+# (Windows gives a child the BelowNormal class of its parent). A run on a
+# production server must not starve the service under investigation; on an
+# idle machine it takes the same time. A property of the collector's own
+# process: no privilege and nothing outside .NET. Put back before the exits
+# below, because .\Tatar.ps1 typed into a console runs in that console's
+# process.
+$script:PriorityBefore = $null
+try {
+    $me = [Diagnostics.Process]::GetCurrentProcess()
+    $script:PriorityBefore = $me.PriorityClass
+    if (-not $NormalPriority -and $script:PriorityBefore -eq [Diagnostics.ProcessPriorityClass]::Normal) { $me.PriorityClass = [Diagnostics.ProcessPriorityClass]::BelowNormal }
+    Write-ExecLog 'INFO' ("Process priority: {0} (was {1})" -f $me.PriorityClass, $script:PriorityBefore)
+} catch { Write-ExecLog 'INFO' 'Process priority: left unchanged' }
+# The self-check and the free space, now that tatar.log exists. A mismatch is
+# a counted error (exit 2): the run goes on, because stopping would leave the
+# responder with nothing, but the report says the collector was not the
+# released file.
+Write-ExecLog 'INFO' ("Self check: {0}" -f $script:SelfCheck)
+if ($script:SelfCheckBad) {
+    Write-Console ('[!] SELF CHECK FAILED: ' + $script:SelfCheck) 'Red'
+    Add-Err ('Self check failed: ' + $script:SelfCheck)
+}
+if ($script:FreeNote) { Write-Console ('[!] ' + $script:FreeNote) 'Red'; Add-Note $script:FreeNote }
+function Restore-Priority {
+    if ($null -eq $script:PriorityBefore) { return }
+    try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = $script:PriorityBefore } catch {}
+}
+
 # An allowlist / IOC path that cannot be read used to be skipped in silence.
 # That is the worst failure mode a triage tool has: the analyst reads "no
 # active findings" believing their feed was applied, when it never ran. Say so
@@ -5748,6 +6051,11 @@ if ($privNote) {
 foreach ($u in $UnknownOpts) { Add-Err ("Unknown option ignored: {0}" -f $u) }
 
 $i = 0; $n = $toRun.Count; $ran = 0
+# Ctrl+C or a terminating error during the modules ends the script without
+# reaching the Restore-Priority calls at the exits; finally still runs, so a
+# console that started the collector is not left at BelowNormal.
+$loopDone = $false
+try {
 foreach ($m in $toRun) {
     $i++
     if (-not $script:Collectors.Contains($m)) {
@@ -5775,10 +6083,13 @@ foreach ($m in $toRun) {
     elseif ($script:ErrorCount -gt $errBefore) { Write-ExecLog 'WARN' ("module {0} finished in {1}s with {2} error(s)" -f $m, $secs, ($script:ErrorCount - $errBefore)) }
     else { Write-ExecLog 'OK' ("module {0} finished in {1}s" -f $m, $secs) }
 }
+$loopDone = $true
+} finally { if (-not $loopDone) { Restore-Priority } }
 
 if ($ran -eq 0) {
     Write-Console '[x] No valid modules were run.' 'Red'
     Write-ExecLog 'FATAL' 'No valid modules were run.'
+    Restore-Priority
     exit 1
 }
 
@@ -5896,7 +6207,8 @@ if ($Compress) {
     }
 }
 
-$exitCode = if ($script:ErrorCount -gt 0) { 2 } else { 0 }
+$activeHigh = @($script:Findings | Where-Object { -not $_.suppressed -and $_.severity -eq 'High' }).Count
+$exitCode = Get-RunExitCode -Errors $script:ErrorCount -FailOn $FailOn -ActiveHigh $activeHigh
 Write-ExecLog 'INFO' ("Run complete. Findings: {0} | Errors: {1} | Exit code: {2}" -f $script:Findings.Count, $script:ErrorCount, $exitCode)
 
 Write-Console (' ' + ('=' * 77)) 'DarkCyan'
@@ -5909,4 +6221,5 @@ Write-Console ("  REPORT    {0}" -f $script:ReportFile) 'White'
 Write-Console ("  SUMMARY   {0}" -f (Join-Path $script:OutDir 'summary.txt')) 'White'
 Write-Console "  NEXT      open viewer.html on the analyst machine, then load summary.json" 'White'
 Write-Console "  This tool does NOT extract passwords. Encrypt & handle output per policy." 'DarkGray'
+Restore-Priority
 exit $exitCode

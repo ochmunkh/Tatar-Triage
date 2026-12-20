@@ -30,8 +30,8 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Execution | Amcache.hve | Copy, best effort (locked on a live host); not parsed |
 | Execution | SRUM database, SuperFetch, recent file cache, CCM RUA, crash dumps, Java cache, startup info | No (SRUM and Amcache are the admin and shadow-copy trade-off the project declined for the rest of this module) |
 | Execution | CIM repository | No (WMI event subscriptions are read live and judged, which is the part of it that matters most) |
-| Persistence | Scheduled tasks | Report: non-Microsoft tasks; Judged when a task starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin |
-| Persistence | Startup folders, Run keys, autoruns | Judged when an entry starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin, Report otherwise; Sysinternals Autoruns output only when the tool is supplied |
+| Persistence | Scheduled tasks | Report: non-Microsoft tasks; Judged, tasks under `\Microsoft\` included, when a task starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin, or when its command runs encoded PowerShell, downloads and runs code, or inlines script (`mshta` / `rundll32` with `javascript:`, `regsvr32 /i:http`) |
+| Persistence | Startup folders, Run keys, autoruns | Judged when an entry starts a program from `Users\Public`, `Windows\Temp`, a user Temp or Downloads folder or the Recycle Bin, or when its command runs encoded PowerShell, downloads and runs code or inlines script, Report otherwise; Sysinternals Autoruns output only when the tool is supplied |
 | Persistence | WMI event subscriptions | Judged |
 | Persistence | IFEO (debugger and SilentProcessExit monitor), AppInit, Winlogon (HKLM and the user's HKCU), LSA security packages (`Lsa` and `Lsa\OSConfig`), WDigest `UseLogonCredential` and similar ASEP values | Judged |
 | Persistence | `RunOnceEx`; scripts in the Startup folders | Judged: every `RunOnceEx` entry, and every script (`.vbs`, `.bat`, `.ps1` and similar) in either Startup folder, is a lead |

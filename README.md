@@ -47,7 +47,7 @@ chmod +x linux/tatar-linux.sh
 sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-014
 ```
 
-Add `-List` / `--list` to see the modules and `-DryRun` / `--dry-run` to check the plan without writing anything. Every run ends with an exit code (0 clean, 2 finished with issues) and a folder you can open with the offline [`viewer`](tools/viewer.html).
+Add `-List` / `--list` to see the modules and `-DryRun` / `--dry-run` to check the plan without writing anything. Every run ends with an exit code (0 clean, 2 finished with issues, 3 a High finding with `-FailOn High`) and a folder you can open with the offline [`viewer`](tools/viewer.html).
 
 Have your own indicators? Put SHA-256 hashes, IPs, domains and file names in a JSON file shaped like [`ioc.sample.json`](ioc.sample.json) and add `-IOCFile feed.json` (Linux: `--iocfile feed.json`); the sample is a template to copy, and the collector reads it the same way. A match becomes a High finding marked IOC, even if your allowlist had cleared it. It is a lead to confirm, not a verdict; [how matching works](docs/MODULES.md).
 
@@ -109,7 +109,7 @@ Measured on 1.17.4 unless a row names an earlier version. These are lab and test
 
 | Measure | Result |
 |---|---|
-| Automated tests on every commit | 82 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
+| Automated tests on every commit | 87 test scripts. Windows contract 238, Linux contract 45; security tests 66 (Linux) and 50 (Windows); all passing |
 | Planted stand-ins, Windows Sandbox | Of the original 50: 45 raised a finding, 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline. The 3 added for the 1.17.4 fixes (W50–W52) gave the expected result |
 | Atomic Red Team, Windows, 60 tests (1.17.0) | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
 | Atomic Red Team, Linux, 30 tests (1.17.0) | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
