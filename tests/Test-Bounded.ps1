@@ -16,11 +16,14 @@ param([string]$Collector = (Join-Path $PSScriptRoot '..\Tatar.ps1'))
 $ErrorActionPreference = 'Stop'
 $pass = 0; $fail = 0
 $src = [IO.File]::ReadAllText($Collector)
-$st = $src.IndexOf('function Invoke-Bounded')
-if ($st -lt 0) { Write-Host 'FAIL  Invoke-Bounded not found' -ForegroundColor Red; exit 1 }
-$d = 0; $i = $src.IndexOf('{', $st)
-while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
-Invoke-Expression $src.Substring($st, $i - $st + 1)
+# Invoke-Bounded resolves a bare program name with Resolve-SystemTool first.
+foreach ($fn in 'Resolve-SystemTool', 'Invoke-Bounded') {
+    $st = $src.IndexOf("function $fn")
+    if ($st -lt 0) { Write-Host "FAIL  $fn not found" -ForegroundColor Red; exit 1 }
+    $d = 0; $i = $src.IndexOf('{', $st)
+    while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
+    Invoke-Expression $src.Substring($st, $i - $st + 1)
+}
 $script:Notes = @()
 function Add-Note { param([string]$M) $script:Notes += $M }
 Write-Host ("Lifted Invoke-Bounded from {0}" -f (Split-Path $Collector -Leaf)); Write-Host ''
