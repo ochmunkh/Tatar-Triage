@@ -88,6 +88,10 @@ with sync_playwright() as p:
     pg.set_input_files('#file',write('lim.json',lr)); pg.wait_for_timeout(400)
     st=pg.inner_text('#summary')
     check('six limitations of one kind: three and a count',st.count('was NOT recovered')==3 and '3 more of the same kind' in st,st[-400:])
+    check('Start with comes before the coverage and limitation lists', 'Start with' in st and st.index('Start with') < st.index('What the collector could not do'), st[:300])
+    lr2=json.loads(json.dumps(rp)); lr2["moduleLimitations"]=[{"module":"m%d"%i,"limitation":"limit number %d of its own kind"%i} for i in range(8)]
+    pg.set_input_files('#file',write('lim2.json',lr2)); pg.wait_for_timeout(400)
+    check('eight different limitations are folded behind show all', pg.locator('#summary details').count()==1 and 'show all 8' in pg.inner_text('#summary'))
     # hostile
     pg.set_input_files('#file',pg_host); pg.wait_for_timeout(1500)
     check('hostile: page still alive and listing',pg.locator('details.f').count()>=1,pg.locator('details.f').count())

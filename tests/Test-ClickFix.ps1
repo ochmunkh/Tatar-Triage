@@ -74,6 +74,16 @@ Check 'a program on a share is not plain'         (Test-RunMruPlainShare '\\10.0
 Check 'a script on a share is not plain'          (Test-RunMruPlainShare '\\srv\s\a.ps1') $false
 Check 'a command with a share is not plain'       (Test-RunMruPlainShare 'cmd /c pushd \\srv\s & x') $false
 
+# ---- Event 7045: a service image that is a shell ----
+$l7045 = @($src -split "`n" | Where-Object { $_ -match '^\s*\$shellRx = ' })[0]
+$rx7045 = if ($l7045) { $t = $l7045.Trim(); $t.Substring($t.IndexOf("'") + 1, $t.LastIndexOf("'") - $t.IndexOf("'") - 1) -replace "''", "'" } else { '' }
+Check '7045 shell rule found in the collector'      ([bool]$rx7045) $true
+Check 'cmd.exe alone is a shell (EVTX-ATTACK-SAMPLES)' ('cmd.exe' -match $rx7045) $true
+Check '"C:\Windows\System32\cmd.exe" alone is a shell' ('"C:\Windows\System32\cmd.exe"' -match $rx7045) $true
+Check 'cmd /c still is'                             ('cmd.exe /c whoami' -match $rx7045) $true
+Check 'a real service binary is not'                ('C:\Windows\System32\svchost.exe -k netsvcs' -match $rx7045) $false
+Check 'a name that only contains cmd is not'        ('C:\Program Files\cmdtool\svc.exe' -match $rx7045) $false
+
 # ---- Event 104 / 1102: only the event log service means "log cleared" ----
 Check '104 and 1102 are read from Microsoft-Windows-Eventlog only' ($src.Contains('if ($id -in @(''104'',''1102'')) { $fh[''ProviderName''] = ''Microsoft-Windows-Eventlog'' }')) $true
 

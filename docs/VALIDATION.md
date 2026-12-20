@@ -351,6 +351,22 @@ One run, elevated, on a Windows 10 machine in ordinary use that had been the tar
 
 The lesson for this project: the usually-normal group, built from clean machines, put a real attack's trace in the lower half of the summary. A detection Defender "stopped" is history only when it was a file; on a command line it means the attacker's command had already started.
 
+## Two more machines in ordinary use (fixed in 1.17.9)
+
+Two Windows machines in ordinary use, run by their owners, administrator. Found: a per-user COM check that took 7.75 minutes on a profile with 4,208 per-user CLSIDs, now read through .NET (3,000 lab CLSIDs: 7.3 s); an office suite's 23 per-user COM registrations for one program raised as 23 Highs, now one (`Group-ComHijack`, lab stand-in W55); 14 file shares typed into Win+R raised as Reviews, now listed only (W56); a console paused by a selection (QuickEdit) read as a slow module, now logged. Real leads on the same machines - an activator excluded from Defender, a cracked installer Defender was told to allow, an account with no password, remote-access tools with connection history - stayed findings.
+
+## Event log samples: EVTX-ATTACK-SAMPLES (1.17.9)
+
+The eventlogs module was run against each file of the public EVTX-ATTACK-SAMPLES collection (278 `.evtx`, ATT&CK-labelled; GPL-3.0, kept outside this repository), with `Get-WinEvent` pointed at the file instead of the host's logs. This measures the event rules, not a detection rate: most samples are single techniques recorded on lab domains.
+
+| | Files |
+|---|---|
+| Sysmon logs (Tatar does not read Sysmon) | 192 |
+| Logs Tatar reads (Security, System, PowerShell, Defender, ...) | 86 |
+| ... of which raised a finding | 28 |
+
+Raised: log clearing (1102, 104), Defender detections in a Defender log, and services installed to run a shell. Most of the 86 that raised nothing are events Tatar does not judge on purpose (5145 share access, 4662 directory access, 4624 logons, MSSQL and BITS events): they belong to an event-log hunter such as Chainsaw or Hayabusa. Two gaps were real and are fixed: a service whose image path is a bare `cmd.exe` (two of three services in a named-pipe escalation sample), and 4104 script blocks were not read for the text indicators already applied to command lines (credential dump, encoded URL, URL to a bare public IP). Left for later, on purpose: obfuscated script blocks (string concatenation as in an Emotet sample; a gzip and base64 payload) and an LSASS dump written with MiniDumpWriteDump in a script block - each is a new rule, not a fix.
+
 ## False positives on hosts where nothing was planted (1.17.2)
 
 The same seven systems as in [Tested on](TESTED.md) without a stand-in, counted per rule. Every finding here was traced to something ordinary; none was a real intrusion. [What a clean machine shows](EXPECTED.md) says how to confirm and quiet each one.

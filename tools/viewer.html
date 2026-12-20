@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A+VPFuBoIItzz1Nxq4My/1IJ0VWNJ5FLE4mX/zFvhmw='; style-src 'sha256-V71x1rX6R2gkPnhy2oQ/lz8zZB7GVOj5mtmve/PvJ98='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7MGyvsg5yM+2aJNyMGQ5zNqIt/qGAZDIWct0k3hxhRY='; style-src 'sha256-V71x1rX6R2gkPnhy2oQ/lz8zZB7GVOj5mtmve/PvJ98='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -565,7 +565,15 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
         ul.appendChild(el('li', '', (l.module ? s(l.module, 60) + ': ' : '') + s(l.limitation, 500)));
         if (lseen[k] === 3 && ltot[k] > 3) { ul.appendChild(el('li', 'muted', '... and ' + (ltot[k] - 3) + ' more of the same kind')); }
       });
-      p.appendChild(ul);
+      // A long list is folded so the leads above stay on the first screen.
+      if (ul.children.length > 5) {
+        var dt = el('details');
+        dt.appendChild(el('summary', 'muted', 'show all ' + ul.children.length + ' line(s)'));
+        dt.appendChild(ul);
+        p.appendChild(dt);
+      } else {
+        p.appendChild(ul);
+      }
     }
     p.classList.remove('hidden');
   }
@@ -746,16 +754,24 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
       keys[it.key] = 1; pick.push(it);
     });
     if (!pick.length) { return; }
-    var sp = el('p');
-    sp.appendChild(el('span', 'muted', 'Start with: '));
+    // On the first screen, right under the run facts: the leads to read first,
+    // each with its message, before the coverage and limitation lists.
+    var sp = el('div', 'start');
+    sp.appendChild(el('p', 'warn', 'Start with:'));
+    var ol = el('ol', 'paths');
     pick.forEach(function (it) {
       var id = s(it.raw.id, 40);
+      var li = el('li');
       var bt = el('button', 'rel', (id || '(no id)') + ' ' + it.sev);
       bt.type = 'button';
       if (id) { bt.addEventListener('click', function () { showId(id); }); }
-      sp.appendChild(bt);
+      li.appendChild(bt);
+      li.appendChild(el('span', '', ' ' + (it.msg.length > 140 ? it.msg.slice(0, 140) + '...' : it.msg)));
+      ol.appendChild(li);
     });
-    p.appendChild(sp);
+    sp.appendChild(ol);
+    var kvb = p.querySelector('dl.kv');
+    if (kvb && kvb.nextSibling) { p.insertBefore(sp, kvb.nextSibling); } else { p.appendChild(sp); }
   }
 
   function load(doc) {

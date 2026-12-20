@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.9] — 2026-12-20
+
+### Changed
+- **Viewer: the leads to read first are on the first screen (`tools/viewer.html`).** **Start with** now sits right under the run facts and names each of up to three leads with its message, before the coverage table; a limitation list longer than five lines is folded behind "show all". `tests/test-viewer.py` (+2).
+
+### Fixed
+- **A service installed as a bare `cmd.exe` was not raised (Windows).** Found by running the event rules against EVTX-ATTACK-SAMPLES: a named-pipe escalation installed two services whose image path was just `cmd.exe`. The shell rule matched `cmd /c` but not cmd alone; cmd is never a service binary. `tests/Test-ClickFix.ps1` (+6).
+- **PowerShell script blocks were not read for the text indicators (Windows).** A credential dump, a URL written in hex or base64 and a URL to a bare public IP were looked for in command lines, shell history and 4688, not in 4104. They are now.
+- **Event 7045 is read only from the Service Control Manager (Windows).** The same rule as 104 and 1102: another provider can reuse the number, and only the Service Control Manager's 7045 means a service was installed.
+
 ### Fixed (from an outside review of the code)
 - **Constrained Language Mode is named and the run stops (Windows).** Under an AppLocker or WDAC policy PowerShell runs scripts in ConstrainedLanguage mode, which blocks the .NET calls the collector uses; it would have failed module by module into a folder that looked thin but clean. It now stops before writing anything, exits 1 and says why. `tests/Test-LanguageMode.ps1` (4).
 - **No ss, netstat or lsof left the socket table empty (Linux).** A minimal container, a BusyBox or a hardened host often has none of them. The table is now read from `/proc/net/{tcp,tcp6,udp,udp6}` (`proc_net_decode`, pure awk), with the owning process from `/proc/<pid>/fd` where this account can see it, and `external_ips.txt` is written from it; a note says so. `tests/test-proc-net.sh` (7).

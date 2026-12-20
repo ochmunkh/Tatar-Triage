@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.17.8'
+$script:ToolVersion = '1.17.9'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -4028,9 +4028,14 @@ function Invoke-EventJudgement {
     param([bool]$IsAdmin)
     # ---- Services installed (event 7045) that run a shell or start from a user folder (T1543.003) ----
     try {
-        $sv = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7045 } -MaxEvents 500 -ErrorAction Stop)
+        # Only the Service Control Manager writes 7045 "a service was installed";
+        # another provider can reuse the number (event 104 did: a smartcard reader).
+        $sv = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7045; ProviderName = 'Service Control Manager' } -MaxEvents 500 -ErrorAction Stop)
         $seen = @{}; $hits = 0
-        $shellRx = '(?i)(^|[\\/"\s])(cmd(\.exe)?["\s]+/[ckr]|%comspec%|powershell(\.exe)?|pwsh(\.exe)?|mshta(\.exe)?|rundll32(\.exe)?|regsvr32(\.exe)?|wscript(\.exe)?|cscript(\.exe)?)(["\s]|$)'
+        # A bare cmd.exe as the image path counts too (EVTX-ATTACK-SAMPLES:
+        # a named-pipe escalation installed services spoolsv and spoolfool as
+        # just "cmd.exe"); cmd is never a service binary.
+        $shellRx = '(?i)(^|[\\/"\s])(cmd(\.exe)?["\s]+/[ckr]|cmd(\.exe)?"?\s*$|%comspec%|powershell(\.exe)?|pwsh(\.exe)?|mshta(\.exe)?|rundll32(\.exe)?|regsvr32(\.exe)?|wscript(\.exe)?|cscript(\.exe)?)(["\s]|$)'
         foreach ($e in $sv) {
             if ($e.Properties.Count -lt 2) { continue }
             $sn = [string]$e.Properties[0].Value; $ip = [string]$e.Properties[1].Value
@@ -4192,6 +4197,21 @@ function Collect-EventLogs {
                     $sbSeen = @{}; $sbHits = 0
                     foreach ($e in $kept) {
                         $sb = if ($e.Properties.Count -gt 2) { [string]$e.Properties[2].Value } else { '' }
+                        # The text indicators already read in command lines, shell
+                        # history and 4688 (credential dump, encoded URL, URL to a
+                        # bare public IP) apply to a script block as well; 4104 was
+                        # the one place they were not looked for.
+                        $ti4 = Get-TextIndicator $sb
+                        if ($ti4) {
+                            $k4 = 'ti|' + $ti4.Label + '|' + (($sb -replace '\s+', ' ').Trim())
+                            if (-not $sbSeen.ContainsKey($k4) -and $sbHits -lt 10) {
+                                $sbSeen[$k4] = $true; $sbHits++
+                                $sh4 = (($sb -replace '\s+', ' ').Trim()); if ($sh4.Length -gt 300) { $sh4 = $sh4.Substring(0, 300) + '...' }
+                                Add-Finding -Severity $ti4.Severity -Category 'process' -ArtifactClass 'event-log' `
+                                    -Message (Format-TextIndicatorMessage $ti4 ("a PowerShell script block (event 4104 at {0})" -f (Get-IsoUtc $e.TimeCreated))) `
+                                    -Detail ("{0} | See EventLogs\evt_4104.csv" -f $sh4)
+                            }
+                        }
                         if (-not (Test-ScriptBlockDownloadRun $sb)) { continue }
                         $one = (($sb -replace '\s+', ' ').Trim())
                         # One finding per host: PowerShell logs a pasted command
@@ -4213,6 +4233,7 @@ function Collect-EventLogs {
                     # "7 logs cleared" on a machine in ordinary use).
                     $fh = @{LogName=$log; Id=[int]$id}
                     if ($id -in @('104','1102')) { $fh['ProviderName'] = 'Microsoft-Windows-Eventlog' }
+                    elseif ($id -eq '7045') { $fh['ProviderName'] = 'Service Control Manager' }
                     $evts = Get-WinEvent -FilterHashtable $fh -MaxEvents 50 -ErrorAction Stop
                 }
                 $evts | Select-Object TimeCreated, Id, Message | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $ev ("evt_$id.csv"))
