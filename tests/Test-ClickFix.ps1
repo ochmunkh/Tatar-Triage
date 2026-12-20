@@ -14,14 +14,14 @@ param([string]$Collector = (Join-Path $PSScriptRoot '..\Tatar.ps1'))
 $ErrorActionPreference = 'Stop'
 $pass = 0; $fail = 0
 $src = [IO.File]::ReadAllText($Collector)
-foreach ($fn in @('Test-RunDialogDownloadRun','Get-DefenderActionName','Get-DefenderDetectionSuffix','Test-UsuallyNormal')) {
+foreach ($fn in @('Test-RunDialogDownloadRun','Get-DefenderActionName','Get-DefenderDetectionSuffix','Test-UsuallyNormal','Test-RunMruPlainShare')) {
     $st = $src.IndexOf("function $fn")
     if ($st -lt 0) { Write-Host "FAIL  $fn not found" -ForegroundColor Red; exit 1 }
     $d = 0; $i = $src.IndexOf('{', $st)
     while ($i -lt $src.Length) { if ($src[$i] -eq '{') { $d++ } elseif ($src[$i] -eq '}') { $d--; if ($d -eq 0) { break } }; $i++ }
     Invoke-Expression $src.Substring($st, $i - $st + 1)
 }
-Write-Host ("Lifted {0} from {1}" -f (@('Test-RunDialogDownloadRun','Get-DefenderActionName','Get-DefenderDetectionSuffix','Test-UsuallyNormal') -join ', '), (Split-Path $Collector -Leaf)); Write-Host ''
+Write-Host ("Lifted {0} from {1}" -f (@('Test-RunDialogDownloadRun','Get-DefenderActionName','Get-DefenderDetectionSuffix','Test-UsuallyNormal','Test-RunMruPlainShare') -join ', '), (Split-Path $Collector -Leaf)); Write-Host ''
 function Check { param([string]$L, $Got, $Want)
     if ("$Got" -eq "$Want") { $script:pass++; Write-Host "  PASS  $L" -ForegroundColor Green }
     else { $script:fail++; Write-Host "  FAIL  $L  expected [$Want], got [$Got]" -ForegroundColor Red } }
@@ -63,6 +63,16 @@ Check 'a file stopped before it ran: usually normal' (Test-UsuallyNormal -Severi
 $m = 'Microsoft Defender detected Worm:Win32/X' + (Get-DefenderDetectionSuffix -Stopped $false -Unknown $true -CmdLine $false -Path 'C:\Users\a\Downloads\x.exe')
 Check 'old file, action not on record: usually normal' (Test-UsuallyNormal -Severity 'Review' -Message $m) $true
 Check 'a command line keeps its own wording'      (Get-DefenderDetectionSuffix -Stopped $true -Unknown $false -CmdLine $true -Path 'pid:1') '; it stopped a command line that had already started'
+
+# ---- Run dialog: a plain share is office work, not a lead ----
+Check 'a file server by name'                     (Test-RunMruPlainShare '\\akh-main-fs') $true
+Check 'a share on an IP address'                  (Test-RunMruPlainShare '\\10.0.13.254') $true
+Check 'a folder on a share'                       (Test-RunMruPlainShare '\\akh-main-fs\Altainkhuder-Public') $true
+Check 'a host name that ends in .com'             (Test-RunMruPlainShare '\\files.example.com\docs\') $true
+Check 'WebDAV over SSL is not plain'              (Test-RunMruPlainShare '\\abc.example.xyz@SSL\0b3f') $false
+Check 'a program on a share is not plain'         (Test-RunMruPlainShare '\\10.0.0.5\tools\run.exe') $false
+Check 'a script on a share is not plain'          (Test-RunMruPlainShare '\\srv\s\a.ps1') $false
+Check 'a command with a share is not plain'       (Test-RunMruPlainShare 'cmd /c pushd \\srv\s & x') $false
 
 # ---- Event 104 / 1102: only the event log service means "log cleared" ----
 Check '104 and 1102 are read from Microsoft-Windows-Eventlog only' ($src.Contains('if ($id -in @(''104'',''1102'')) { $fh[''ProviderName''] = ''Microsoft-Windows-Eventlog'' }')) $true

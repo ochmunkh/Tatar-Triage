@@ -27,6 +27,7 @@ function Get-FunctionText { param([string]$Name)
 # lives in the scope that ran it and would vanish with the helper's frame.
 Invoke-Expression (Get-FunctionText 'Get-ComServerPath')
 Invoke-Expression (Get-FunctionText 'Get-ComVerdict')
+Invoke-Expression (Get-FunctionText 'Group-ComHijack')
 Write-Host ("Lifted Get-ComServerPath and Get-ComVerdict from {0}" -f (Split-Path $Collector -Leaf)); Write-Host ''
 function Check { param([string]$L, $Got, $Want)
     if ($Got -eq $Want) { $script:pass++; Write-Host "  PASS  $L" -ForegroundColor Green }
@@ -80,6 +81,19 @@ Check 'match in the first view clears it'                      (Get-ComVerdict -
 Check 'no view matches: still the hijack'                      (Get-ComVerdict -User $evil -Machine @($java, 'C:\Other\z.dll')) 'hijack'
 Check 'case and quotes do not change the verdict'              (Get-ComVerdict -User ('"' + $java.ToUpperInvariant() + '" /x') -Machine @($java)) 'same'
 Check 'an empty machine value does not clear a real server'    (Get-ComVerdict -User $evil -Machine @('')) 'hijack'
+
+Write-Host 'Group-ComHijack'
+$wps = 'C:\Users\Dell\AppData\Local\Kingsoft\WPS Office\12.1\office6\wps.exe /prometheus /wpp'
+$hj = @()
+foreach ($c in 1..23) { $hj += [pscustomobject]@{ Clsid = ('{0:D8}-0000-0000-C000-000000000046' -f $c); Server = 'LocalServer32'; User = $(if ($c % 2) { $wps } else { '"' + $wps.ToUpper() + '"' }); Machine = @('C:\Program Files\Microsoft Office\Root\Office16\WINWORD.EXE') } }
+$hj += [pscustomobject]@{ Clsid = '{CAFEEFAC-0018-0000-9999-ABCDEFFEDCBB}'; Server = 'InProcServer32'; User = 'C:\Users\Public\x.dll'; Machine = @('C:\Windows\System32\shell32.dll') }
+$g = @(Group-ComHijack -Hijacks $hj)
+Check '23 CLSIDs naming one server (case and quotes ignored) are one group' $g.Count 2
+Check 'the largest group comes first, with its count'                $g[0].Count 23
+Check 'a lone hijack stays a group of one'                         $g[1].Count 1
+Check 'the lone group keeps its CLSID'                              $g[1].Clsids[0] '{CAFEEFAC-0018-0000-9999-ABCDEFFEDCBB}'
+Check 'the server kind is named'                                    $g[1].Servers 'HKCU InProcServer32'
+Check 'nothing in, nothing out'                                     @(Group-ComHijack -Hijacks @()).Count 0
 
 Write-Host ''
 Write-Host ("Get-ComServerPath: {0} passed, {1} failed" -f $pass, $fail)

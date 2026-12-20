@@ -180,6 +180,7 @@ $script:Silent = $Silent
 #  Helpers
 # =====================================================================
 $script:ErrorCount = 0
+$script:ConsolePausedSeconds = 0
 $script:ExecLog    = $null
 $script:Findings   = New-Object System.Collections.Generic.List[object]
 $script:Stats      = [ordered]@{}
@@ -246,8 +247,20 @@ function Join-WinPath {
 
 function Write-Console {
     # Console output wrapper: fully suppressed by -Silent. File output is never affected.
+    # A selection in a Windows console window (QuickEdit) blocks every write
+    # until Enter or Esc, and the whole collector waits with it. Seen on a
+    # machine in ordinary use: tatar.log showed 465 s between a module's START
+    # and OK lines while the module itself took 127.8 s. A write that blocks
+    # for more than 5 s is logged, so the gap is not read as a slow module.
     param([string]$Text = '', [string]$Color = 'Gray')
-    if (-not $script:Silent) { Write-Host $Text -ForegroundColor $Color }
+    if ($script:Silent) { return }
+    $cw = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host $Text -ForegroundColor $Color
+    $cw.Stop()
+    if ($cw.Elapsed.TotalSeconds -gt 5) {
+        $script:ConsolePausedSeconds += $cw.Elapsed.TotalSeconds
+        Write-ExecLog 'WARN' ("console output was blocked for {0:N0} s (a selection in the console window pauses the run until Enter or Esc); module times exclude this wait" -f $cw.Elapsed.TotalSeconds)
+    }
 }
 
 function Write-ExecLog {
@@ -1027,6 +1040,25 @@ function Get-ComServerPath {
     }
     $v.Trim().ToLowerInvariant()
 }
+function Group-ComHijack {
+    # Per-user COM registrations judged a hijack, grouped by the per-user
+    # server they name (case and surrounding quotes ignored), largest first.
+    # Pure; tests/Test-ComServerPath.ps1.
+    param([object[]]$Hijacks)
+    $groups = [ordered]@{}
+    foreach ($h in @($Hijacks)) {
+        if (-not $h) { continue }
+        $k = ([string]$h.User).Trim().Trim('"').ToLowerInvariant()
+        if (-not $groups.Contains($k)) { $groups[$k] = [pscustomobject]@{ User = [string]$h.User; Clsids = New-Object System.Collections.Generic.List[string]; ServerKinds = New-Object System.Collections.Generic.List[string]; Machine = New-Object System.Collections.Generic.List[string] } }
+        $g = $groups[$k]
+        if (-not $g.Clsids.Contains([string]$h.Clsid)) { $g.Clsids.Add([string]$h.Clsid) }
+        if (-not $g.ServerKinds.Contains([string]$h.Server)) { $g.ServerKinds.Add([string]$h.Server) }
+        foreach ($m in @($h.Machine)) { $g.Machine.Add([string]$m) }
+    }
+    @($groups.Values | ForEach-Object {
+        [pscustomobject]@{ User = $_.User; Count = $_.Clsids.Count; Clsids = $_.Clsids.ToArray(); Servers = ('HKCU ' + ($_.ServerKinds -join '/')); Machine = $_.Machine.ToArray() }
+    } | Sort-Object -Property @{ Expression = 'Count'; Descending = $true })
+}
 function Get-ComVerdict {
     # The COM hijack decision for one CLSID server, with the registry already
     # read: $User is the HKCU value, $Machine every HKLM value found for the
@@ -1722,6 +1754,19 @@ function Get-DefenderActionName {
     }
     if ($Name) { return "unresolved ($Name)" }
     return ''
+}
+function Test-RunMruPlainShare {
+    # True when a Win+R entry only opens a share or folder on another machine
+    # (\\fileserver, \\10.0.0.20\Public): ordinary office work, still listed in
+    # the report but not raised. A WebDAV path (@SSL, @port) or a program or
+    # script on a share is not plain. Seen on a machine in ordinary use: 14
+    # Review findings, one per file server typed into the Run dialog. Pure;
+    # tests/Test-ClickFix.ps1.
+    param([string]$Command)
+    $c = ([string]$Command).Trim()
+    if ($c -notmatch '^\\\\[A-Za-z0-9._-]+(\\[^\\/:*?"<>|@]+)*\\?$') { return $false }
+    if ($c -match '(?i)\.(exe|dll|ps1|psm1|bat|cmd|vbs|vbe|js|jse|hta|wsf|msi|scr|lnk|cpl|pif)$') { return $false }
+    $true
 }
 function Test-RunDialogDownloadRun {
     # True when a command typed into Win+R downloads and runs code: the shape
@@ -2971,7 +3016,6 @@ function Collect-PersistenceExtra {
         # Only the HKCU side is enumerated. Walking all of HKLM\CLSID is tens of
         # thousands of keys and would wreck -Quick for no extra signal - the
         # attack lives in HKCU by definition.
-        $comRoot = 'HKCU:\Software\Classes\CLSID'
         $comHits = 0
         $comSame = 0
         # HKLM is read through BOTH registry views. A 32-bit COM server
@@ -2991,22 +3035,23 @@ function Collect-PersistenceExtra {
                 if ($sub) { $comBases += $base; $comClsid += $sub } else { $base.Close() }
             } catch {}
         }
-        if ((Test-PathSafe $comRoot) -and $comClsid.Count -gt 0) {
-            foreach ($k in @(Get-ChildItem $comRoot -ErrorAction SilentlyContinue)) {
+        # The HKCU side is read through .NET as well. Get-ChildItem plus
+        # Test-Path and Get-ItemProperty per key cost ~0.1 s a CLSID: a
+        # machine in ordinary use with 4,208 per-user CLSIDs spent 7.75
+        # minutes in this module. OpenSubKey/GetValue read the same values.
+        $comUser = $null
+        try { $comUser = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\CLSID') } catch {}
+        if ($comUser -and $comClsid.Count -gt 0) {
+            $comHijacks = New-Object System.Collections.Generic.List[object]
+            foreach ($clsid in @($comUser.GetSubKeyNames())) {
                 foreach ($srv in 'InProcServer32','LocalServer32') {
-                    $up = Join-Path $k.PSPath $srv
-                    if (-not (Test-PathSafe $up)) { continue }
-                    $dll = $null
-                    try { $dll = (Get-ItemProperty -LiteralPath $up -ErrorAction SilentlyContinue).'(default)' } catch {}
+                    $uk = $null; $dll = $null
+                    try { $uk = $comUser.OpenSubKey("$clsid\$srv") } catch {}
+                    if (-not $uk) { continue }
+                    try { $dll = [string]$uk.GetValue('') } catch {}
+                    $uk.Close()
                     if (-not $dll) { continue }
                     $comHits++
-                    # OpenSubKey, NOT Test-Path. Test-Path on a key that does
-                    # not exist under HKLM\Software\Classes\CLSID costs about
-                    # TWO SECONDS each - the measured cost of a miss against the
-                    # merged HKCR view - and twenty-two of them turned a 0.8s
-                    # module into a 22s one. persistence is in -Quick, so that
-                    # is not a trade this tool can make. The .NET call returns
-                    # null immediately on a miss.
                     # The same server in both hives shadows nothing. Java 8 can
                     # write its ~4,400 CAFEEFAC CLSIDs to HKCU as well as HKLM,
                     # every one naming the same jp2iexp.dll under Program Files,
@@ -3016,7 +3061,7 @@ function Collect-PersistenceExtra {
                     $machineVals = @()
                     foreach ($hk in $comClsid) {
                         $machineKey = $null
-                        try { $machineKey = $hk.OpenSubKey("$($k.PSChildName)\$srv") } catch {}
+                        try { $machineKey = $hk.OpenSubKey("$clsid\$srv") } catch {}
                         if (-not $machineKey) { continue }
                         $mv = $null
                         try { $mv = $machineKey.GetValue('') } catch {}
@@ -3026,12 +3071,24 @@ function Collect-PersistenceExtra {
                     switch (Get-ComVerdict -User $dll -Machine $machineVals) {
                         'none'   { }
                         'same'   { $comSame++ }
-                        'hijack' {
-                            Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
-                                -Message ("COM CLSID registered per-user AND machine-wide: {0}" -f $k.PSChildName) `
-                                -Detail ("HKCU {0} -> {1} . Machine-wide: {2} . A per-user registration shadows the machine one, so this DLL loads instead of the system's. It needs no Administrator to plant, which is why it is used. Both the 64- and 32-bit views of HKLM were checked." -f $srv, $dll, (($machineVals | ForEach-Object { if ($_) { $_ } else { '(empty)' } }) -join ' ; '))
-                        }
+                        'hijack' { $comHijacks.Add([pscustomobject]@{ Clsid = $clsid; Server = $srv; User = $dll; Machine = @($machineVals) }) }
                     }
+                }
+            }
+            $comUser.Close()
+            # One finding per per-user server: an office suite that takes over
+            # Word, Excel and PowerPoint registers the same wps.exe for 23
+            # CLSIDs, and 23 Highs buried everything else on that machine.
+            foreach ($g in @(Group-ComHijack -Hijacks $comHijacks.ToArray())) {
+                $mw = (($g.Machine | ForEach-Object { if ($_) { $_ } else { '(empty)' } }) | Select-Object -Unique | Select-Object -First 3) -join ' ; '
+                if ($g.Count -eq 1) {
+                    Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
+                        -Message ("COM CLSID registered per-user AND machine-wide: {0}" -f $g.Clsids[0]) `
+                        -Detail ("{0} -> {1} . Machine-wide: {2} . A per-user registration shadows the machine one, so this DLL loads instead of the system's. It needs no Administrator to plant, which is why it is used. Both the 64- and 32-bit views of HKLM were checked." -f $g.Servers, $g.User, $mw)
+                } else {
+                    Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
+                        -Message ("COM: {0} CLSIDs registered per-user AND machine-wide point at one server: {1}" -f $g.Count, $g.User) `
+                        -Detail ("{0} -> {1} . CLSIDs (first {2} of {3}): {4} . Machine-wide, for example: {5} . Each per-user registration shadows the machine one. An office suite or viewer that takes over another product's COM classes does this too; check who installed the server and whether its signature is valid. Both the 64- and 32-bit views of HKLM were checked." -f $g.Servers, $g.User, [Math]::Min(5, $g.Count), $g.Count, (($g.Clsids | Select-Object -First 5) -join ', '), $mw)
                 }
             }
             Add-Report ("COM: {0} per-user CLSID server registration(s) examined; {1} name the same server as the machine-wide one (64- and 32-bit views of HKLM both read) and raise nothing." -f $comHits, $comSame)
@@ -5459,7 +5516,7 @@ function Collect-UserActivity {
                     if (-not $cmd) { continue }
                     $mruCount++
                     Add-Report ("    [{0}] {1}" -f $n, $cmd)
-                    if ($cmd -match '(?i)(powershell|cmd\.exe|\\\\|https?://|\.ps1|\.vbs|\.hta|\.bat|certutil|bitsadmin|curl|mshta|rundll32|regsvr32)') {
+                    if ($cmd -match '(?i)(powershell|cmd\.exe|\\\\|https?://|\.ps1|\.vbs|\.hta|\.bat|certutil|bitsadmin|curl|mshta|rundll32|regsvr32)' -and -not (Test-RunMruPlainShare $cmd)) {
                         $cfx = Test-RunDialogDownloadRun $cmd
                         $cfxTxt = if ($cfx) { 'It downloads and runs code: the shape of a ClickFix lure, where a web page tells the visitor to press Win+R and paste a command. Treat the account as compromised until what it fetched is known. ' } else { '' }
                         Add-Finding -Severity $(if ($cfx) { 'High' } else { 'Review' }) -Category 'useractivity' `
