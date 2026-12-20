@@ -18,7 +18,7 @@ check() { if [ "$2" = 0 ]; then pass=$((pass+1)); echo "  PASS  $1"; else fail=$
 mkdir -p "$T/bin"
 printf '#!/bin/sh\nexit 124\n' > "$T/bin/timeout"; chmod +x "$T/bin/timeout"
 
-PATH="$T/bin:$PATH" bash "$ROOT/linux/tatar-linux.sh" --modules suid,indicators --silent --output "$T/slow" >/dev/null 2>&1
+TATAR_TEST_BIN="$T/bin" bash "$ROOT/linux/tatar-linux.sh" --modules suid,indicators --silent --output "$T/slow" >/dev/null 2>&1
 d="$(ls -d "$T"/slow/*/ 2>/dev/null | head -n1)"
 grep -q 'SUID/SGID walk of / stopped after 60 seconds' "$d/tatar.log" 2>/dev/null; check "suid: a walk that hit its limit is named in the log" $?
 grep -q 'stopped after 60 seconds' "$d/summary.json" 2>/dev/null; check "suid: and in summary.json" $?
@@ -29,7 +29,7 @@ grep -q 'executable walk of /tmp stopped after 30 seconds' "$d/tatar.log" 2>/dev
 # is about the run not naming a limit it never hit.
 mkdir -p "$T/bin2"
 printf '#!/bin/sh\nshift\nexec "$@"\n' > "$T/bin2/timeout"; chmod +x "$T/bin2/timeout"
-PATH="$T/bin2:$PATH" bash "$ROOT/linux/tatar-linux.sh" --modules suid,indicators --silent --output "$T/ok" >/dev/null 2>&1
+TATAR_TEST_BIN="$T/bin2" bash "$ROOT/linux/tatar-linux.sh" --modules suid,indicators --silent --output "$T/ok" >/dev/null 2>&1
 d="$(ls -d "$T"/ok/*/ 2>/dev/null | head -n1)"
 [ -n "$d" ] && ! grep -q 'stopped after [0-9]* seconds' "$d/tatar.log"; check "a normal run names no stopped walk" $?
 

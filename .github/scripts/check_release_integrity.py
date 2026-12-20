@@ -28,6 +28,11 @@ test of the collectors can see.
   RI-11  The test figures on the front page (README.md and README.mn.md) are
          the ones docs/SECURITY-TESTING.md records for this release line: the
          contract and security counts, so the README cannot keep an old number.
+  RI-12  The two collectors (Tatar.ps1, linux/tatar-linux.sh) are plain ASCII.
+         Windows PowerShell 5.1 reads a script without a BOM in the machine's
+         ANSI code page, and an Authenticode signature is checked against the
+         decoded text, so one non-ASCII byte can make a signed script fail to
+         verify on a machine with another code page.
 
 Exit 0 = every rule holds, 1 = at least one failed.  Run from the repo root:
 
@@ -243,6 +248,19 @@ def ri11(root):
                 fail("RI-11", "%s states %s %s; docs/SECURITY-TESTING.md records %s" % (rel, k, got.get(k, "nothing"), v))
 
 
+def ri12(root):
+    for rel in ("Tatar.ps1", "linux/tatar-linux.sh"):
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
+            continue
+        with open(path, "rb") as fh:
+            data = fh.read()
+        for n, line in enumerate(data.split(b"\n"), 1):
+            if any(b > 127 for b in line):
+                fail("RI-12", "%s:%d is not plain ASCII" % (rel, n))
+                break
+
+
 def main(argv):
     root = argv[1] if len(argv) > 1 else "."
     win_v, lin_v = versions(root)
@@ -255,6 +273,7 @@ def main(argv):
     ri09(root)
     ri10(root, files)
     ri11(root)
+    ri12(root)
     if FAILS:
         for f in FAILS:
             print("FAIL: " + f)
@@ -263,7 +282,7 @@ def main(argv):
     print("OK: release integrity - version %s in both editions and the CHANGELOG, workflows pinned "
           "and least-privilege, sample logs and field names match the code, nothing local-only "
           "tracked, the tools use only the standard library, "
-          "the README states the recorded test counts" % win_v)
+          "the README states the recorded test counts, the collectors are plain ASCII" % win_v)
     return 0
 
 

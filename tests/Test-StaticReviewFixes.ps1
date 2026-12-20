@@ -182,6 +182,31 @@ if ($m.Success -and $m.Value -match 'EncArgPattern -and \$p\.Name -notmatch') {
 } else {
     $fail++; Write-Host '  FAIL  Collect-Process applies the encoded-command pattern to every program' -ForegroundColor Red
 }
+# Resolve-SystemTool: a bare program name runs from the system directory, so a
+# net.exe planted in the folder the collector was started from, or early in
+# PATH, is not the one that runs. A path is left exactly as given.
+Write-Host ''
+Write-Host 'Resolve-SystemTool  bare names run from the system directory'
+Invoke-Expression (Get-CollectorFunction 'Resolve-SystemTool')
+$sys = [Environment]::SystemDirectory
+$want = if ($sys -and (Test-Path -LiteralPath (Join-Path $sys 'net.exe'))) { Join-Path $sys 'net.exe' } else { 'net.exe' }
+$toolCases = @(
+    @('net.exe', $want, 'a bare name in the system directory runs from there'),
+    @('C:\Tools\winpmem.exe', 'C:\Tools\winpmem.exe', 'a full path is left as given'),
+    @('.\net.exe', '.\net.exe', 'a relative path is left as given'),
+    @('no-such-tool-4711.exe', 'no-such-tool-4711.exe', 'a name that is not in the system directory is left as given'),
+    @('', '', 'an empty name stays empty')
+)
+foreach ($c in $toolCases) {
+    $got = Resolve-SystemTool $c[0]
+    if ($got -eq $c[1]) { $pass++; Write-Host ("  PASS  {0}" -f $c[2]) -ForegroundColor Green }
+    else { $fail++; Write-Host ("  FAIL  {0}: got '{1}', expected '{2}'" -f $c[2], $got, $c[1]) -ForegroundColor Red }
+}
+foreach ($fn in 'Invoke-Bounded', 'Invoke-Ext') {
+    if ((Get-CollectorFunction $fn) -match '\$File = Resolve-SystemTool \$File') { $pass++; Write-Host ("  PASS  {0} resolves the program first" -f $fn) -ForegroundColor Green }
+    else { $fail++; Write-Host ("  FAIL  {0} does not call Resolve-SystemTool" -f $fn) -ForegroundColor Red }
+}
+
 Write-Host ''
 Write-Host ("Static-review fixes: {0} passed, {1} failed" -f $pass, $fail)
 if ($fail -gt 0) { exit 1 }

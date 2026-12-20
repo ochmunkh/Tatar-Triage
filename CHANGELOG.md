@@ -8,12 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Fixed
 - **No ip, route or arp left the routes and neighbours empty (Linux).** The same minimal hosts that have no ss now get the routing table from `/proc/net/route` (`proc_route_decode`, pure awk: interface, destination/prefix, gateway) and the neighbours from `/proc/net/arp`. `tests/test-proc-net.sh` (+3).
+- **The Linux collector searches the system directories first.** Run as root with the caller's PATH, a planted `ss`, `ps` or `sha256sum` early in that PATH (or in `.`) would have run instead of the real one. PATH is now `/usr/sbin:/usr/bin:/sbin:/bin`, then the local and snap directories; the caller's PATH is recorded in `chain_of_custody.txt`. `tests/run-tests.sh` T11 (+2).
+- **Windows runs system programs from the system directory.** `net.exe`, `reg.exe`, `wevtutil.exe` and the rest were started by bare name, which Windows also looks up in the current folder and along PATH. A bare name that exists in the system directory now runs from there (`Resolve-SystemTool`). `tests/Test-StaticReviewFixes.ps1` (+7).
+- **winpmem.exe and autoruns64.exe are recorded before they run (Windows).** Their SHA-256 and Authenticode status go into the report and `chain_of_custody.txt` (`Tools run`), and a copy that is not validly signed is named under WHAT COULD NOT BE CHECKED. It still runs: the examiner put it there.
+- **The collectors are plain ASCII, and a gate keeps them so (RI-12).** One comment in `Tatar.ps1` held Cyrillic. Windows PowerShell 5.1 reads a script without a BOM in the machine's code page, so a signed script could have failed to verify on a machine with another one.
 - **The Windows report pointed at a file that is not part of the repository.** The note under the HKCU Run keys now says what to do instead: `-CollectHives` copies each profile's NTUSER.DAT where it is not locked.
 
 ### Documentation
 - **The self check is named for what it is (`docs/USAGE.md`).** An integrity check, not a signature: whoever can replace the script can replace `SHA256SUMS.txt` beside it; the release itself is verified with `gh attestation verify`.
 - **Exit code 3 and step errors (`docs/USAGE.md`).** A `3` does not say whether a step also failed; the `Errors` line and `errorsLogged` are written either way.
 - **Validation at a glance (README)** gains the EVTX-ATTACK-SAMPLES row and the 1.17.9 Sandbox re-run.
+- **What the event-log rules cannot see, and what grouping does not hide (`docs/ANALYSIS.md`).** The rules read the newest records, so a log flooded after the fact pushes older events out of reach; grouping is presentation only and `findings.json` keeps every finding.
 
 ## [1.17.9] — 2026-12-20
 

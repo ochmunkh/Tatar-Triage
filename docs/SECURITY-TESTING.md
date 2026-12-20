@@ -23,7 +23,7 @@ for a local collector are listed, and each is matched to a concrete test.
 | Containment (Windows) | `tests\Test-Containment.ps1` in an elevated session; SKIP otherwise | about 3 min |
 | Viewer | `python tests/test-viewer.py` (Playwright, not in CI) and `python .github/scripts/check_viewer.py` | seconds |
 | Repo gates | the CI jobs: docs parity, contract parity, README parity, AV safety, viewer, schema validation, PSScriptAnalyzer, shellcheck | CI |
-| Release integrity | `python3 .github/scripts/check_release_integrity.py` and its proof, `python3 tests/test-release-integrity.py` (breaks 16 things one at a time and requires the gate to catch each) | seconds |
+| Release integrity | `python3 .github/scripts/check_release_integrity.py` and its proof, `python3 tests/test-release-integrity.py` (breaks 17 things one at a time and requires the gate to catch each) | seconds |
 
 A test that cannot run is reported as `SKIP`, never as `PASS`.
 
@@ -33,7 +33,7 @@ A test that cannot run is reported as `SKIP`, never as `PASS`.
 |---|---|
 | `tests/test-security.sh` (Linux) | 66 passed, 0 failed |
 | `tests/Test-Security.ps1` (Windows) | 50 passed, 0 failed, 2 skipped on the CI runner (it runs elevated, so the unprivileged checks skip); with `-Quick` on a standard-user desktop, 53 passed, 1 skipped |
-| Functional suites | Windows contract 238/238, Linux contract 45/45, IOC boundary 32/32, public addresses 40/40 (Linux) and 42/42 (Windows), text indicators 25/25 (Linux) and 41/41 (Windows), all unit suites green |
+| Functional suites | Windows contract 238/238, Linux contract 47/47, IOC boundary 32/32, public addresses 40/40 (Linux) and 42/42 (Windows), text indicators 25/25 (Linux) and 41/41 (Windows), all unit suites green |
 
 The heading names the current major.minor. `check_release_integrity.py` fails the build when it does not, so these numbers are re-recorded for every release line.
 ## Requirement to test map
@@ -164,6 +164,7 @@ are stated here so they are not mistaken for tested.
 | RI-08 | Hand-off notes, lab files, result folders or planning pages are tracked | They describe real hosts and work in progress |
 | RI-09 | `LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md` or `dependabot.yml` is missing | What a project is judged by |
 | RI-10 | A script in `tools/` imports something outside the Python standard library | `docs/TOOLS.md` promises standard library only; the gate reads the syntax tree and runs nothing |
+| RI-12 | `Tatar.ps1` or `linux/tatar-linux.sh` holds a non-ASCII byte | Windows PowerShell 5.1 reads a script without a BOM in the machine's code page, so a signed script could fail to verify elsewhere |
 
 ### Where this meets the standards
 

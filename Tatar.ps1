@@ -189,6 +189,7 @@ $script:Silent = $Silent
 #  Helpers
 # =====================================================================
 $script:ErrorCount = 0
+$script:ToolProvenance = @()
 $script:ConsolePausedSeconds = 0
 $script:ExecLog    = $null
 $script:Findings   = New-Object System.Collections.Generic.List[object]
@@ -1975,8 +1976,23 @@ function Get-IfeoNumber {
 # Team T1546.012-3 sets one on whoami.exe), and a hung helper used to stop the whole
 # collection at that module. It is not killed: with such a monitor in place, terminating
 # the process makes the caller wait for the same monitor, so a kill would hang here too.
+function Resolve-SystemTool {
+    # A bare program name ('net.exe') is looked up by CreateProcess in the
+    # current directory and along PATH as well as in System32, so a planted
+    # net.exe in the folder the collector was started from, or early in PATH,
+    # would run instead and report what it likes. A bare name that exists in
+    # the system directory is run from there; a path is left as given.
+    # [Environment]::SystemDirectory comes from the API, not from %SystemRoot%.
+    # Pure apart from one Test-Path; tests/Test-SystemTool.ps1.
+    param([string]$File)
+    if (-not $File -or $File -match '[\\/:]') { return $File }
+    $full = Join-Path ([Environment]::SystemDirectory) $File
+    if (Test-Path -LiteralPath $full -PathType Leaf) { return $full }
+    $File
+}
 function Invoke-Bounded {
     param([string]$File, [string]$Arguments = '', [int]$Seconds = 30)
+    $File = Resolve-SystemTool $File
     $p = $null
     try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -2013,6 +2029,7 @@ function Invoke-Bounded {
 
 function Invoke-Ext {
     param([string]$File, [string[]]$Arguments, [string]$OutFile)
+    $File = Resolve-SystemTool $File
     try {
         if ($OutFile) { & $File @Arguments *> $OutFile }
         else { (& $File @Arguments 2>&1) | Out-FileNoBom -FilePath $script:ReportFile -Append }
@@ -2138,11 +2155,32 @@ function Test-NoMatchingEvents {
 #  Collector modules
 # =====================================================================
 
+function Write-ToolProvenance {
+    # winpmem.exe and autoruns64.exe are run from tools\ beside the script,
+    # winpmem with administrator rights. A stick that passed through other
+    # hands can carry a replaced copy, so before either runs its SHA-256 and
+    # Authenticode status go into the report and the chain of custody, and a
+    # copy that is not validly signed is named as a limitation. It still runs:
+    # the examiner chose to put it there, and the record says what ran.
+    param([string]$Path, [string]$Name)
+    $h = '(hash failed)'; $st = 'unknown'; $who = ''
+    try { $h = (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash } catch { }
+    try {
+        $sg = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
+        $st = [string]$sg.Status
+        if ($sg.SignerCertificate) { $who = $sg.SignerCertificate.Subject }
+    } catch { }
+    $line = ('{0}: SHA256 {1}, signature {2}{3}' -f $Name, $h, $st, $(if ($who) { " ($who)" } else { '' }))
+    $script:ToolProvenance += $line
+    Add-Report $line
+    if ($st -ne 'Valid') { Add-Note ("{0} in tools\ is not validly signed (signature {1}); it was run anyway, and its SHA-256 is in chain_of_custody.txt" -f $Name, $st) }
+}
 function Collect-Memory {
     Add-Section '01 Memory Image (winpmem)'
     if (-not $MemoryDump) { Add-Report 'Skipped (use -MemoryDump to enable).'; Add-Note 'memory was NOT captured: -MemoryDump was not supplied'; return }
     $tool = Join-Path $PSScriptRoot 'tools\winpmem.exe'
     if (-not (Test-PathSafe $tool)) { Add-Report 'winpmem.exe not in tools\. Skipping.'; Add-Note 'memory was NOT captured: tools\winpmem.exe is not present'; return }
+    Write-ToolProvenance -Path $tool -Name 'winpmem.exe'
     $img = Join-Path $script:OutDir 'memory.raw'
     Invoke-Ext -File $tool -Arguments @('--output', $img, '--format', 'raw') -OutFile (Join-Path $script:OutDir 'winpmem_log.txt')
     if ((Test-PathSafe $img) -and ((Get-Item -LiteralPath $img -ErrorAction SilentlyContinue).Length -gt 0)) {
@@ -2583,7 +2621,7 @@ function Collect-Users {
             # account is worth an analyst's eye; the SID suffix is the only
             # locale-independent way to recognise that account. The GROUP has to
             # be resolved the same way: 'Administrators' is localised - it is
-            # Administradores, Administrateurs, Администраторы - so looking it up
+            # Administradores, Administrateurs, and Cyrillic on Russian - so looking it up
             # by name threw on every non-English Windows and this check reported
             # silence about a host it had never actually examined. S-1-5-32-544
             # is the same group everywhere.
@@ -3218,6 +3256,7 @@ function Collect-Autoruns {
     Add-Section '09 Autoruns (Sysinternals, optional)'
     $tool = Join-Path $PSScriptRoot 'tools\autoruns64.exe'
     if (-not (Test-PathSafe $tool)) { Add-Report 'autoruns64.exe not in tools\. Skipping.'; Add-Note 'autoruns were NOT collected: tools\autoruns64.exe is not present'; return }
+    Write-ToolProvenance -Path $tool -Name 'autoruns64.exe'
     Invoke-Ext -File $tool -Arguments @('-accepteula','-a','*','-c','-h','-s') -OutFile (Join-Path $script:OutDir 'autoruns.csv')
     Add-Report 'Autoruns CSV saved.'
 }
@@ -6204,6 +6243,7 @@ Duration     : $([math]::Round(($end-$start).TotalMinutes,2)) min
 Script       : $PSCommandPath
 Script SHA256: $selfHash
 Tool         : TATAR Triage Toolkit v$($script:ToolVersion)
+Tools run    : $(if ($script:ToolProvenance.Count) { $script:ToolProvenance -join '; ' } else { 'none run' })
 "@ | Out-FileNoBom (Join-Path $script:OutDir 'chain_of_custody.txt')
 
 Write-ExecLog 'INFO' 'Writing summary.txt / summary.json'

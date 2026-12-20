@@ -144,6 +144,10 @@ def old_readme_count(tmp):
     edit(tmp, "README.md", lambda t: re.sub(r"Windows contract \d+,", "Windows contract 1,", t, 1))
 
 
+def non_ascii(tmp):
+    edit(tmp, "Tatar.ps1", lambda t: t.replace("# ", "# \u00e9 ", 1))
+
+
 def drop_security(tmp):
     os.remove(os.path.join(tmp, "SECURITY.md"))
 
@@ -164,6 +168,7 @@ mutation("RI-08", "a local hand-off file is tracked", local_file)
 mutation("RI-09", "SECURITY.md is missing", drop_security)
 mutation("RI-10", "a tool imports a package outside the standard library", outside_import)
 mutation("RI-11", "the README states an old contract count", old_readme_count)
+mutation("RI-12", "a collector carries a non-ASCII character", non_ascii)
 
 print("")
 print("release integrity gate: %d passed, %d failed" % (passed, failed))

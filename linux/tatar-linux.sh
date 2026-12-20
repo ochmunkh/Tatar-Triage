@@ -27,6 +27,18 @@
 # Do NOT 'set -e': a failing collector must never abort the whole run.
 set -o pipefail 2>/dev/null || true
 
+# Programs are looked up in the system directories first. Run as root with the
+# caller's PATH, a planted ss, ps or sha256sum in a directory early in that PATH
+# (or in .) would run instead of the real one and report what it likes. The
+# local and snap directories come last, for tools such as docker that may live
+# only there. The caller's PATH is kept for the chain of custody.
+# TATAR_TEST_BIN puts one directory first, for the test suite's stand-in
+# programs; it is never needed in the field, and the chain of custody shows it.
+TATAR_CALLER_PATH="${PATH-}"
+PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin:/snap/bin
+[ -n "${TATAR_TEST_BIN:-}" ] && PATH="$TATAR_TEST_BIN:$PATH"
+export PATH
+
 VERSION="1.17.9"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
@@ -3629,6 +3641,8 @@ SELF="$0"; SELF_HASH="$(sha256sum "$SELF" 2>/dev/null | awk '{print $1}')"
     echo "Script       : $SELF"
     echo "Script SHA256: $SELF_HASH"
     echo "Tool         : $TOOL_DISPLAY v$VERSION"
+    san_into _cp "$TATAR_CALLER_PATH"
+    echo "Search path  : $PATH (the caller's was: $_cp)"
 } > "$OUTDIR/chain_of_custody.txt"
 
 execlog "INFO" "Writing summary.txt / summary.json"

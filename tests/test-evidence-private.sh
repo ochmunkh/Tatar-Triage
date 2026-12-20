@@ -26,7 +26,7 @@ esac
 EOS
 chmod +x "$T/bin/stat"
 
-PATH="$T/bin:$PATH" bash "$ROOT/linux/tatar-linux.sh" --modules sysinfo --silent --output "$T/fat" >/dev/null 2>&1
+TATAR_TEST_BIN="$T/bin" bash "$ROOT/linux/tatar-linux.sh" --modules sysinfo --silent --output "$T/fat" >/dev/null 2>&1
 d="$(ls -d "$T"/fat/*/ 2>/dev/null | head -n1)"
 grep -q 'could NOT be made private on this vfat volume (mode 755)' "$d/tatar.log" 2>/dev/null; check "FAT-like volume: the log says the folder is not private" $?
 grep -q 'could NOT be made private' "$d/summary.json" 2>/dev/null; check "FAT-like volume: summary.json records it as a limitation" $?

@@ -506,7 +506,7 @@ rm -rf "$T10BIN"; mkdir -p "$T10BIN"
 ln -s awk "$T10BIN/awk" 2>/dev/null
 if [ -L "$T10BIN/awk" ]; then
     T10D="/tmp/tatar-test-t10-$$"; rm -rf "$T10D"
-    PATH="$T10BIN:$PATH" bash "$COLLECTOR" --modules "$MODULES" --silent --output "$T10D" \
+    TATAR_TEST_BIN="$T10BIN" bash "$COLLECTOR" --modules "$MODULES" --silent --output "$T10D" \
         --ioc "$FIXTURES/ioc-positive.json" --caseid TATAR-IOC-PROBE-4711 >/dev/null 2>&1
     E10="$?"
     if [ "$E10" = "2" ]; then check "T10 : a broken scan toolchain forces the error exit code" 1
@@ -516,6 +516,18 @@ if [ -L "$T10BIN/awk" ]; then
     if [ "${N10:-0}" -ge 1 ]; then check "T10 : the log says the IOC scan result is not trustworthy" 1
     else check "T10 : the log says the IOC scan result is not trustworthy" 0 "got ${N10:-0}"; fi
     rm -rf "$T10D" 2>/dev/null
+    # T11 - the same broken entry in the CALLER's PATH is not used at all:
+    #       the collector searches the system directories first, so a planted
+    #       or stale program early in PATH cannot stand in for a real one.
+    T11D="/tmp/tatar-test-t11-$$"; rm -rf "$T11D"
+    PATH="$T10BIN:$PATH" bash "$COLLECTOR" --modules "$MODULES" --silent --output "$T11D" \
+        --ioc "$FIXTURES/ioc-positive.json" --caseid TATAR-IOC-PROBE-4711 >/dev/null 2>&1
+    D11="$(find "$T11D" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n1)"
+    if [ -n "$D11" ] && [ -f "$D11/tatar.log" ] && ! grep -q 'IOC evidence scan could not run' "$D11/tatar.log"; then check "T11 : a broken program early in the caller's PATH is not used" 1
+    else check "T11 : a broken program early in the caller's PATH is not used" 0 "no run folder, or the log names a failed scan"; fi
+    if grep -q "^Search path  : /usr/sbin:/usr/bin" "$D11/chain_of_custody.txt" 2>/dev/null; then check "T11 : the chain of custody records the search path" 1
+    else check "T11 : the chain of custody records the search path" 0 "no Search path line"; fi
+    rm -rf "$T11D" 2>/dev/null
 else
     check "T10 : the broken-PATH probe could be staged" 0 "could not create $T10BIN/awk"
 fi

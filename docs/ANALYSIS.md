@@ -7,7 +7,12 @@
 The event-log module writes `EventLogs\evt_<ID>.csv` for 15 high-signal event
 IDs, capped at 50 events each. That is a preview to read on the spot during
 triage. It is deliberately small, and it is **not** a hunting corpus — a common
-misreading worth stating plainly.
+misreading worth stating plainly. The same holds for the rules that judge the
+logs: they read the newest records (for example the newest 1,000 PowerShell
+script blocks, event 4104), so whoever floods a log after the fact can push
+older events out of reach. A run names a log that was full; a log already
+rolled over is gone from the live host, and only a forwarded copy or an
+`-ExportEvtx` taken earlier still has it.
 
 When you want Sigma rules run over the full history, add `-ExportEvtx`. That
 writes `Security.evtx`, `System.evtx`, `Application.evtx` and, where Sysmon is
@@ -120,6 +125,6 @@ For each finding it shows the confidence by name (Review, High, Correlated, IOC)
 
 Since 1.16 a finding also shows its fingerprint and the evidence it came from (report file and section), and the findings a correlation rule linked to it (`relatedIds`) as buttons: one press shows that finding alone. **Compare with an earlier scan** loads a second `summary.json` or `findings.json` of the same host and marks each finding *new*, *changed* (same fingerprint, different content) or *unchanged*, lists the findings that are *gone*, and adds a filter for it; the rule is the one `tools/tatar-diff.py` uses, run in the page.
 
-Each card line carries the finding id, the one `summary.txt` prints. **Start with** names the first lead of up to three different shapes among the findings that need attention, as a button that opens it. **Group repeats** (on by default) lists findings of one shape - the same rule, differing only in a name, a path or a number, as in `summary.txt` - three at a time, with a button for the rest; nothing is dropped, and the count says how many were grouped. The list is divided into *need attention*, *usually normal* and *suppressed*, and limitation lines of one kind past the third are counted on one line.
+Each card line carries the finding id, the one `summary.txt` prints. **Start with** names the first lead of up to three different shapes among the findings that need attention, as a button that opens it. **Group repeats** (on by default) lists findings of one shape - the same rule, differing only in a name, a path or a number, as in `summary.txt` - three at a time, with a button for the rest; nothing is dropped, and the count says how many were grouped. Grouping is presentation only: `findings.json` and `summary.json` keep every finding as its own record, so a SIEM or a script sees all of them. The list is divided into *need attention*, *usually normal* and *suppressed*, and limitation lines of one kind past the third are counted on one line.
 
 `.github/scripts/check_viewer.py` is a CI gate: the policy hashes must match the file, the script may use no HTML-string sink, network call or storage, the file must be plain ASCII, and guidance must exist for exactly the closed `artifactClass` set. `tests/test-viewer.py` (needs Playwright) loads hostile `findings.json` files. After a deliberate edit of the viewer's script or style, `python .github/scripts/check_viewer.py --seal` refreshes the policy hashes.
