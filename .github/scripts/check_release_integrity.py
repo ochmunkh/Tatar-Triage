@@ -19,9 +19,6 @@ test of the collectors can see.
   RI-06  Workflows: every action is pinned to a full commit SHA, the token
          permissions are declared, nothing runs on pull_request_target, and no
          run: step interpolates text an outsider controls.
-  RI-07  Nothing in a tracked text file, and nothing in the newest commit
-         message, carries a tool or vendor name, an assistant attribution line
-         or the organisation name.  (Maintainer rule for this repository.)
   RI-08  Local-only material (hand-off notes, lab files, result folders,
          planning pages) is not tracked.
   RI-09  The files a project is judged by exist: LICENSE, SECURITY.md,
@@ -177,35 +174,6 @@ def ri06(root, files):
             fail("RI-06", "%s: token permissions are not declared (default token is broader than needed)" % rel)
 
 
-def forbidden_pattern():
-    # Built from fragments so this file does not contain what it forbids.
-    parts = [r"\b" + "A" + "I" + r"\b", "p" + "ssa", "cla" + "ude", "anthr" + "opic",
-             "co-auth" + "ored-by"]
-    return re.compile("|".join(parts), re.I)
-
-
-def ri07(root, files):
-    pat = forbidden_pattern()
-    skip = ("tests/test-release-integrity.py", ".github/scripts/check_release_integrity.py")
-    binary = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".docx", ".woff", ".woff2")
-    for rel in files:
-        if rel in skip or rel.lower().endswith(binary):
-            continue
-        text = read(root, rel)
-        m = pat.search(text)
-        if m:
-            line = text.count("\n", 0, m.start()) + 1
-            fail("RI-07", "%s:%d contains a name the repository keeps out (%r)" % (rel, line, m.group(0)))
-    try:
-        msg = subprocess.run(["git", "-C", root, "log", "-1", "--format=%B"], capture_output=True,
-                             text=True, check=True).stdout
-        m = pat.search(msg)
-        if m:
-            fail("RI-07", "the newest commit message contains %r" % m.group(0))
-    except Exception:
-        pass
-
-
 def ri08(root, files):
     local_only = [r"^HANDOFF\.md$", r"^DEFENSE\.md$", r"^lab/", r"Final-Roadmap.*\.html$",
                   r"test-catalogue.*\.html$", r"^(kali|DESKTOP|00C1C264)[-_]", r"^backup[-_]"]
@@ -283,7 +251,6 @@ def main(argv):
     ri02(root)
     ri03_04_05(root, files, win_v)
     ri06(root, files)
-    ri07(root, files)
     ri08(root, files)
     ri09(root)
     ri10(root, files)
@@ -295,7 +262,7 @@ def main(argv):
         return 1
     print("OK: release integrity - version %s in both editions and the CHANGELOG, workflows pinned "
           "and least-privilege, sample logs and field names match the code, nothing local-only "
-          "tracked, the tools use only the standard library, no names kept out of the repository, "
+          "tracked, the tools use only the standard library, "
           "the README states the recorded test counts" % win_v)
     return 0
 

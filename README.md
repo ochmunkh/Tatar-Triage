@@ -53,7 +53,7 @@ Have your own indicators? Put SHA-256 hashes, IPs, domains and file names in a J
 
 ## Your first triage
 
-Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its module, ATT&CK technique and the evidence behind it, and the summary ends with what the run could not check. This is a real 1.17.8 run from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
+Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its id, module, ATT&CK technique, the evidence behind it and a next step, and the summary ends with what the run could not check. This is a real 1.17.9 run from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
 
 <p align="center">
   <img src="docs/sample_summary.png" alt="Triage summary" width="760">

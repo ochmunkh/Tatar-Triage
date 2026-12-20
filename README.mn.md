@@ -57,7 +57,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Анхны triage
 
-Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хүчтэйгээсээ эхлэн жагсана, тус бүр модуль, ATT&CK техник, үндэслэсэн нотолгоотойгоо, төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.md](docs/VALIDATION.md)-ийн Windows Sandbox lab дээрх 1.17.8-ийн бодит run, тэнд stand-in-уудыг зориуд тарьсан:
+Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хүчтэйгээсээ эхлэн жагсана, тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтайгаа, төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.md](docs/VALIDATION.md)-ийн Windows Sandbox lab дээрх 1.17.9-ийн бодит run, тэнд stand-in-уудыг зориуд тарьсан:
 
 <p align="center">
   <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">

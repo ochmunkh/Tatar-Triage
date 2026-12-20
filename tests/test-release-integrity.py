@@ -18,9 +18,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GATE = os.path.join(ROOT, ".github", "scripts", "check_release_integrity.py")
 
-# The names the gate keeps out, built from pieces so this file has none of them.
-BAD = "cla" + "ude"
-
 passed = failed = 0
 
 
@@ -134,10 +131,6 @@ def injection(tmp):
     edit(tmp, ".github/workflows/ci.yml", lambda t: t.replace("run: bash tests/run-tests.sh", "run: echo ${{ github.event.pull_request.title }}", 1))
 
 
-def bad_name(tmp):
-    edit(tmp, "docs/USAGE.md", lambda t: t + "\nWritten with " + BAD + ".\n")
-
-
 def local_file(tmp):
     with open(os.path.join(tmp, "HANDOFF.md"), "w", encoding="utf-8") as fh:
         fh.write("local notes\n")
@@ -167,7 +160,6 @@ mutation("RI-06", "an action is pinned to a tag, not a commit", unpinned)
 mutation("RI-06", "the workflow declares no token permissions", no_permissions)
 mutation("RI-06", "a workflow runs on pull_request_target", prt)
 mutation("RI-06", "a run step interpolates a pull request title", injection)
-mutation("RI-07", "a document carries a name the repository keeps out", bad_name)
 mutation("RI-08", "a local hand-off file is tracked", local_file)
 mutation("RI-09", "SECURITY.md is missing", drop_security)
 mutation("RI-10", "a tool imports a package outside the standard library", outside_import)

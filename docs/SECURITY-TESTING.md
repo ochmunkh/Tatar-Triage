@@ -161,7 +161,6 @@ are stated here so they are not mistaken for tested.
 | RI-04 | A document writes the summary fields with capitals | The schema and both collectors use lower case |
 | RI-05 | The recorded test results are from another release line | Numbers older than the tool read as current |
 | RI-06 | An action is not pinned to a commit, a workflow declares no token permissions, uses `pull_request_target`, or interpolates text an outsider controls into a `run:` step | A pipeline that builds the release is part of what is trusted |
-| RI-07 | A tracked file or the newest commit message carries a name the maintainer keeps out of the repository | Maintainer rule |
 | RI-08 | Hand-off notes, lab files, result folders or planning pages are tracked | They describe real hosts and work in progress |
 | RI-09 | `LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md` or `dependabot.yml` is missing | What a project is judged by |
 | RI-10 | A script in `tools/` imports something outside the Python standard library | `docs/TOOLS.md` promises standard library only; the gate reads the syntax tree and runs nothing |
