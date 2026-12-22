@@ -515,6 +515,7 @@ if [ -L "$T10BIN/awk" ]; then
     N10="$(grep -c 'IOC evidence scan could not run' "$D10/tatar.log" 2>/dev/null || echo 0)"
     if [ "${N10:-0}" -ge 1 ]; then check "T10 : the log says the IOC scan result is not trustworthy" 1
     else check "T10 : the log says the IOC scan result is not trustworthy" 0 "got ${N10:-0}"; fi
+    T10NOTE="$(grep -c 'TATAR_TEST_BIN is set' "$D10/tatar.log" 2>/dev/null)"
     rm -rf "$T10D" 2>/dev/null
     # T11 - the same broken entry in the CALLER's PATH is not used at all:
     #       the collector searches the system directories first, so a planted
@@ -528,6 +529,25 @@ if [ -L "$T10BIN/awk" ]; then
     if grep -q "^Search path  : /usr/sbin:/usr/bin" "$D11/chain_of_custody.txt" 2>/dev/null; then check "T11 : the chain of custody records the search path" 1
     else check "T11 : the chain of custody records the search path" 0 "no Search path line"; fi
     rm -rf "$T11D" 2>/dev/null
+    # T12 - TATAR_TEST_BIN is taken only from a directory this account owns
+    #       that no one else can write to. A world-writable one is ignored, so
+    #       the broken awk in it is not used, and the run says so.
+    if [ "${T10NOTE:-0}" -ge 1 ] 2>/dev/null; then check "T12 : a test directory that is taken is named in the log" 1
+    else check "T12 : a test directory that is taken is named in the log" 0 "no note"; fi
+    chmod 0777 "$T10BIN"
+    T12D="/tmp/tatar-test-t12-$$"; rm -rf "$T12D"
+    TATAR_TEST_BIN="$T10BIN" bash "$COLLECTOR" --modules "$MODULES" --silent --output "$T12D" \
+        --ioc "$FIXTURES/ioc-positive.json" --caseid TATAR-IOC-PROBE-4711 >/dev/null 2>&1
+    D12="$(find "$T12D" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n1)"
+    if [ -n "$D12" ] && ! grep -q 'IOC evidence scan could not run' "$D12/tatar.log" && grep -q 'TATAR_TEST_BIN was set but ignored' "$D12/tatar.log"; then
+        check "T12 : a world-writable TATAR_TEST_BIN is ignored and named" 1
+    else check "T12 : a world-writable TATAR_TEST_BIN is ignored and named" 0 "the directory was used, or no note"; fi
+    T12R="/tmp/tatar-test-t12r-$$"; rm -rf "$T12R"
+    TATAR_TEST_BIN="relative/bin" bash "$COLLECTOR" --modules sysinfo --silent --output "$T12R" >/dev/null 2>&1
+    D12R="$(find "$T12R" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n1)"
+    if grep -q 'not an absolute path' "$D12R/tatar.log" 2>/dev/null; then check "T12 : a relative TATAR_TEST_BIN is ignored" 1
+    else check "T12 : a relative TATAR_TEST_BIN is ignored" 0 "no note"; fi
+    rm -rf "$T12D" "$T12R" 2>/dev/null
 else
     check "T10 : the broken-PATH probe could be staged" 0 "could not create $T10BIN/awk"
 fi

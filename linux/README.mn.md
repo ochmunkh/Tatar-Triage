@@ -3,7 +3,7 @@
 [English](README.md) · **Монгол**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.17.9-blue" alt="v1.17.9">
+  <img src="https://img.shields.io/badge/version-1.17.10-blue" alt="v1.17.10">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -103,7 +103,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 Хоёр нэмэлт JSON оролт, хоёул офлайн. Жишээ файлууд repository-ийн үндсэн хавтсанд байна: [`allowlist.sample.json`](../allowlist.sample.json) ба [`ioc.sample.json`](../ioc.sample.json).
 
-**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (vendor-д итгэсэн) явагдана. Windows-д л хамаарах `publishers[]` түлхүүрийг Linux дээр үл тоомсорлоно — тиймээс нэг allowlist файл хоёр edition-д хоёуланд нь тохирно.
+**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (vendor-д итгэсэн) явагдана. Энэ түлхүүр тохируулаагүй бол унтраалттай: эзэмшил нь файл хаанаас ирснийг хэлдэг болохоос өөрчлөгдөөгүйг баталдаггүй, тиймээс асаасан үед сольсон пакетийн binary ч дарагдана. Windows-д л хамаарах `publishers[]` түлхүүрийг Linux дээр үл тоомсорлоно — тиймээс нэг allowlist файл хоёр edition-д хоёуланд нь тохирно.
 
 **`--ioc <json>`** бол known-bad feed: `hashes[]` (зөвхөн SHA-256), `ips[]`, `domains[]`, `filenames[]`. *Pass A* нь одоо байгаа finding-уудыг `iocMatch`-аар тэмдэглэнэ; IOC таарвал **allowlist-ийг давж**, нууцалсан finding дахин идэвхжиж `High` / confidence `0.95` болно. *Pass B* нь цуглуулсан нотолгооны хаанаас ч (процесс, socket, хэш тооцсон binary, timeline) олдсон IOC-д зориулж шинэ finding үүсгэх ба Pass A-тай давхцуулахгүй, technique-ийг indicator-ийн төрлөөр тавина — IP → `T1071`, domain → `T1071.004`, filename → `T1204.002`, hash → `T1588.001`.
 

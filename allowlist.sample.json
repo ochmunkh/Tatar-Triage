@@ -15,6 +15,6 @@
     "NVIDIA Corporation"
   ],
   "hashes": [],
-  "_packageOwned_comment": "Linux only: when true, findings whose binary is owned by an installed dpkg/rpm package are suppressed as vendor-trusted. Set false to keep them.",
-  "packageOwned": true
+  "_packageOwned_comment": "Linux only, off unless set: when true, findings whose binary is owned by an installed dpkg/rpm package are suppressed as vendor-trusted. Ownership says where a file came from, not that it is unchanged, so a replaced package binary is suppressed too.",
+  "packageOwned": false
 }

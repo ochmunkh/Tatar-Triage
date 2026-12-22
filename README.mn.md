@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.17.9-blue" alt="v1.17.9">
+  <img src="https://img.shields.io/badge/version-1.17.10-blue" alt="v1.17.10">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -111,7 +111,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 | Хэмжилт | Үр дүн |
 |---|---|
-| Commit бүрт автомат тест | 89 тест script. Windows contract 238, Linux contract 47; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
+| Commit бүрт автомат тест | 89 тест script. Windows contract 238, Linux contract 50; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
 | Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9 дээр 56 stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга |
 | Atomic Red Team, Windows, 60 тест (1.17.0) | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест (1.17.0) | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |

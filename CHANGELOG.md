@@ -6,7 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.10] — 2026-12-22
+
+Hardening only, no new detection: the last release before a feature freeze.
+
 ### Fixed
+- **TATAR_TEST_BIN is taken only from a directory the running account owns and no one else can write to (Linux).** The test suite's override put its directory first in the search path whatever it was; a world-writable or relative one is now ignored, and either way the run says so in `tatar.log` and under WHAT COULD NOT BE CHECKED. `tests/run-tests.sh` T12 (+3).
+- **packageOwned is off unless the allowlist sets it (Linux).** An allowlist without the key used to trust every binary a dpkg/rpm package owns, but ownership says where a file came from, not that it is unchanged: a replaced package binary was suppressed too. A missing key, or a file that cannot be parsed, now suppresses nothing on that ground, and `allowlist.sample.json` ships it `false`.
 - **No ip, route or arp left the routes and neighbours empty (Linux).** The same minimal hosts that have no ss now get the routing table from `/proc/net/route` (`proc_route_decode`, pure awk: interface, destination/prefix, gateway) and the neighbours from `/proc/net/arp`. `tests/test-proc-net.sh` (+3).
 - **The Linux collector searches the system directories first.** Run as root with the caller's PATH, a planted `ss`, `ps` or `sha256sum` early in that PATH (or in `.`) would have run instead of the real one. PATH is now `/usr/sbin:/usr/bin:/sbin:/bin`, then the local and snap directories; the caller's PATH is recorded in `chain_of_custody.txt`. `tests/run-tests.sh` T11 (+2).
 - **Windows runs system programs from the system directory.** `net.exe`, `reg.exe`, `wevtutil.exe` and the rest were started by bare name, which Windows also looks up in the current folder and along PATH. A bare name that exists in the system directory now runs from there (`Resolve-SystemTool`). `tests/Test-StaticReviewFixes.ps1` (+7).

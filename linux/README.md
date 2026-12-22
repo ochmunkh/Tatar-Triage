@@ -3,7 +3,7 @@
 **English** · [Монгол](README.mn.md)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.17.9-blue" alt="v1.17.9">
+  <img src="https://img.shields.io/badge/version-1.17.10-blue" alt="v1.17.10">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -101,7 +101,7 @@ Coverage: system/kernel info, network sockets & routing & DNS, process tree with
 
 Two optional JSON inputs, both offline. Sample files live in the repository root: [`allowlist.sample.json`](../allowlist.sample.json) and [`ioc.sample.json`](../ioc.sample.json).
 
-**`--allowlist <json>`** marks known-good findings as `suppressed` — they stay in `summary.json` / `findings.json` with a `suppressReason` for audit, but leave the headline list. Matching is by `paths[]` (glob, e.g. `/usr/lib/*`), `hashes[]` (SHA-256 of the binary) or, when `"packageOwned": true`, by `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` ownership of the finding's binary (vendor-trusted). The Windows-only `publishers[]` key is ignored on Linux, so one allowlist file can serve both editions.
+**`--allowlist <json>`** marks known-good findings as `suppressed` — they stay in `summary.json` / `findings.json` with a `suppressReason` for audit, but leave the headline list. Matching is by `paths[]` (glob, e.g. `/usr/lib/*`), `hashes[]` (SHA-256 of the binary) or, when `"packageOwned": true`, by `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` ownership of the finding's binary (vendor-trusted). That key is off unless set: ownership says where a file came from, not that it is unchanged, so with it on a replaced package binary is suppressed too. The Windows-only `publishers[]` key is ignored on Linux, so one allowlist file can serve both editions.
 
 **`--ioc <json>`** is a known-bad feed: `hashes[]` (SHA-256 only), `ips[]`, `domains[]`, `filenames[]`. Pass A annotates existing findings with `iocMatch`; an IOC hit **overrides the allowlist** — a suppressed finding is re-activated and escalated to `High` / confidence `0.95`. Pass B raises new findings for IOCs seen anywhere in the collected evidence (processes, sockets, hashed binaries, timeline), de-duplicated against Pass A and tagged by indicator type — `T1071` for an IP, `T1071.004` for a domain, `T1204.002` for a filename, `T1588.001` for a hash.
 

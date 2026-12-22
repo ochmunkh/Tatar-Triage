@@ -33,13 +33,28 @@ set -o pipefail 2>/dev/null || true
 # local and snap directories come last, for tools such as docker that may live
 # only there. The caller's PATH is kept for the chain of custody.
 # TATAR_TEST_BIN puts one directory first, for the test suite's stand-in
-# programs; it is never needed in the field, and the chain of custody shows it.
+# programs. It is never needed in the field, so it is taken only when it is an
+# absolute path to a directory this account owns and no one else can write
+# to; otherwise it is ignored. Either way the run says so (TEST_BIN_NOTE) and
+# the chain of custody shows the search path.
 TATAR_CALLER_PATH="${PATH-}"
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin:/snap/bin
-[ -n "${TATAR_TEST_BIN:-}" ] && PATH="$TATAR_TEST_BIN:$PATH"
+TEST_BIN_NOTE=""
+if [ -n "${TATAR_TEST_BIN:-}" ]; then
+    case "$TATAR_TEST_BIN" in
+        /*) if [ -d "$TATAR_TEST_BIN" ] && [ ! -L "$TATAR_TEST_BIN" ] && [ -O "$TATAR_TEST_BIN" ] && \
+                [ -z "$(find "$TATAR_TEST_BIN" -maxdepth 0 -perm /022 2>/dev/null)" ]; then
+                PATH="$TATAR_TEST_BIN:$PATH"
+                TEST_BIN_NOTE="TATAR_TEST_BIN is set: programs in $TATAR_TEST_BIN ran before the system ones (a test run, not a field collection)"
+            else
+                TEST_BIN_NOTE="TATAR_TEST_BIN was set but ignored: $TATAR_TEST_BIN is not a directory this account owns that only it can write to"
+            fi ;;
+        *)  TEST_BIN_NOTE="TATAR_TEST_BIN was set but ignored: it is not an absolute path" ;;
+    esac
+fi
 export PATH
 
-VERSION="1.17.9"
+VERSION="1.17.10"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -2651,14 +2666,18 @@ write_summary() {
     local AL_PATHS AL_HASHES AL_PKGOWN
     AL_PATHS="$(al_extract_items paths)"
     AL_HASHES="$(al_extract_items hashes | tr 'A-F' 'a-f')"
-    AL_PKGOWN=1
+    # Package ownership is trusted only when the allowlist says so. Owned by a
+    # dpkg/rpm package says where a file came from, not that it is unchanged:
+    # a replaced /usr/bin/x is still "owned". An allowlist without the key, or
+    # one that cannot be parsed, suppresses nothing on that ground.
+    AL_PKGOWN=0
     if [ -n "$ALLOWLIST" ] && [ -r "$ALLOWLIST" ] && have python3; then
         AL_PKGOWN="$(python3 -c 'import json,sys
-try: print(1 if json.load(open(sys.argv[1],encoding="utf-8-sig")).get("packageOwned",True) else 0)
-except Exception: print(1)' "$ALLOWLIST" 2>/dev/null || echo 1)"
+try: print(1 if json.load(open(sys.argv[1],encoding="utf-8-sig")).get("packageOwned",False) is True else 0)
+except Exception: print(0)' "$ALLOWLIST" 2>/dev/null || echo 0)"
     elif [ -n "$ALLOWLIST" ] && [ -r "$ALLOWLIST" ]; then
-        # no python3: still honour an explicit "packageOwned": false
-        if grep -qE '"packageOwned"[[:space:]]*:[[:space:]]*false' "$ALLOWLIST" 2>/dev/null; then AL_PKGOWN=0; fi
+        # no python3: honour only an explicit "packageOwned": true
+        if grep -qE '"packageOwned"[[:space:]]*:[[:space:]]*true' "$ALLOWLIST" 2>/dev/null; then AL_PKGOWN=1; fi
     fi
     if [ -s "$FINDINGS_FILE" ]; then
         local fid fs fc fm fd ft fconf fmod fts facls supp reason paths pathsj path h g
@@ -3501,6 +3520,7 @@ execlog "INFO" "Modules selected: $TO_RUN"
 execlog "INFO" "Self check: $SELF_CHECK"
 if [ "$SELF_CHECK_BAD" -eq 1 ]; then c_out "[!] SELF CHECK FAILED: $SELF_CHECK"; add_err "Self check failed: $SELF_CHECK"; fi
 [ -n "$FREE_NOTE" ] && { c_out "[!] $FREE_NOTE"; add_note "$FREE_NOTE"; }
+[ -n "$TEST_BIN_NOTE" ] && { c_out "[!] $TEST_BIN_NOTE"; add_note "$TEST_BIN_NOTE"; }
 # bounded() runs a helper under timeout(1) when the host has it. Without it
 # every external command runs with no time limit, and the run must say so
 # instead of reporting bounded steps it did not bound.
