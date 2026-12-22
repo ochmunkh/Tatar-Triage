@@ -214,8 +214,8 @@ The OWASP Top 10:2025 item names and background were compared with the text on o
   them, so nothing here proves they are on.
 - No secret scanning, code scanning (SAST) or software bill of materials is run.
   The collectors have no third-party dependencies, so the bill would be short.
-- Release tags are not signed; release assets carry a build-provenance
-  attestation instead. No SLSA level is claimed.
+- Release assets carry a build-provenance attestation. No SLSA level is
+  claimed.
 - ISO/IEC 27041, 27042 and 27043 (suitability, analysis, investigation
   principles) concern the investigator's method, not the collector; the
   measured detection and false-positive rates are in `docs/VALIDATION.md`.

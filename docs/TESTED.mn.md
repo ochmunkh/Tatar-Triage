@@ -19,6 +19,4 @@
 | Artix Linux 2024 (OpenRC, systemd-гүй), Manjaro 22 (pacman) | PASS | root ба энгийн хэрэглэгч | 1.17.4 дээр цэвэр: pacman-ийн package жагсаагдсан, 18 модуль бүгд дууссан; `logs` нь image-д хадгалагдах лог байхгүйг үнэнээр мэдээлсэн; зөвхөн image-ийн `NOPASSWD` дүрэм ба VirtualBox-ийн SUID туслах файл, ихэвчлэн хэвийн (1.17.3 дээр dpkg, rpm байхгүй тул `apps` алдаатай байсан, засагдсан) |
 | Commit бүрт CI: GitHub-ийн Windows (PowerShell 5.1 ба 7) ба Ubuntu runner | PASS | Хоёулаа | Бүх тест |
 
-**Хараахан туршаагүй:** Windows 10, шалгагдах хост болох Windows Server 2016, 2022, 2025, domain controller ба домэйнд нэгдсэн машин, ARM дээрх Windows, Red Hat Enterprise Linux өөрөө, AlmaLinux, Fedora, Alpine. macOS дэмжигдэхгүй.
-
-Pilot шинэ систем хүрэх бүрт энд нэмнэ. Жагсаалтад ороогүй систем дээр ажиллахгүй гэсэн үг биш; зүгээр л шалгаагүй.
+Pilot шинэ систем хүрэх бүрт энд нэмнэ. Жагсаалтад ороогүй систем дээр ажиллахгүй гэсэн үг биш; зүгээр л шалгаагүй. macOS дэмжигдэхгүй.

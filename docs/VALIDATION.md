@@ -14,7 +14,6 @@ records the same things.
 | Windows VM, different build (for example Windows 10 22H2, or a Server evaluation image) | Different OS build, different default services |
 | Kali Linux in VirtualBox | Debian family, desktop services, a VM environment |
 | RHEL-family, Ubuntu, openSUSE and Arch-family hosts (done: see [Tested on](TESTED.md)) | Different package manager, init and log layout |
-| A domain controller and a domain-joined Windows host (not yet run) | Domain accounts, GPO, remote logon traffic |
 
 A round with fewer hosts is still recorded; the table in "Results" says which
 hosts it covered, so no result is read as wider than it is.

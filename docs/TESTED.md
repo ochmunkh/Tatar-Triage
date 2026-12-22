@@ -19,6 +19,4 @@ Each of these ran the collector and had its findings checked by hand; the detail
 | Artix Linux 2024 (OpenRC, no systemd), Manjaro 22 (pacman) | PASS | root and standard user | Clean on 1.17.4: pacman packages listed, all 18 modules finish; `logs` honestly reports no persistent log on the image; only the images' `NOPASSWD` rule and VirtualBox SUID helper, as usually normal (1.17.3 `apps` failed with no dpkg or rpm, fixed) |
 | CI on every commit: GitHub's Windows (PowerShell 5.1 and 7) and Ubuntu runners | PASS | Both | All suites |
 
-**Not tested yet:** Windows 10, Windows Server 2016, 2022 and 2025 as an examined host, domain controllers and domain-joined machines, Windows on ARM, Red Hat Enterprise Linux itself, AlmaLinux, Fedora, Alpine. macOS is not supported.
-
-New systems are added here as the pilot reaches them. A system not listed is not known to fail; it has not been checked.
+New systems are added here as the pilot reaches them. A system not listed is not known to fail; it has not been checked. macOS is not supported.
