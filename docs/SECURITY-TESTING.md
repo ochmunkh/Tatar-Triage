@@ -112,6 +112,15 @@ download with:
 
     gh attestation verify Tatar.ps1 --repo ochmunkh/Tatar-Triage
 
+From 1.17.11 the same signed statement is also attached to each release as
+`tatar-triage.intoto.jsonl`, so it can be checked offline against the
+downloaded files:
+
+    gh attestation verify Tatar.ps1 --bundle tatar-triage.intoto.jsonl --repo ochmunkh/Tatar-Triage
+
+Every workflow is read-only at the top; a job that must write (the release, the
+traffic snapshot on its own branch) is given that permission alone.
+
 ## Defects found by these tests
 
 The Linux suite was written first and made to fail against v1.7.0 before the fix.
