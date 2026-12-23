@@ -34,7 +34,7 @@ Linux: `process` модуль reverse shell эсвэл pipe-to-shell төст к
 
 ## MITRE ATT&CK тэмдэглэгээ
 
-Collector бүр нь халдагчийн аль техникийг **илрүүлэх / шинжлэхэд** туслах үүднээс ATT&CK-тай холбогдоно. Дэлгэрэнгүйг [`docs/MITRE_ATTACK.md`](MITRE_ATTACK.md#-монгол-хувилбар)-ийн монгол хэсгээс үзнэ үү.
+Collector бүр нь халдагчийн аль техникийг **илрүүлэх / шинжлэхэд** туслах үүднээс ATT&CK-тай холбогдоно. Дэлгэрэнгүйг [`docs/MITRE_ATTACK.md`](MITRE_ATTACK.md#-монгол-хувилбар)-ийн монгол хэсгээс үз.
 
 | Модуль / artifact | ATT&CK technique | Tactic |
 |---|---|---|

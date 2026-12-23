@@ -36,7 +36,7 @@ sudo ./tatar-linux.sh --all --dry-run   # төлөвлөгөө харах (юу 
 | `-Modules a,b,c` | Зөвхөн нэрлэсэн модулиудыг ажиллуулна |
 | `-List` | Модулиудыг жагсаагаад гарна |
 | `-Help` | Тусламж хэвлээд гарна |
-| `-OutputPath <зам>` | Гаралтын үндсэн хавтас (default `C:\Forensic`; **гадаад дискийг илүүд үзнэ үү**) |
+| `-OutputPath <зам>` | Гаралтын үндсэн хавтас (default `C:\Forensic`; **гадаад дискийг илүүд үз**) |
 | `-CaseId <id>` | Chain of custody-д бичих case / incident ID |
 | `-Examiner <нэр>` | Chain of custody-д бичих шинжээчийн нэр |
 | `-Compress` | Төгсгөлд нь гаралтыг zip болгож SHA-256 авна |

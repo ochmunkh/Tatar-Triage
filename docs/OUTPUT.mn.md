@@ -37,9 +37,9 @@ Schema 1.10-аас эхлэн finding бүр `usuallyNormal` талбартай 
 
 Schema 1.9-өөс эхлэн finding бүр `relatedIds[]` талбартай: корреляцийн дүрэм (COR-01, COR-02, COR-03) тухайн finding-тэй холбосон, мөн баримт бичиг дэх бусад finding-уудын id эрэмбэлэгдсэн байдлаар орно. Холбоос хоёр талд хоёуланд нь бичигдэх бөгөөд confidence өссөн эсэхээс хамаарахгүй. Юу ч холбогдоогүй бол хоосон. Id нь run бүрт шинээр дугаарлагддаг; scan хооронд холбоосыг дагахдаа холбогдсон finding-ийн fingerprint-ийг ашигла (`tatar-siem.py` хоёуланг нь бичдэг).
 
-## Гүйцэтгэлийн лог (`tatar.log`)
+## Ажиллуулалтын лог (`tatar.log`)
 
-Run бүр нотолгооны хажууд цаг тэмдэгтэй гүйцэтгэлийн лог бичнэ:
+Run бүр нотолгооны хажууд цаг тэмдэгтэй ажиллуулалтын лог бичнэ:
 
 ```
 [2026-07-10 22:26:16.693] [START ] module sysinfo (6/33)
@@ -62,7 +62,7 @@ Run бүр нотолгооны хажууд цаг тэмдэгтэй гүйц�
 ├─ summary.txt                       # шинжээчид зориулсан triage дүгнэлт + findings
 ├─ summary.json                      # нэгдсэн schema (SIEM/автоматжуулалт)
 ├─ findings.json                     # findings-only feed (SOAR/SIEM)
-├─ tatar.log                         # гүйцэтгэлийн лог, мөн юуг цуглуулж ЧАДААГҮЙ нь
+├─ tatar.log                         # ажиллуулалтын лог, мөн юуг цуглуулж ЧАДААГҮЙ нь
 ├─ chain_of_custody.txt              # case/examiner/цаг/скриптийн hash
 ├─ manifest_sha256.txt               # файл бүрийн SHA-256 (`sha256sum -c`-гээр шалгаж болно)
 ├─ manifest_sha256.txt.sha256        # manifest өөрийнх нь SHA-256 (`sha256sum -c manifest_sha256.txt.sha256`)

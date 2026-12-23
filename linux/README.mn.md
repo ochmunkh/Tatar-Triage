@@ -68,7 +68,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `--modules a,b,c` | Зөвхөн нэрлэсэн модулиудыг ажиллуулна |
 | `--list` | Модулиудыг жагсаагаад гарна |
 | `--help` | Тусламж хэвлээд гарна |
-| `--output <зам>` | Гаралтын үндсэн хавтас (default `/tmp/forensic`; **гадаад зөөвөрлөгчийг илүүд үзнэ үү**) |
+| `--output <зам>` | Гаралтын үндсэн хавтас (default `/tmp/forensic`; **гадаад зөөвөрлөгчийг илүүд үз**) |
 | `--caseid <id>` | Chain of custody-д бичих case / incident ID |
 | `--examiner <нэр>` | Chain of custody-д бичих шинжээчийн нэр |
 | `--compress` | Төгсгөлд нь гаралтыг `tar.gz` болгож SHA-256 авна |
@@ -141,7 +141,7 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 |---|---|
 | `ARTIFACTS.md` | Энэ ажиллагааны гаргасан файл бүр, юунд хариулдаг, юугаар нээх вэ. Машинд шалгагдах `Uncatalogued: N` мөрөөр төгсөнө; CI нь `0`-ээс өөр утгатай бол build амжилтгүй болно. |
 | `paste.txt` | Бүтэн ажиллагаа 60-аас цөөн мөрөөр, тикет/чатад наахад. Зориудаар тогтвортой — хугацаа, тоолуур байхгүй, pid нэгтгэгдсэн — тиймээс хоёр paste логийн diff нь хост дээр юу өөрчлөгдсөнийг харуулна. |
-| `allowlist.suggested.json` | Энэ хостын finding-үүдийн замаас гаргасан allowlist-ийн **ноорог**, `--allowlist` уншдаг форматаар. Юу ч шүүдэггүй; итгэхээсээ өмнө илүүдлийг хасаж цэгцэлнэ үү. |
+| `allowlist.suggested.json` | Энэ хостын finding-үүдийн замаас гаргасан allowlist-ийн **ноорог**, `--allowlist` уншдаг форматаар. Юу ч шүүдэггүй; итгэхээсээ өмнө илүүдлийг хасаж цэгцэл. |
 
 ## Гаралт
 
@@ -151,7 +151,7 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 ├─ summary.txt                       # шинжээчид зориулсан triage дүгнэлт + findings
 ├─ summary.json                      # машин уншихуйц (нэгдсэн schema, SIEM/автоматжуулалт)
 ├─ findings.json                     # findings-only feed (SOAR / SIEM)
-├─ tatar.log                         # гүйцэтгэлийн лог: START/OK/WARN/FAILED (manifest-д ороогүй)
+├─ tatar.log                         # ажиллуулалтын лог: START/OK/WARN/FAILED (manifest-д ороогүй)
 │                                    # FAILED = тухайн модулийн үндсэн artifact ДУТУУ байна
 ├─ chain_of_custody.txt              # case / examiner / цаг / скриптийн SHA-256
 ├─ manifest_sha256.txt               # цуглуулсан файл бүрийн SHA-256
@@ -202,7 +202,7 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 
 ## Лиценз
 
-MIT (repository-ийн `LICENSE`-г үзнэ үү).
+MIT (repository-ийн `LICENSE`-г үз).
 
 ## Зохиогч
 
