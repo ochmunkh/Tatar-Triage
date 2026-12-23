@@ -128,6 +128,7 @@ Contributors are credited in [`CONTRIBUTORS.md`](CONTRIBUTORS.md); a merged pull
 3. Tag findings with the relevant **MITRE ATT&CK** technique ID where applicable.
 4. Keep it **read-only** — only read/collect, hash where relevant, never modify the host.
 5. Test on the target OS and include a short sample of the JSON output in your PR.
+6. **Tests come with the change.** A new or changed rule comes with a test that fails without it (a contract case in `tests/run-tests.sh` / `tests/Invoke-Tests.ps1`, or a unit test of the rule function), and a fixed bug comes with a regression test. CHANGELOG names the test.
 
 ## Workflow
 
@@ -202,6 +203,7 @@ schema сайжруулах · хоёр OS-ийн parity · баримт/орч�
 
 **Collector нэмэх:** Windows → `Tatar.ps1`; Linux → `linux/`. Гаралтыг `schema/`-ийн нэгдсэн
 хэлбэрээр бич, ATT&CK technique-ээр тэмдэглэ, **read-only** байлга, тухайн OS дээр турш.
+**Тест өөрчлөлттэйгээ хамт ирнэ:** шинэ эсвэл өөрчилсөн дүрэм түүнгүйгээр унадаг тесттэй, зассан алдаа regression тесттэй ирнэ; CHANGELOG тестийг нэрлэнэ.
 
 **Урсгал:** fork → `feat/...` салбар → турших → Pull Request (ямар artifact цуглуулж, ямар
 ATT&CK mapping хийснийг тайлбарла). Code of Conduct-ийг дагана уу.
