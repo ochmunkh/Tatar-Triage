@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - **Each release carries its provenance bundle** as `tatar-triage.intoto.jsonl`, the same signed statement `gh attestation verify` checks, so a download can be verified offline (`--bundle`).
 
 ### Documentation
+- **Standards alignment (`docs/STANDARDS-ALIGNMENT.md`, English and Mongolian).** One page, standard by standard, with what the tool does, what it does not do, the evidence and a status: SSDF, OWASP Top 10:2025, ASVS 5.0, OWASP CI/CD, OpenSSF Scorecard, ISO/IEC 27001, NIST SP 800-86, ISO/IEC 27037, RFC 3227, ISO/IEC 27041, 27042 and 27043, NIST SP 800-61 Rev. 3, ISO/IEC 27035, CIS Controls v8.1, PCI DSS and selected NIST SP 800-53 controls. The author's own mapping, not a certification.
+- **OWASP ASVS 5.0.0 (`docs/SECURITY-TESTING.md`).** The ASVS table moved from 4.0 to the 5.0.0 numbering, compared with the 5.0.0 text; a property no ASVS item fits says so.
+- **Payment card data (`docs/PRIVACY.md`).** The tool processes none, but the evidence folder can still hold card numbers; where PCI DSS applies, protect it as cardholder data.
 - **Recorded test results are from the 1.17.10 CI run (`docs/SECURITY-TESTING.md`)**, and the EVTX-ATTACK-SAMPLES round names the collection's commit and the zip's SHA-256, so it can be repeated (`docs/VALIDATION.md`).
 - **The sample summary and viewer images come from a 1.17.10 lab run.** Re-run in the Windows Sandbox with the 56 stand-ins: the same results as 1.17.9, no regression.
 

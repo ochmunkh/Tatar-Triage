@@ -2,7 +2,8 @@
 
 This document records what the Tatar Triage Toolkit is tested against, how to
 re-run it, and what is **not** covered. It maps tests to requirements from OWASP
-and NIST so a reviewer can see what each check is for.
+and NIST so a reviewer can see what each check is for. A shorter, standard-by-standard
+view with what the tool does not do is in `docs/STANDARDS-ALIGNMENT.md`.
 
 It is a test map, **not a compliance claim**. The collector is a small offline
 script, not a web application; only the ASVS and Top 10 items that make sense
@@ -38,25 +39,27 @@ A test that cannot run is reported as `SKIP`, never as `PASS`.
 The heading names the current major.minor. `check_release_integrity.py` fails the build when it does not, so these numbers are re-recorded for every release line.
 ## Requirement to test map
 
-### OWASP ASVS 4.0 and Top 10 2021 (applicable subset)
+### OWASP ASVS 5.0.0 (applicable subset)
 
-| Reference | What it means for a collector | Tests |
+Compared with the 5.0.0 text in the OWASP/ASVS repository (commit `55c2dab`, 2026-12-23). The collector is not a web application, so only the items that make sense for a local tool are listed; where no ASVS item fits a property, the row says so instead of stretching one.
+
+| ASVS 5.0 item | What it means for a collector | Tests |
 |---|---|---|
-| ASVS V5.1 / V5.3, A03 Injection | Arguments, output paths and feed files are data, never code | S1, S2, S3 / W1, W2, W3 |
-| ASVS V5.3.3 output encoding | Host-supplied names and command lines cannot inject terminal escapes, bidi controls or spreadsheet formulas into reports | S4, S5 / W4 |
-| ASVS V12.3 file execution, A03 | No file name on the examined host is ever executed | S4, S5 / W4 |
-| ASVS V8.1.2, A01 Broken access control | Evidence is private to the examiner (mode 0700/0600; ACL without Everyone/Users) | S6 / W5 |
-| A01, A05 | The collector refuses to write through a symlink or junction, and refuses to reuse an existing evidence folder | S7 / W6 |
-| ASVS V10.3.2, A08 Integrity failures | Tampering with evidence or with the manifest is detected; the script that ran is recorded by hash | S9 / W7 |
-| A02/A09 data handling and logging | Temp files are removed on normal exit and on signals; nothing is left in TEMP | S10, S11 / W9 |
-| A05 Security misconfiguration | Runs unprivileged; no package, privilege or network program is started | S8, S12 / W8, W10 |
-| ASVS V5.1 input validation (no ASVS item names byte-order marks) | Strict UTF-8, no byte-order mark, Unicode round-trips | S13 / W11 |
-| ASVS V12.1.1, A04 Insecure design | Budgets for time and memory; hostile feeds cannot hang or crash a run | S3, N1, N2 / W3, N1, N2 |
+| 1.2.5 OS command injection, 1.3.2 no dynamic code execution, 2.2.1 input validation | Arguments, output paths and feed files are data, never code; nothing is evaluated | S1, S2, S3 / W1, W2, W3; AV-04 |
+| 1.2.10 CSV and formula injection, 1.2.3 JSON encoding, 16.4.1 log encoding | Host-supplied names and command lines cannot inject spreadsheet formulas, JSON structure, terminal escapes or bidi controls into reports and logs | S4, S5 / W4; F1, F2, F5 |
+| 5.3.2 file paths from trusted data | No file name on the examined host is used as a path to write to or executed; the collector refuses to write through a symlink or junction | S4, S5, S7 / W4, W6 |
+| 14.2.4 controls on sensitive data, 16.4.2 logs protected from unauthorized access | Evidence and log are private to the examiner (mode 0700/0600; ACL without Everyone/Users) | S6 / W5 |
+| 11.4.1 approved hash functions, 11.4.3 collision-resistant hashes for integrity | SHA-256 only, never MD5 or SHA-1; tampering with evidence or the manifest is detected; the script that ran is recorded by hash | S9 / W7 |
+| 14.2.3 no sensitive data to untrusted parties | Nothing is sent anywhere: no network client in the execution path | S8 / W8; AV-01 |
+| 1.5.3 consistent parsing and encoding | Strict UTF-8, no byte-order mark, Unicode round-trips; the two collectors write the same schema | S13 / W11; schema validation |
+| 15.2.2 defences against resource exhaustion, 1.3.12 runaway regular expressions | Time and memory budgets; hostile feeds cannot hang or crash a run | S3, N1, N2 / W3, N1, N2 |
+| 16.2.2 UTC timestamps | `tatar.log`, the report's notes and errors, findings and the summary carry UTC times with a `Z` | the log format (1.17.9) |
+| 16.5.2 graceful degradation, 16.5.3 fail securely | A module that fails or lacks privilege is reported and the run goes on; under Constrained Language Mode the run stops before writing anything | S12 / W10; `Test-LanguageMode.ps1` |
+| (no ASVS item) | Temporary files are removed on normal exit and on signals; the collector runs unprivileged and starts no package, privilege or network program | S8, S10, S11, S12 / W8, W9, W10 |
 
 ### OWASP Top 10:2025
 
-The table above uses the 2021 numbering (A03 is Injection there). The 2025 list renumbers
-the categories, so it is mapped here under its own numbers. The collectors are
+The Top 10:2025 list is mapped under its own numbers. The collectors are
 command-line tools with no accounts, sessions or network service; where an item is
 about web applications the answer says so instead of claiming a test.
 
@@ -69,7 +72,7 @@ about web applications the answer says so instead of claiming a test.
 | A05 Injection | Arguments, output paths, feed files and host-supplied text are data, never code; terminal escapes and bidi controls are neutralised before they reach a report | S1-S5 / W1-W4 |
 | A06 Insecure Design | Read-only by design; numbered claims AV-01 to AV-09 each have a check that fails the build; time and memory budgets | AV-SAFETY gate, S3, N1, N2 / W3 |
 | A07 Authentication Failures | Not applicable: no login, session or stored credential. No password material is read (AV-02). No secret scanning is run on the repository | AV-02 |
-| A08 Software or Data Integrity Failures | Tampering with evidence or the manifest is detected and the script that ran is recorded by hash; there is no auto-update; release assets are hashed and attested. Release tags are not signed | S9 / W7, release workflow |
+| A08 Software or Data Integrity Failures | Tampering with evidence or the manifest is detected and the script that ran is recorded by hash; there is no auto-update; release assets are hashed and attested, and from 1.17.11 carry their provenance bundle | S9 / W7, release workflow |
 | A09 Security Logging & Alerting Failures | The collector is not a monitor and raises no alerts. It records `tatar.log` and the chain of custody, and keeps host-supplied text from injecting into them. The evidence it gathers is sensitive by purpose | S1-S5 / W1-W4, README (Legal) |
 | A10 Mishandling of Exceptional Conditions | A module that fails (or lacks privilege) is reported and the run goes on; an unreadable feed is never skipped silently and forces exit code 2; hostile input cannot hang or crash a run | S3, S12, N1, N2 / W3, W10, hostile-feed tests |
 
@@ -150,8 +153,8 @@ deliberately after collection.
 - Signal-handling tests (SIGTERM, SIGINT) exist for Linux only.
 - Fuzzing is property-based and time-boxed (fixed seed in CI); it is not a coverage-guided campaign. No third-party penetration test has been performed.
 - The viewer test needs a browser and is run by hand, not in CI.
-- Real-host validation on an isolated lab machine (`docs/VALIDATION.md`) is a
-  separate step and remains open.
+- Real-host validation is a separate step, recorded in `docs/VALIDATION.md`
+  and `docs/TESTED.md`.
 - Results describe the machine the tests ran on; a different Windows build or
   distribution can differ.
 
@@ -181,7 +184,7 @@ This is the author's own mapping; it is not an audit and not a claim of conformi
 with any of them. A certificate under ISO/IEC 27001 is issued to an organisation's information security management system, never to a tool; the ISO rows show which controls the tool helps an organisation meet, not certification or conformity. On 2026-11-19 it was compared with the sources: the OWASP Top 10
 CI/CD risk names (owasp.org), the SSDF practice names (SP 800-218 v1.1), the ISO/IEC
 27001:2022 Annex A control names (a copy of the standard), the ASVS 4.0.3 chapter and
-item titles, the section titles of SP 800-86, and the OpenSSF Scorecard check names.
+item titles (the ASVS table was moved to 5.0.0 on 2026-12-23), the section titles of SP 800-86, and the OpenSSF Scorecard check names.
 The comparison corrected five rows of the OWASP and NIST tables above (ASVS V12.4, V4.2, V8 and
 V13 did not fit what they were cited for; SP 800-86 section 3.3 is analysis, and the
 order of volatility and chain of custody are in 3.1.2). Compared: ISO/IEC 27037:2016 (7.1.2.1 clock and volatile data, clauses 5.3.2-5.3.5 and 6.1).
@@ -205,7 +208,7 @@ The OWASP Top 10:2025 item names and background were compared with the text on o
 | | PW.7 code analysis, PW.8 testing, PW.9 secure defaults | Linters, the test suites, EDR-sensitive actions off unless asked (AV-05) |
 | | RV.1 and RV.2 vulnerabilities | `SECURITY.md`, the defect table below |
 | OWASP Top 10 CI/CD | CICD-SEC-3 dependency chain, SEC-4 poisoned pipeline execution, SEC-5 pipeline access control, SEC-9 artifact integrity | Pinned actions and Dependabot, RI-06, least-privilege token, `SHA256SUMS.txt` and attestation |
-| OpenSSF Scorecard | Pinned-Dependencies, Token-Permissions, Dangerous-Workflow, Dependency-Update-Tool, Security-Policy, License | RI-06, RI-09. The Scorecard itself has not been run |
+| OpenSSF Scorecard | Pinned-Dependencies, Token-Permissions, Dangerous-Workflow, Dependency-Update-Tool, Security-Policy, License | RI-06, RI-09. Run by the maintainer with Scorecard 5.7.0 (2026-12-23): Token-Permissions failed on two workflows and was fixed; the result is not published |
 | CIS Controls v8.1 (cited by number and title only) | 1.1 asset inventory, 2.1 software inventory | The collectors record installed software, processes and network state as evidence; the repository does not keep an inventory |
 | | 8.4 standardize time synchronization | `chain_of_custody.txt` records the time zone and says the host clock was not verified; the tool neither synchronises nor checks the clock |
 | | 8.2 collect audit logs, 8.8 command-line audit logs | Event logs are collected as evidence (exported only with `-ExportEvtx`); the tool does not configure logging |
@@ -226,5 +229,6 @@ The OWASP Top 10:2025 item names and background were compared with the text on o
 - Release assets carry a build-provenance attestation. No SLSA level is
   claimed.
 - ISO/IEC 27041, 27042 and 27043 (suitability, analysis, investigation
-  principles) concern the investigator's method, not the collector; the
+  principles) concern the investigator's method more than the collector; what
+  the tool contributes to each is in `docs/STANDARDS-ALIGNMENT.md`, and the
   measured detection and false-positive rates are in `docs/VALIDATION.md`.

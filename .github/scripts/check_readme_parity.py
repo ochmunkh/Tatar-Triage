@@ -123,6 +123,7 @@ PAIRS = [
     ("docs/PRIVACY.md", "docs/PRIVACY.mn.md"),
     ("docs/TESTED.md", "docs/TESTED.mn.md"),
     ("docs/EXPECTED.md", "docs/EXPECTED.mn.md"),
+    ("docs/STANDARDS-ALIGNMENT.md", "docs/STANDARDS-ALIGNMENT.mn.md"),
 ]
 # Recorded English-only / Mongolian-only surplus per PAIR (EN minus MN). Zero is
 # an exact mirror, the default. The README was split by language and by topic

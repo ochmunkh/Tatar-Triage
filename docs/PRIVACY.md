@@ -25,6 +25,8 @@ An evidence folder from a real host contains personal data: the names of the peo
 
 "Every run" means a run of all modules (`-All`, `--all`); `-Quick` and `-Modules` collect less.
 
+The tool processes no payment card data, but the folder can still hold card numbers: in a command line, a file name or a line of a script or shell history. Where card data is in scope (PCI DSS), protect the folder as the organisation protects cardholder data.
+
 ## What it does not do
 
 - It sends nothing anywhere. There is no network call, no telemetry and no account (AV-01). The author of the tool receives no data from any run.

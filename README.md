@@ -140,7 +140,7 @@ Measured on 1.17.4 unless a row names another version. These are lab and test-ma
 | [Walkthrough](docs/WALKTHROUGH.md) · [Playbooks](docs/PLAYBOOKS.md) · [Reporting](docs/REPORTING.md) | A first investigation, what to do with each finding, how to carry findings into a report |
 | [Linux edition](linux/README.md) | The Bash collector on its own |
 | [Changelog](CHANGELOG.md) | Every release |
-| [Security testing](docs/SECURITY-TESTING.md) · [Validation](docs/VALIDATION.md) · [Tested on](docs/TESTED.md) | How it is tested, lab results, an Atomic Red Team round, the systems it ran on |
+| [Security testing](docs/SECURITY-TESTING.md) · [Validation](docs/VALIDATION.md) · [Tested on](docs/TESTED.md) · [Standards alignment](docs/STANDARDS-ALIGNMENT.md) | How it is tested, lab results, an Atomic Red Team round, the systems it ran on, and what it does and does not do for NIST, ISO, OWASP and PCI DSS |
 | [Coverage](docs/COVERAGE.md) · [After collection](docs/AFTER-COLLECTION.md) · [Comparison](docs/COMPARISON.md) | What is and is not collected, which tool reads which file, how it differs |
 
 Most documents have a Mongolian twin (`.mn.md`); coverage, after-collection, comparison, AV-safety, ATT&CK, tools, security-testing and validation are English only.
