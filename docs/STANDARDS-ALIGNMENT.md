@@ -22,6 +22,7 @@ This page shows, standard by standard, what the Tatar Triage Toolkit does that a
 | OWASP ASVS 5.0.0 (collector subset) | Command and formula injection (1.2.5, 1.2.10), JSON and log encoding (1.2.3, 16.4.1), file paths from trusted data (5.3.2), SHA-256 only (11.4.1, 11.4.3), UTC timestamps (16.2.2), resource budgets (15.2.2), fail securely (16.5.2, 16.5.3) | Only the items that make sense for a local collector are claimed | SECURITY-TESTING, ASVS 5.0 table | Held by a test |
 | OWASP Top 10 CI/CD Security Risks | Actions pinned to commit SHAs, workflows read-only at the top, no `pull_request_target`, no outsider text in `run:` steps | No secret scanning or SAST on the repository | RI-06, `test-release-integrity.py` | Held by a test |
 | OpenSSF Scorecard | Pinned dependencies, token permissions, dangerous workflows, dependency updates, security policy, license all pass | Code review and fuzzing checks score low on a one-person project; the result is not published | Run by the maintainer with Scorecard 5.7.0 | Recorded |
+| OpenSSF Best Practices (metal series) | Passing badge: all 67 criteria met, each answer with its evidence | Silver and gold are not attempted | https://www.bestpractices.dev/projects/18621 | Recorded |
 | ISO/IEC 27001:2022 Annex A 8.25-8.33 | Secure development life cycle, security requirements, testing in development, separation of environments, change management, test information | The tool is not an ISMS and holds no certificate | SECURITY-TESTING, ISO 27001 table | Supports |
 
 ## Digital evidence

@@ -11,10 +11,11 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.17.10-blue" alt="v1.17.10">
+  <img src="https://img.shields.io/badge/version-1.17.11-blue" alt="v1.17.11">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
+  <a href="https://www.bestpractices.dev/projects/18621"><img src="https://www.bestpractices.dev/projects/18621/badge" alt="OpenSSF Best Practices"></a>
 </p>
 
 ---
@@ -78,19 +79,7 @@ Not a sandbox, not a memory analyser, not full-disk forensics: it answers one qu
 
 ## How it compares
 
-Different tools answer different questions. From each project's own pages as of December 2026; sources, more tools and what each does better are in [Comparison](docs/COMPARISON.md).
-
-| | KAPE | Velociraptor | DFIR ORC | CyLR | UAC | **Tatar Triage** |
-|---|---|---|---|---|---|---|
-| What it is | Windows collector: copies files by target, runs parsers over them | Endpoint platform with a server; can also build an offline collector | Windows artefact collector (ANSSI): you configure what it copies | Live response collector: copies forensic files into a zip | Collector for Linux, macOS and other Unix-like systems | Live triage: collects, judges, and says what to look at first |
-| Runs on | Windows | Windows, Linux, macOS | Windows | Windows, Linux, macOS | Unix-like systems | Windows (PowerShell 5.1+), Linux (Bash) |
-| Form | Executable | Executable | Executable | Executable (.NET, self-contained) | Shell script | Script you can read |
-| Gives findings | Through the parsers it runs | Through the queries you choose, Sigma among them | No, it collects | No, it collects | No, it collects | Yes, with ATT&CK, confidence, evidence and a next step |
-| Without administrator or root | Not stated | Not stated | Not stated | No: it asks for administrative rights | Yes, with a flag, collecting less | Yes, by default, and says what it could not read |
-| Many hosts | Run on each host | Built for fleets | Run on each host, from a build you configure | Run on each host | Run on each host | Run on each host; compare scans offline |
-| Licence | Free for internal use, licensed for third-party work | AGPL-3.0 | LGPL-2.1+ | GPL-3.0 | Apache-2.0 | MIT |
-
-They work together: Tatar Triage to decide whether a host matters, a collector to acquire it, an event-log hunter such as Chainsaw or Hayabusa on the logs you exported. Where Tatar Triage is behind: its scripts are not code-signed yet (each release carries SHA-256 sums and build provenance instead), it is a young project, it works one host at a time, and its event-log analysis is limited to chosen event IDs.
+Tatar Triage does not replace a full collector or a fleet platform. It answers a narrower question first: does this host matter, and where should I look? A collector such as KAPE, DFIR ORC or CyLR then acquires the files, Velociraptor covers a fleet, and an event-log hunter such as Chainsaw or Hayabusa works on the logs you exported. Where Tatar Triage is behind: it is a young project, it works one host at a time, and its event-log analysis is limited to chosen event IDs. A side-by-side table, its sources and what each tool does better are in [Comparison](docs/COMPARISON.md).
 
 ## When not to use Tatar
 

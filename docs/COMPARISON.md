@@ -23,6 +23,20 @@ you rely on a row, and tell us when one is wrong. We have not benchmarked any of
 | Hayabusa | Reads Windows event logs | Sigma-based threat hunting and fast timelines from Windows event logs, on one host or many |
 | **Tatar Triage** | Windows (PowerShell 5.1+), Linux (Bash) | Triage: collect, judge, and say what to look at first |
 
+## At a glance
+
+From each project's own pages as of December 2026; where a page did not state something, the table says "not stated" rather than guessing.
+
+| | KAPE | Velociraptor | DFIR ORC | CyLR | UAC | **Tatar Triage** |
+|---|---|---|---|---|---|---|
+| What it is | Windows collector: copies files by target, runs parsers over them | Endpoint platform with a server; can also build an offline collector | Windows artefact collector (ANSSI): you configure what it copies | Live response collector: copies forensic files into a zip | Collector for Linux, macOS and other Unix-like systems | Live triage: collects, judges, and says what to look at first |
+| Runs on | Windows | Windows, Linux, macOS | Windows | Windows, Linux, macOS | Unix-like systems | Windows (PowerShell 5.1+), Linux (Bash) |
+| Form | Executable | Executable | Executable | Executable (.NET, self-contained) | Shell script | Script you can read |
+| Gives findings | Through the parsers it runs | Through the queries you choose, Sigma among them | No, it collects | No, it collects | No, it collects | Yes, with ATT&CK, confidence, evidence and a next step |
+| Without administrator or root | Not stated | Not stated | Not stated | No: it asks for administrative rights | Yes, with a flag, collecting less | Yes, by default, and says what it could not read |
+| Many hosts | Run on each host | Built for fleets | Run on each host, from a build you configure | Run on each host | Run on each host | Run on each host; compare scans offline |
+| Licence | Free for internal use, licensed for third-party work | AGPL-3.0 | LGPL-2.1+ | GPL-3.0 | Apache-2.0 | MIT |
+
 ## The differences that matter
 
 **It judges as well as collects.** Most of the tools above stop at gathering files and
@@ -68,7 +82,7 @@ is in [AFTER-COLLECTION.md](AFTER-COLLECTION.md).
 
 ## Sources
 
-Read in December 2026. Where a page did not state something, the table on the README says "not stated" rather than guessing.
+Read in December 2026. Where a page did not state something, the table "At a glance" above says "not stated" rather than guessing.
 
 - KAPE: [Kroll's KAPE page](https://www.kroll.com/en/services/cyber-risk/incident-response-litigation-support/kroll-artifact-parser-extractor-kape) (licensing and purpose)
 - Velociraptor: [repository](https://github.com/Velocidex/velociraptor), [licence](https://github.com/Velocidex/velociraptor/blob/master/LICENSE), [documentation](https://docs.velociraptor.app/), [offline collections](https://docs.velociraptor.app/docs/deployment/offline_collections/)

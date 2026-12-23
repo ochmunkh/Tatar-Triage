@@ -22,6 +22,7 @@
 | OWASP ASVS 5.0.0 (collector-д хамаарах хэсэг) | Команд ба formula injection (1.2.5, 1.2.10), JSON ба log encoding (1.2.3, 16.4.1), итгэлтэй өгөгдлөөс файлын зам (5.3.2), зөвхөн SHA-256 (11.4.1, 11.4.3), UTC цаг (16.2.2), нөөцийн хязгаар (15.2.2), аюулгүй унах (16.5.2, 16.5.3) | Зөвхөн local collector-д утга учиртай зүйлсийг л мэдэгддэг | SECURITY-TESTING, ASVS 5.0 хүснэгт | Тестээр баталгаажсан |
 | OWASP Top 10 CI/CD Security Risks | Action-ууд commit SHA-д pinned, workflow-ууд дээд түвшиндээ зөвхөн уншдаг, `pull_request_target` байхгүй, `run:` алхамд гадны текст ордоггүй | Repo дээр secret scanning, SAST ажиллуулдаггүй | RI-06, `test-release-integrity.py` | Тестээр баталгаажсан |
 | OpenSSF Scorecard | Pinned dependency, token-ийн эрх, аюултай workflow, dependency шинэчлэл, security policy, лиценз бүгд тэнцдэг | Ганц хүний төсөлд code review ба fuzzing-ийн шалгуур бага оноотой; үр дүнг нийтлээгүй | Maintainer Scorecard 5.7.0-аар ажиллуулсан | Бүртгэгддэг |
+| OpenSSF Best Practices (metal цуврал) | Passing badge: 67 шалгуур бүгд хангагдсан, хариулт бүр нотолгоотой | Silver, gold түвшинг оролдоогүй | https://www.bestpractices.dev/projects/18621 | Бүртгэгддэг |
 | ISO/IEC 27001:2022 Annex A 8.25-8.33 | Аюулгүй хөгжүүлэлтийн мөчлөг, аюулгүй байдлын шаардлага, хөгжүүлэлтийн үеийн тест, орчныг тусгаарлах, өөрчлөлтийн удирдлага, тестийн мэдээлэл | Хэрэгсэл бол ISMS биш, гэрчилгээгүй | SECURITY-TESTING, ISO 27001 хүснэгт | Дэмждэг |
 
 ## Дижитал нотолгоо

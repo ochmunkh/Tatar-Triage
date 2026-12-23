@@ -11,10 +11,11 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.17.10-blue" alt="v1.17.10">
+  <img src="https://img.shields.io/badge/version-1.17.11-blue" alt="v1.17.11">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
+  <a href="https://www.bestpractices.dev/projects/18621"><img src="https://www.bestpractices.dev/projects/18621/badge" alt="OpenSSF Best Practices"></a>
 </p>
 
 ---
@@ -80,19 +81,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Бусад хэрэгсэлтэй харьцуулахад
 
-Хэрэгсэл бүр өөр асуултад хариулдаг. 2026 оны 12-р сарын байдлаар төсөл бүрийн өөрийн хуудаснаас; эх сурвалж, бусад хэрэгсэл, тус бүр юугаараа илүү гэдгийг [харьцуулалт](docs/COMPARISON.md)-аас үзнэ үү (англи хэлээр).
-
-| | KAPE | Velociraptor | DFIR ORC | CyLR | UAC | **Tatar Triage** |
-|---|---|---|---|---|---|---|
-| Юу вэ | Windows цуглуулагч: target-аар файл хуулж, parser ажиллуулна | Сервертэй endpoint платформ; offline цуглуулагч ч үүсгэж чадна | Windows артефакт цуглуулагч (ANSSI): юуг хуулахыг та тохируулна | Live response цуглуулагч: форензик файлуудыг zip руу хуулна | Linux, macOS болон бусад Unix төст системийн цуглуулагч | Амьд triage: цуглуулж, дүгнэж, юуг эхэлж харахыг хэлнэ |
-| Ажилладаг систем | Windows | Windows, Linux, macOS | Windows | Windows, Linux, macOS | Unix төст систем | Windows (PowerShell 5.1+), Linux (Bash) |
-| Хэлбэр | Executable | Executable | Executable | Executable (.NET, бие даасан) | Shell script | Уншиж болох script |
-| Finding өгөх эсэх | Ажиллуулсан parser-ээрээ | Таны сонгосон query-гээр, тэр дундаа Sigma | Үгүй, цуглуулна | Үгүй, цуглуулна | Үгүй, цуглуулна | Тийм, ATT&CK, итгэлцэл, нотолгоо, дараагийн алхамтай |
-| Administrator, root-гүйгээр | Заагаагүй | Заагаагүй | Заагаагүй | Үгүй: админ эрх шаарддаг | Тийм, тугтай, бага цуглуулна | Тийм, анхдагчаар, юуг уншиж чадаагүйгээ хэлнэ |
-| Олон хост | Хост бүр дээр ажиллуулна | Флотод зориулсан | Хост бүр дээр, таны тохируулсан build-ээр | Хост бүр дээр ажиллуулна | Хост бүр дээр ажиллуулна | Хост бүр дээр; scan-уудыг offline харьцуулна |
-| Лиценз | Дотоод хэрэглээнд үнэгүй, гуравдагч талын ажилд лиценз | AGPL-3.0 | LGPL-2.1+ | GPL-3.0 | Apache-2.0 | MIT |
-
-Тэд хамтран ажилладаг: Tatar Triage хост чухал эсэхийг шийдэж, цуглуулагч түүнийг бүрэн авч, Chainsaw эсвэл Hayabusa зэрэг event-log хайгч экспортолсон лог дээр ажиллана. Tatar Triage хаана дутуу вэ: script-үүд нь хараахан кодын гарын үсэггүй (release бүр оронд нь SHA-256 болон build provenance-тэй), залуу төсөл, нэг удаад нэг хост дээр ажилладаг, event-log-ийн шинжилгээ нь сонгосон event ID-аар хязгаарлагдана.
+Tatar Triage нь бүрэн цуглуулагч эсвэл олон хостын платформыг орлохгүй. Эхлээд илүү нарийн асуултад хариулна: энэ хост чухал уу, хаанаас эхэлж харах вэ? Дараа нь KAPE, DFIR ORC, CyLR зэрэг цуглуулагч файлуудыг бүрэн авч, Velociraptor олон хостыг хамарч, Chainsaw эсвэл Hayabusa зэрэг event-log хайгч экспортолсон лог дээр ажиллана. Tatar Triage хаана дутуу вэ: залуу төсөл, нэг удаад нэг хост дээр ажилладаг, event-log-ийн шинжилгээ нь сонгосон event ID-аар хязгаарлагдана. Хүснэгтэн харьцуулалт, эх сурвалж, хэрэгсэл бүр юугаараа илүү гэдэг нь [харьцуулалт](docs/COMPARISON.md)-д байна (англи хэлээр).
 
 ## Хэзээ Tatar-ыг ашиглахгүй вэ
 
