@@ -1,6 +1,6 @@
 # AV / EDR safety
 
-**English** · [Монгол](#монгол)
+**English** · [Монгол](#мэдэгдлүүд)
 
 TATAR exists so that a first responder can collect triage data from a live,
 production endpoint *without* first negotiating with the security team. That is

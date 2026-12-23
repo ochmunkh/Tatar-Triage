@@ -3,7 +3,7 @@
 [Монгол](OUTPUT.mn.md) · [← README](../README.md)
 
 <p align="center">
-  <img src="sample_summary.png" alt="Triage summary (1.17.10, lab run)" width="780">
+  <img src="sample_summary.png" alt="Triage summary (1.17.11, lab run)" width="780">
 </p>
 
 <p align="center">
