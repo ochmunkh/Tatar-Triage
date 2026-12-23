@@ -105,7 +105,7 @@ Reach for something else when:
 
 ## Validation at a glance
 
-Measured on 1.17.4 unless a row names an earlier version. These are lab and test-machine results, not a detection rate for real intrusions; every miss and its reason is in [Validation](docs/VALIDATION.md).
+Measured on 1.17.4 unless a row names another version. These are lab and test-machine results, not a detection rate for real intrusions; every miss and its reason is in [Validation](docs/VALIDATION.md).
 
 | Measure | Result |
 |---|---|

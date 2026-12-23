@@ -356,7 +356,7 @@ Two Windows machines in ordinary use, run by their owners, administrator. Found:
 
 ## Event log samples: EVTX-ATTACK-SAMPLES (1.17.9)
 
-The eventlogs module was run against each file of the public EVTX-ATTACK-SAMPLES collection (278 `.evtx`, ATT&CK-labelled; GPL-3.0, kept outside this repository), with `Get-WinEvent` pointed at the file instead of the host's logs. This measures the event rules, not a detection rate: most samples are single techniques recorded on lab domains.
+The eventlogs module was run against each file of the public EVTX-ATTACK-SAMPLES collection (278 `.evtx`, ATT&CK-labelled; GPL-3.0, kept outside this repository; commit `4ceed2f` of 2023-01-24, downloaded 2026-12-20 as a zip with SHA-256 `D46AC602147758ABA047B0276590A672F125EBDE8F7A61A757DD3580BE4A21AD`), with `Get-WinEvent` pointed at the file instead of the host's logs. This measures the event rules, not a detection rate: most samples are single techniques recorded on lab domains.
 
 | | Files |
 |---|---|

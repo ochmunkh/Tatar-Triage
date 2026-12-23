@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 ## [Unreleased]
 
 ### Documentation
+- **Recorded test results are from the 1.17.10 CI run (`docs/SECURITY-TESTING.md`)**, and the EVTX-ATTACK-SAMPLES round names the collection's commit and the zip's SHA-256, so it can be repeated (`docs/VALIDATION.md`).
 - **The sample summary and viewer images come from a 1.17.10 lab run.** Re-run in the Windows Sandbox with the 56 stand-ins: the same results as 1.17.9, no regression.
 
 ## [1.17.10] — 2026-12-22
