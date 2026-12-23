@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Documentation
+- **Comparison, coverage, security testing and validation in Mongolian.** Each has a `.mn.md` twin held to an exact mirror by `check_readme_parity.py --pairs`; the Mongolian pages now link to each other instead of to the English ones. RI-05 also checks the results heading of `SECURITY-TESTING.mn.md`, with a mutation in `tests/test-release-integrity.py`.
+
 ## [1.17.11] — 2026-12-23
 
 Assurance only, no new detection: standards alignment, release provenance and an OpenSSF Best Practices passing badge.

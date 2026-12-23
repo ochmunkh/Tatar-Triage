@@ -54,7 +54,7 @@ powershell -NoProfile -File tests\Test-KnownAnswer.ps1
 bash tests/test-known-answer.sh
 ```
 
-Аюулгүй байдал ба тэсвэрлэлтийн тест: `bash tests/test-security.sh` (Linux), `tests\Test-Security.ps1` (Windows); fuzz тест: `python3 tests/fuzz.py`, `tests\Test-Fuzz.ps1`. Юуг хамарч, OWASP/NIST-тэй хэрхэн харгалзаж, юуг хамардаггүйг [docs/SECURITY-TESTING.md](SECURITY-TESTING.md)-ээс үз.
+Аюулгүй байдал ба тэсвэрлэлтийн тест: `bash tests/test-security.sh` (Linux), `tests\Test-Security.ps1` (Windows); fuzz тест: `python3 tests/fuzz.py`, `tests\Test-Fuzz.ps1`. Юуг хамарч, OWASP/NIST-тэй хэрхэн харгалзаж, юуг хамардаггүйг [docs/SECURITY-TESTING.mn.md](SECURITY-TESTING.mn.md)-ээс үз.
 
 `SHA256SUMS.txt` нийтлэх нь таны гар дээрх файл нь гаргасан файл мөн гэдгийг
 нотолно. Гэхдээ **энэ build, энэ машин дээр зөв ажиллаж байна уу** гэдгийг

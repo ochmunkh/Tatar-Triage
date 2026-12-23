@@ -60,10 +60,10 @@ Mongolian way in to the two security pages below.
 | ~~Medium~~ | ~~`docs/AFTER-COLLECTION.md`~~ | ~~508~~ | **DONE, 2026-12-02** — `AFTER-COLLECTION.mn.md`, exact mirror. |
 | ~~Medium~~ | ~~`docs/TOOLS.md`~~ | ~~956~~ | **DONE, 2026-12-02** — `TOOLS.mn.md`, exact mirror. |
 | Low | `docs/AV-SAFETY.md` | 1,667 | The nine AV claims and how each is checked. Summarised in Mongolian in `SECURITY-MODEL.mn.md`. |
-| Low | `docs/SECURITY-TESTING.md` | 3,393 | Security tests and the standards maps. Summarised in Mongolian in `SECURITY-MODEL.mn.md`. |
-| Low | `docs/VALIDATION.md` | 4,264 | Measured runs on real and sandboxed hosts. A record, read by reviewers. |
-| Low | `docs/COVERAGE.md` | 1,369 | What each edition collects, side by side. |
-| Low | `docs/COMPARISON.md` | 598 | How the tool compares with other collectors. |
+| ~~Low~~ | ~~`docs/SECURITY-TESTING.md`~~ | ~~3,393~~ | **DONE, 2026-12-23** — `SECURITY-TESTING.mn.md`, exact mirror. |
+| ~~Low~~ | ~~`docs/VALIDATION.md`~~ | ~~4,264~~ | **DONE, 2026-12-23** — `VALIDATION.mn.md`, exact mirror. |
+| ~~Low~~ | ~~`docs/COVERAGE.md`~~ | ~~1,369~~ | **DONE, 2026-12-23** — `COVERAGE.mn.md`, exact mirror. |
+| ~~Low~~ | ~~`docs/COMPARISON.md`~~ | ~~598~~ | **DONE, 2026-12-23** — `COMPARISON.mn.md`, exact mirror. |
 | Low | `docs/DESIGN-artifact-engine.md` | 520 | A design note for contributors; the engine was decided against in 1.16, so translating it has the lowest value. |
 
 ## Deliberately *not* a gap
@@ -92,3 +92,7 @@ second backlog.
 ~~Next: `docs/AFTER-COLLECTION.md` and `docs/TOOLS.md`.~~ **Done, 2026-12-02**: both
 have a `.mn.md` twin held to an exact mirror. Every operator-facing page is now in
 both languages.
+
+~~Next: `COMPARISON`, `COVERAGE`, `SECURITY-TESTING`, `VALIDATION`.~~ **Done, 2026-12-23**: each has a
+`.mn.md` twin held to an exact mirror, and RI-05 checks the Mongolian results heading too. What is
+left in English is `DESIGN-artifact-engine.md` (an idea decided against) and this worklist.

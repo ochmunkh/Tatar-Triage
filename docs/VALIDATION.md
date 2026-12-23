@@ -1,5 +1,7 @@
 # Real-host validation protocol
 
+[Монгол](VALIDATION.mn.md) · [← README](../README.md) · [Tested on](TESTED.md)
+
 The automated tests run on CI runners and on one workstation. This protocol is
 the separate step that runs the collector on **real, different hosts**, writes
 down what happened, and turns every disagreement into either a fix or a stated

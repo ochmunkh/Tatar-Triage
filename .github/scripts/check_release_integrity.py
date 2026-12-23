@@ -14,8 +14,9 @@ test of the collectors can see.
          the number of Windows modules, and n within 1..N.
   RI-04  The documents spell summary.json finding fields the way the schema
          does (lower case), not "Severity/Category/Message/Detail".
-  RI-05  A "Result at vX.Y" heading in docs/SECURITY-TESTING.md names the
-         current major.minor, so measured results are re-recorded for each line.
+  RI-05  A "Result at vX.Y" heading in docs/SECURITY-TESTING.md, and the same
+         heading in its Mongolian twin, names the current major.minor, so
+         measured results are re-recorded for each line in both languages.
   RI-06  Workflows: every action is pinned to a full commit SHA, the token
          permissions are declared, nothing runs on pull_request_target, and no
          run: step interpolates text an outsider controls.
@@ -152,6 +153,14 @@ def ri03_04_05(root, files, win_v):
             fail("RI-05", "docs/SECURITY-TESTING.md has no 'Result at vX.Y' heading")
         elif m.group(1) != ".".join(win_v.split(".")[:2]):
             fail("RI-05", "docs/SECURITY-TESTING.md records results at v%s, the collectors are %s"
+                 % (m.group(1), win_v))
+    mn = read(root, "docs/SECURITY-TESTING.mn.md")
+    if mn and win_v:
+        m = re.search(r"^## v(\d+\.\d+)-\S+ \S+ \S+", mn, re.M)
+        if not m:
+            fail("RI-05", "docs/SECURITY-TESTING.mn.md has no 'vX.Y' results heading")
+        elif m.group(1) != ".".join(win_v.split(".")[:2]):
+            fail("RI-05", "docs/SECURITY-TESTING.mn.md records results at v%s, the collectors are %s"
                  % (m.group(1), win_v))
 
 

@@ -1,5 +1,7 @@
 # Security and robustness testing
 
+[Монгол](SECURITY-TESTING.mn.md) · [← README](../README.md) · [Security model](SECURITY-MODEL.md)
+
 This document records what the Tatar Triage Toolkit is tested against, how to
 re-run it, and what is **not** covered. It maps tests to requirements from OWASP
 and NIST so a reviewer can see what each check is for. A shorter, standard-by-standard
@@ -24,7 +26,7 @@ for a local collector are listed, and each is matched to a concrete test.
 | Containment (Windows) | `tests\Test-Containment.ps1` in an elevated session; SKIP otherwise | about 3 min |
 | Viewer | `python tests/test-viewer.py` (Playwright, not in CI) and `python .github/scripts/check_viewer.py` | seconds |
 | Repo gates | the CI jobs: docs parity, contract parity, README parity, AV safety, viewer, schema validation, PSScriptAnalyzer, shellcheck | CI |
-| Release integrity | `python3 .github/scripts/check_release_integrity.py` and its proof, `python3 tests/test-release-integrity.py` (breaks 17 things one at a time and requires the gate to catch each) | seconds |
+| Release integrity | `python3 .github/scripts/check_release_integrity.py` and its proof, `python3 tests/test-release-integrity.py` (breaks 18 things one at a time and requires the gate to catch each) | seconds |
 
 A test that cannot run is reported as `SKIP`, never as `PASS`.
 

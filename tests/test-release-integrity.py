@@ -115,6 +115,10 @@ def old_result(tmp):
     edit(tmp, "docs/SECURITY-TESTING.md", lambda t: re.sub(r"^## Result at v[0-9.]+", "## Result at v1.8", t, 1, flags=re.M))
 
 
+def old_result_mn(tmp):
+    edit(tmp, "docs/SECURITY-TESTING.mn.md", lambda t: re.sub(r"^## v[0-9.]+-", "## v1.8-", t, 1, flags=re.M))
+
+
 def unpinned(tmp):
     edit(tmp, ".github/workflows/ci.yml", lambda t: re.sub(r"actions/checkout@[0-9a-f]{40}", "actions/checkout@v4", t, 1))
 
@@ -160,6 +164,7 @@ mutation("RI-02", "release.yml copies a file that is not there", missing_release
 mutation("RI-03", "a sample log counts 30 modules", stale_sample)
 mutation("RI-04", "the docs write the finding fields with capitals", capital_fields)
 mutation("RI-05", "the recorded results are from an old release line", old_result)
+mutation("RI-05", "the Mongolian results heading names an old release line", old_result_mn)
 mutation("RI-06", "an action is pinned to a tag, not a commit", unpinned)
 mutation("RI-06", "the workflow declares no token permissions", no_permissions)
 mutation("RI-06", "a workflow runs on pull_request_target", prt)

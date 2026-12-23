@@ -1,6 +1,6 @@
 # How Tatar Triage differs from other collectors
 
-[← README](../README.md) · [Coverage](COVERAGE.md)
+[Монгол](COMPARISON.mn.md) · [← README](../README.md) · [Coverage](COVERAGE.md)
 
 Tatar Triage is one of several free tools that gather evidence from a live host. They
 are not rivals so much as different answers to "what do I need in the first ten minutes,

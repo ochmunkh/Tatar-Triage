@@ -1,6 +1,6 @@
 # Coverage against the ForensicArtifacts triage groups
 
-[← README](../README.md) · [Validation](VALIDATION.md)
+[Монгол](COVERAGE.mn.md) · [← README](../README.md) · [Validation](VALIDATION.md)
 
 The [ForensicArtifacts](https://github.com/ForensicArtifacts/artifacts) project keeps a
 community list of the places on a host that hold evidence, and groups the ones most worth
