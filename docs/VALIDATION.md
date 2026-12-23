@@ -411,7 +411,7 @@ False negatives are counted against planted stand-ins; false positives are count
 | Ubuntu 26.04 cloud server with Docker, root and not root (1.17.0) | 5 as root, 0 as a standard user | Two High for the two `agetty` processes, whose binary a package upgrade had replaced: a false positive, now Review (see the CHANGELOG). The rest expected: `NOPASSWD` for the two accounts cloud-init creates, and `root` has an `authorized_keys`. `--all` took 58 seconds and 39 MB on one CPU and 2 GB of memory |
 | Ubuntu container with the stand-ins (1.12) | 26 | The 13 planted ones, plus the container context finding, the container runtime's own helper process with a deleted binary, the host-name override its runtime adds, and the stock `/tmp` executables count |
 
-Keep measuring with the same method: plant benign stand-ins on a throwaway machine, run the collector, and write down for each one whether it became a finding, was only reported, or was missed. What has not been measured yet, in the order it is likely to matter: a domain controller and a domain-joined workstation, Windows Server, an older Windows 10 build, a Red Hat family Linux host, and a host that was really intruded rather than seeded.
+Keep measuring with the same method: plant benign stand-ins on a throwaway machine, run the collector, and write down for each one whether it became a finding, was only reported, or was missed. The next host worth measuring is one that was really intruded rather than seeded.
 
 ## IOC feed round (1.10.0)
 

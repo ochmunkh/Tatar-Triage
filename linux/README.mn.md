@@ -11,9 +11,9 @@
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
 </p>
 
-> Хурдан, нэг файлтай, read-only-first Linux DFIR triage — Windows edition-тэй ижил гаралттай.
+> Хурдан, нэг файлтай, зөвхөн уншихыг эрхэмлэсэн Linux DFIR triage. Windows хувилбартай ижил гаралттай.
 
-`tatar-linux.sh` бол Windows-ийн `Tatar.ps1` collector-ийн Linux хос. Linux хостыг хурдан, read-only-first байдлаар triage хийж, Windows edition-тэй **яг ижил, шинжээч-төвтэй гаралт** үүсгэнэ — `summary.json` schema нь ижил тул Windows, Linux хостын finding нэг л SIEM / pipeline руу ордог.
+`tatar-linux.sh` бол Windows-ийн `Tatar.ps1` цуглуулагчийн Linux хос. Linux хостыг хурдан, зөвхөн уншихыг эрхэмлэн triage хийж, Windows хувилбартай **яг ижил, шинжээчид зориулсан гаралт** үүсгэнэ. `summary.json` schema нь ижил тул Windows, Linux хостын finding нэг SIEM / pipeline руу орно.
 
 Ганц Bash файл, суулгах шаардлагагүй, coreutils-аас өөр хамааралгүй. Хост дээр (эсвэл USB-д) хуулж аваад шууд ажиллуулна.
 
@@ -51,7 +51,7 @@ sudo ./tatar-linux.sh --modules network,process,persistence,sshkeys
 sudo ./tatar-linux.sh --all --output /mnt/usb/evidence \
      --caseid IR-2026-014 --examiner "Enkhbat.O" --compress
 
-# v1.2: allowlist-ээр дуу чимээг тайрч, нотолгоог IOC feed-тэй тулгана
+# v1.2: allowlist-ээр шуугианыг хасаж, нотолгоог IOC feed-тэй тулгана
 sudo ./tatar-linux.sh --all --allowlist allowlist.json --ioc ioc.json --output /mnt/usb/evidence
 
 # автомат / алсын run: консол гаралтгүй, exit code-оор шалгана
@@ -63,7 +63,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 | Флаг | Тайлбар |
 |--------|-------------|
-| `--quick` | Хамгийн өндөр дохиотой дэд олонлог, нэг секундээс бага. *"Энэ хост дээр ямар нэг зүйл буруу байна уу"* гэдэгт хариулна; `--all` нь *"яаж ийм байдалд хүрсэн бэ"* гэдэгт. Бүрэлдэхүүн нь хэмжилтээр (`suid` хасагдсан: файлын системийн тойролт нь 4 сек, бусад нь 0.1–0.3 сек), `--list` түүнийг тэмдэглэнэ |
+| `--quick` | Хамгийн хүчтэй дохио өгдөг модулиудын багц, нэг секундээс бага. *"Энэ хост дээр ямар нэг зүйл буруу байна уу"* гэдэгт хариулна; `--all` нь *"яаж ийм байдалд хүрсэн бэ"* гэдэгт. Бүрэлдэхүүнийг хэмжилтээр сонгосон (`suid` хасагдсан: файлын системийг гүйхэд 4 сек, бусад нь 0.1–0.3 сек), `--list` түүнийг тэмдэглэнэ |
 | `--all` | Бүх модулийг ажиллуулна |
 | `--modules a,b,c` | Зөвхөн нэрлэсэн модулиудыг ажиллуулна |
 | `--list` | Модулиудыг жагсаагаад гарна |
@@ -86,7 +86,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 |------|---------|
 | `0` | Цуглуулга амжилттай дууссан |
 | `1` | Fatal / usage алдаа (юу ч сонгоогүй, утга шаардах флаг утгагүй, гаралтын хавтас үүсгэж чадаагүй, хүчинтэй модуль алга) |
-| `2` | Цуглуулга дууссан ч нэг буюу хэд хэдэн алхам алдаа бүртгүүлсэн — `tatar.log`-ийг шалга. Уншигдахгүй `--allowlist` / `--ioc` зам, танигдахгүй флаг, байхгүй модулийн нэр энд унана. |
+| `2` | Цуглуулга дууссан ч нэг буюу хэд хэдэн алхам алдаа бүртгүүлсэн — `tatar.log`-ийг шалга. Уншигдахгүй `--allowlist` / `--ioc` зам, танигдахгүй флаг, байхгүй модулийн нэр энэ кодоор гарна. |
 | `3` | Зөвхөн `--fail-on high`-тэй үед: идэвхтэй High finding гарсан (`2`-оос давуу) |
 
 ---
@@ -101,15 +101,15 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 ## Allowlist ба IOC (v1.2)
 
-Хоёр нэмэлт JSON оролт, хоёул офлайн. Жишээ файлууд repository-ийн үндсэн хавтсанд байна: [`allowlist.sample.json`](../allowlist.sample.json) ба [`ioc.sample.json`](../ioc.sample.json).
+Хоёр нэмэлт JSON оролт, хоёулаа офлайн. Жишээ файлууд repository-ийн үндсэн хавтсанд байна: [`allowlist.sample.json`](../allowlist.sample.json) ба [`ioc.sample.json`](../ioc.sample.json).
 
-**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (vendor-д итгэсэн) явагдана. Энэ түлхүүр тохируулаагүй бол унтраалттай: эзэмшил нь файл хаанаас ирснийг хэлдэг болохоос өөрчлөгдөөгүйг баталдаггүй, тиймээс асаасан үед сольсон пакетийн binary ч дарагдана. Windows-д л хамаарах `publishers[]` түлхүүрийг Linux дээр үл тоомсорлоно — тиймээс нэг allowlist файл хоёр edition-д хоёуланд нь тохирно.
+**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (үйлдвэрлэгчид итгэсэн) явагдана. Энэ түлхүүрийг тохируулаагүй бол унтраалттай: эзэмшил нь файл хаанаас ирснийг хэлдэг болохоос өөрчлөгдөөгүйг баталдаггүй тул асаасан үед сольсон пакетийн binary ч дарагдана. Зөвхөн Windows-д хамаарах `publishers[]` түлхүүрийг Linux дээр үл тооно; тиймээс нэг allowlist файл хоёр хувилбарт хоёуланд нь тохирно.
 
-**`--ioc <json>`** бол known-bad feed: `hashes[]` (зөвхөн SHA-256), `ips[]`, `domains[]`, `filenames[]`. *Pass A* нь одоо байгаа finding-уудыг `iocMatch`-аар тэмдэглэнэ; IOC таарвал **allowlist-ийг давж**, нууцалсан finding дахин идэвхжиж `High` / confidence `0.95` болно. *Pass B* нь цуглуулсан нотолгооны хаанаас ч (процесс, socket, хэш тооцсон binary, timeline) олдсон IOC-д зориулж шинэ finding үүсгэх ба Pass A-тай давхцуулахгүй, technique-ийг indicator-ийн төрлөөр тавина — IP → `T1071`, domain → `T1071.004`, filename → `T1204.002`, hash → `T1588.001`.
+**`--ioc <json>`** бол мэдэгдэж буй хортой зүйлсийн feed: `hashes[]` (зөвхөн SHA-256), `ips[]`, `domains[]`, `filenames[]`. *Pass A* нь одоо байгаа finding-уудыг `iocMatch`-аар тэмдэглэнэ; IOC таарвал **allowlist-ийг давж**, нууцалсан finding дахин идэвхжиж `High` / confidence `0.95` болно. *Pass B* нь цуглуулсан нотолгооны хаанаас ч (процесс, socket, хэш тооцсон binary, timeline) олдсон IOC-д зориулж шинэ finding үүсгэх ба Pass A-тай давхцуулахгүй, technique-ийг indicator-ийн төрлөөр тавина — IP → `T1071`, domain → `T1071.004`, filename → `T1204.002`, hash → `T1588.001`.
 
-Хоёр замыг **цуглуулга эхлэхээс өмнө** шалгана. Уншигдахгүй замыг чимээгүй өнгөрөөхгүй: консол дээр сануулж, error бүртгэж, exit code-ийг `2` болгоно.
+Хоёр замыг **цуглуулга эхлэхээс өмнө** шалгана. Уншигдахгүй замыг чимээгүй өнгөрөөхгүй: консол дээр сануулж, алдаа бүртгэж, exit code-ыг `2` болгоно.
 
-Finding нь өөрийн нэрлэсэн **бүх** зам цэвэр гэж батлагдсан үед л suppressed болно. Нэг л token-оор дүгнэдэг байсан үед `/tmp` доторх файлуудын тухай нэгтгэсэн finding далдлагдаж байсан — учир нь `dpkg -S /tmp` нь `base-files` гэж хариулдаг; одоо хавтас багцын эзэмшлийн дүрмийг хэзээ ч хангахгүй.
+Finding нь өөрийн нэрлэсэн **бүх** зам цэвэр гэж батлагдсан үед л suppressed болно. Өмнө нь ганц token-оор дүгнэдэг байсан тул `/tmp` доторх файлуудын тухай нэгтгэсэн finding далдлагдаж байсан, учир нь `dpkg -S /tmp` нь `base-files` гэж хариулдаг. Одоо хавтас пакетийн эзэмшлийн дүрмийг хэзээ ч хангахгүй.
 
 Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.10`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id. 1.17.3-аас эхлэн `summary.json`, `findings.json` нь technique ID-ууд тулгуурласан MITRE ATT&CK хувилбарыг `attackVersion`-д бичнэ.
 
@@ -124,9 +124,9 @@ Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, �
 | **COR-02** `autorun-on-suspect-file` | `persistence` ба `indicators` нэг зам нэрлэвэл | autorun бичлэг нь өөрөө сэжигтэй файл заасан |
 
 `confidence`-ийг `0.85` болгож, `confidenceReason`-д дүрэм, хоёр модуль, нийтлэг
-зам, нөгөө finding-ийн id-г бичнэ. Severity-д хүрэхгүй, юуг ч нэгтгэхгүй, шинээр
-үүсгэхгүй. Хамгийн сүүлд — allowlist болон IOC-ийн дараа — ажиллаж, дарагдсан
-finding (цэвэр гэж шийдэгдсэн) болон IOC таарсныг (`0.95` нь `0.85`-аас дээгүүр)
+зам, нөгөө finding-ийн id-г бичнэ. Severity-д хүрэхгүй, юу ч нэгтгэхгүй, шинээр
+үүсгэхгүй. Хамгийн сүүлд, allowlist болон IOC-ийн дараа ажиллаж, дарагдсан
+finding (цэвэр гэж шийдэгдсэн) болон IOC таарсныг (`0.95` нь `0.85`-аас өндөр)
 алгасна. Замыг **жижиг/том үсэг ялгаж** харьцуулна, учир нь Linux дээр `/tmp/x`
 ба `/Tmp/X` бол өөр файл; Windows хувилбар эсрэг шалтгаанаар үсгийг нэгтгэдэг.
 Windows хувилбар мөн `COR-01` (download-then-execute) авч явах ба Linux дээр
@@ -134,21 +134,21 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 
 ## Цуглуулалт дууслаа. Одоо яах вэ?
 
-Цуглуулалтын дараа «одоо яах вэ» гэсэн асуулт нээлттэй үлддэг байсан; үүнд гурван гаралт
-хариулна, аль нь ч цуглуулалтын талд өртөг нэмэхгүй:
+Цуглуулалтын дараа «одоо яах вэ» гэсэн асуулт нээлттэй үлддэг байсан. Үүнд гурван гаралт
+хариулах бөгөөд аль нь ч цуглуулалтыг удаашруулахгүй:
 
 | Файл | Юунд зориулагдсан |
 |---|---|
 | `ARTIFACTS.md` | Энэ ажиллагааны гаргасан файл бүр, юунд хариулдаг, юугаар нээх вэ. Машинд шалгагдах `Uncatalogued: N` мөрөөр төгсөнө; CI нь `0`-ээс өөр утгатай бол build амжилтгүй болно. |
 | `paste.txt` | Бүтэн ажиллагаа 60-аас цөөн мөрөөр, тикет/чатад наахад. Зориудаар тогтвортой — хугацаа, тоолуур байхгүй, pid нэгтгэгдсэн — тиймээс хоёр paste логийн diff нь хост дээр юу өөрчлөгдсөнийг харуулна. |
-| `allowlist.suggested.json` | Энэ хостын finding-үүдийн замууд allowlist-ийн **ноорог** болсон нь, `--allowlist` уншдаг форматаар. Юуг ч шүүхгүй; итгэхээсээ өмнө хасаж цэгцэлнэ үү. |
+| `allowlist.suggested.json` | Энэ хостын finding-үүдийн замаас гаргасан allowlist-ийн **ноорог**, `--allowlist` уншдаг форматаар. Юу ч шүүдэггүй; итгэхээсээ өмнө илүүдлийг хасаж цэгцэлнэ үү. |
 
 ## Гаралт
 
 ```
 <output>/<host>_<YYYY-MM-DD_HH-MM-SS>/
 ├─ TATAR_Report_<host>_<stamp>.txt   # нэгдсэн, хүн уншихад зориулсан тайлан
-├─ summary.txt                       # шинжээч-төвтэй triage дүгнэлт + findings
+├─ summary.txt                       # шинжээчид зориулсан triage дүгнэлт + findings
 ├─ summary.json                      # машин уншихуйц (нэгдсэн schema, SIEM/автоматжуулалт)
 ├─ findings.json                     # findings-only feed (SOAR / SIEM)
 ├─ tatar.log                         # гүйцэтгэлийн лог: START/OK/WARN/FAILED (manifest-д ороогүй)
@@ -161,13 +161,13 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 └─ logs/                             # уншигдахаар байсан auth/syslog/wtmp/btmp-ийн хуулбар
 ```
 
-`summary.json` нь Windows edition-тэйгээ таарна (`platform`, `host`, `os`, `stats`, `severity/category/message/detail` ба `id/confidence/suppressed/suppressReason/iocMatch`, schema 1.3-ын нотолгооны талбарууд `confidenceReason/iocIndicator/module/collected_at/paths`-тай `findings[]`) — тиймээс нэг parser хоёуланг уншина: `stats`-ийн түлхүүрүүд болон тэдгээрийн тоон төрөл хоёр платформ дээр ижил, мөн хоёр edition `manifest_sha256.txt`, `binary_hashes.txt`, `tatar.log`-ийг ижил нэрээр, ижил форматаар бичнэ. Schema: [`schema/summary.schema.json`](../schema/summary.schema.json), SOAR feed-д нь [`schema/findings.schema.json`](../schema/findings.schema.json).
+`summary.json` нь Windows хувилбарынхтай таарна (`platform`, `host`, `os`, `stats`, `severity/category/message/detail` ба `id/confidence/suppressed/suppressReason/iocMatch`, schema 1.3-ын нотолгооны талбарууд `confidenceReason/iocIndicator/module/collected_at/paths`-тай `findings[]`) — тиймээс нэг parser хоёуланг уншина: `stats`-ийн түлхүүрүүд болон тэдгээрийн тоон төрөл хоёр платформ дээр ижил, мөн хоёр хувилбар `manifest_sha256.txt`, `binary_hashes.txt`, `tatar.log`-ийг ижил нэрээр, ижил форматаар бичнэ. Schema: [`schema/summary.schema.json`](../schema/summary.schema.json), SOAR feed-д нь [`schema/findings.schema.json`](../schema/findings.schema.json).
 
 ---
 
 ## Finding бол сэжүүр, эцсийн дүгнэлт биш
 
-Нэгтгэсэн **сэжигтэй finding**-үүдийн жагсаалт нь эвристик pattern match дээр тогтдог — UID-0 account, хоосон нууц үг, `/tmp`-ээс эсвэл устгагдсан binary-аас ажиллаж буй процесс, стандарт замаас гадуурх SUID, сэжигтэй cron/history команд, `root`-ийн `authorized_keys`, бүх хэрэглэгч бичиж болох системийн файл гэх мэт. Хууль ёсны програм, админы ердийн ажил ч эдгээрийг мөн асааж болно. **Дүгнэлт гаргахаасаа өмнө сэжүүр бүрийг дэлгэрэнгүй тайлантай тулгаж үргэлж баталгаажуулаарай.**
+Нэгтгэсэн **сэжигтэй finding**-үүдийн жагсаалт нь эвристик pattern match дээр тогтдог — UID-0 account, хоосон нууц үг, `/tmp`-ээс эсвэл устгагдсан binary-аас ажиллаж буй процесс, стандарт замаас гадуурх SUID, сэжигтэй cron/history команд, `root`-ийн `authorized_keys`, бүх хэрэглэгч бичиж болох системийн файл гэх мэт. Хууль ёсны програм, админы ердийн ажил ч эдгээрийг үүсгэж болно. **Дүгнэлт гаргахаасаа өмнө сэжүүр бүрийг дэлгэрэнгүй тайлантай тулгаж үргэлж баталгаажуулаарай.**
 
 ---
 
@@ -190,12 +190,12 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 
 - **Гадаад зөөвөрлөгч рүү бичихийг зөвлөнө** (`--output /mnt/usb/evidence`). Хостын диск рүү бичвэл устсан файлын ул мөрийг дарж бичиж болзошгүй.
 - Цуглуулга дуусахаас өмнө хостыг **restart хийхгүй**.
-- Гаралт нь эмзэг мэдээлэл (лог, түлхүүр, history) агуулж болзошгүй. Шифрлэж, аюулгүй дамжуул.
-- Ил тод байхаар зохиогдсон — скриптийг нь уншиж шалга, SHA-256-ийг нь нийтлэ, EDR/AV-гаа унтраах биш allow-list хий.
+- Гаралт эмзэг мэдээлэл (лог, түлхүүр, history) агуулж болзошгүй. Шифрлэж, аюулгүй дамжуул.
+- Ил тод байхаар бичигдсэн: script-ийг уншиж шалга, SHA-256-ийг нь нийтэл, EDR/AV-гаа унтраах биш, allowlist-д нэм.
 
 ## Хязгаарлалт
 
-- Үндсэн triage хүрээ (18 модуль); бүрэн super-timeline, санах ойн acquisition хараахан биш.
+- Үндсэн triage-ийн хүрээ (18 модуль); бүрэн super-timeline, санах ойн acquisition одоогоор байхгүй.
 - `$MFT`-тэй дүйцэхүйц гүн файлын системийн parse хийхгүй (түүнд тусгай хэрэгсэл ашигла).
 - Domain / LDAP-д холбогдсон хост: зөвхөн локал `/etc/passwd` (directory enumeration хийхгүй).
 - RHEL-ийн логийн зам (`/var/log/secure`, `/var/log/messages`) ба `rpm`-ийг дэмжинэ; маш хуучин / минимал distro дээр зарим хэрэгсэл байхгүй байж болно (тухайн алхам алдаагүйгээр алгасагдаж, лог дээр бүртгэгдэнэ).
