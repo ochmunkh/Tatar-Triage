@@ -81,6 +81,14 @@ against the tag — and they cannot promise that no AV product will ever produce
 a false positive on a large PowerShell script that enumerates autoruns. They
 are a guarantee about behaviour, not about every vendor's heuristics.
 
+Nor do they cover what Windows does on its own behalf. When the collector
+checks an Authenticode signature, Windows' certificate code may fetch a
+revocation list or a trusted-root update over HTTP if its cache is cold. The
+collector opens no connection itself; this is the same request any signature
+check on the host makes, and it carries certificate addresses, not evidence.
+The containment test (W8) saw it once on a CI runner, from Microsoft and Akamai
+addresses on port 80; a rerun was clean.
+
 ## Verify it yourself
 
 ```bash
@@ -179,6 +187,14 @@ temp дахь binary-ийн Authenticode гарын үсгийг `Get-Authentico
 tag-тай нь тулгаж шалга. Мөн autorun жагсаадаг том PowerShell скрипт дээр
 ямар ч AV бүтээгдэхүүн хэзээ ч худал сэрэмжлүүлэг (false positive) өгөхгүй гэж амлах боломжгүй. Эдгээр нь зан
 төлөвийн баталгаа болохоос үйлдвэрлэгч бүрийн эвристикийн баталгаа биш.
+
+Мөн Windows өөрөө юу хийхийг хамрахгүй. Collector Authenticode гарын үсгийг
+шалгах үед cache хоосон бол Windows-ийн сертификатын код revocation list эсвэл
+итгэмжлэгдсэн root-ийн шинэчлэлтийг HTTP-ээр татаж магадгүй. Collector өөрөө
+ямар ч холболт нээдэггүй; энэ нь хост дээрх аливаа гарын үсгийн шалгалтын
+илгээдэг ижил хүсэлт бөгөөд нотолгоо биш, сертификатын хаяг агуулна.
+Containment тест (W8) үүнийг CI runner дээр нэг удаа, Microsoft болон Akamai-ийн
+хаягаас port 80-аар харсан; дахин ажиллуулахад цэвэр байв.
 
 ## Өөрөө шалгах
 

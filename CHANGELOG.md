@@ -26,6 +26,7 @@ Viewer fixes, no new detection. A review of 1.17.12 found that the attack-path l
 
 ### Documentation
 - **ANALYSIS (EN/MN)** describes the Show filter, the Start with position, the tactic names and the new gate.
+- **What Windows does on its own (README, AV-SAFETY, SECURITY-TESTING; EN/MN).** While this release was tested, the containment check (W8) saw port-80 connections to Microsoft and Akamai addresses on a CI runner once, and a rerun was clean. The collector opens no connection; Windows' certificate code may fetch a revocation list or a root update when a signature is checked with a cold cache. That is now said where the offline claim is made.
 - **Mongolian review:** "итгэлцэл" (trust) was corrected to confidence in ANALYSIS.mn; the imperative is plain throughout (nine "-аарай/-ээрэй" forms); case endings after English words made uniform ("finding-ууд", "run-ы").
 
 ## [1.17.12] — 2026-12-27

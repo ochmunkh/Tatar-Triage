@@ -24,7 +24,7 @@ When an endpoint shows signs of compromise you need to preserve evidence *quickl
 
 > Built for first responders and analysts who need triage logs **fast**, on-scene, with no dependencies.
 
-> **Nothing leaves the machine.** Tatar Triage makes no network calls, sends no telemetry and needs no account (AV-01). It runs as a standard user, changes nothing on the examined host and installs nothing (AV-07, AV-08); apart from short-lived scratch files that it removes, it writes only the evidence folder you point it at. What an EDR may still notice and how each claim is tested: [security model](docs/SECURITY-MODEL.md).
+> **Nothing leaves the machine.** Tatar Triage makes no network calls, sends no telemetry and needs no account (AV-01). It runs as a standard user, changes nothing on the examined host and installs nothing (AV-07, AV-08); apart from short-lived scratch files that it removes, it writes only the evidence folder you point it at. Windows itself may fetch a certificate revocation list while a file's signature is checked ([AV-safety](docs/AV-SAFETY.md#what-is-not-claimed)). What an EDR may still notice and how each claim is tested: [security model](docs/SECURITY-MODEL.md).
 
 <p align="center">
   <img src="docs/how-it-works.png" alt="How it works: collect, judge, explain" width="880">

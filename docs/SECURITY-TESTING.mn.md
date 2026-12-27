@@ -151,7 +151,11 @@ Linux-ийн багцыг эхэлж бичиж, засварын өмнө v1.7.
   дүрмээр цуглуулагчийн хостын гарах урсгалыг хааж, Windows Filtering Platform-ийн
   audit (event 5156/5157)-аас ямар нэг оролдлого байгаа эсэхийг уншина. W13-д elevated
   session хэрэгтэй, түүнгүй бол SKIPPED. Linux-ийн мэдэгдэл илүү хүчтэй хэвээр
-  (system call-ийн trace).
+  (system call-ийн trace). W8 нэг удаа CI runner дээр Microsoft болон Akamai-ийн
+  хаяг руу port 80-аар гарсан холболт харсан: гарын үсэг шалгах үед Windows
+  revocation list эсвэл root-ийн шинэчлэлт татсан бөгөөд үүнийг collector
+  удирддаггүй ([AV / EDR аюулгүй байдал](AV-SAFETY.md#юуг-мэдэгдээгүй-вэ)-ыг үз);
+  дахин ажиллуулахад цэвэр байв.
 - Signal боловсруулах тест (SIGTERM, SIGINT) зөвхөн Linux-д бий.
 - Fuzzing нь шинж чанарт суурилсан, хугацаагаар хязгаарлагдсан (CI-д тогтмол seed); coverage-д чиглэсэн кампанит ажил биш. Гуравдагч талын penetration test хийгдээгүй.
 - Viewer-ийн тест зөвхөн нэг browser engine (Chromium) дээр ажилладаг; Firefox, Safari-г тестлээгүй.

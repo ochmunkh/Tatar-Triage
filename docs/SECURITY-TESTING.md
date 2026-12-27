@@ -151,7 +151,10 @@ deliberately after collection.
   the collector host with a Windows Firewall rule and reads the Windows Filtering
   Platform audit (events 5156/5157) for any attempt. W13 needs an elevated
   session and is SKIPPED without one. The Linux claim remains the stronger one
-  (system-call trace).
+  (system-call trace). W8 once saw port-80 connections to Microsoft and Akamai
+  addresses on a CI runner: Windows fetching a revocation list or root update
+  while a signature was checked, which the collector does not control (see
+  [AV-safety](AV-SAFETY.md#what-is-not-claimed)); a rerun was clean.
 - Signal-handling tests (SIGTERM, SIGINT) exist for Linux only.
 - Fuzzing is property-based and time-boxed (fixed seed in CI); it is not a coverage-guided campaign. No third-party penetration test has been performed.
 - The viewer test runs in one browser engine (Chromium); Firefox and Safari are not tested.
