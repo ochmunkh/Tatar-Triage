@@ -22,6 +22,7 @@ Viewer fixes, no new detection. A review of 1.17.12 found that the attack-path l
 ### Tests
 - **`check_viewer.py`:** every module of both collectors must sit in one overview group and every technique they emit in one attack-path column, and no column may be called Defense evasion. Each rule was proven by breaking it.
 - **`tests/test-viewer.py`:** eleven new checks, among them that the line canvas is visible and has ink, that a node opens TTR-F-12 and not TTR-F-120, that a related usually-normal id opens its card and not the divider, and that each card shows exactly what it counts.
+- **`tests/test-viewer.py` waits for each file's own "Loaded" message** before checking it. It used to wait for any finding card, which could still be the previous file's, and one check failed in CI on that race; waits are polled from the test, because the page's policy rightly refuses the string evaluation Playwright's own wait uses.
 
 ### Documentation
 - **ANALYSIS (EN/MN)** describes the Show filter, the Start with position, the tactic names and the new gate.

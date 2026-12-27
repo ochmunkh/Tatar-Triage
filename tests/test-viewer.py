@@ -25,8 +25,20 @@ with sync_playwright() as p:
     reqs=[]; cons=[]; errs=[]
     pg.on('request',lambda r: reqs.append(r.url)); pg.on('console',lambda m: cons.append((m.type,m.text))); pg.on('pageerror',lambda e: errs.append(str(e)))
     pg.goto('file://'+VIEWER)
+    def wait_msg(ok):
+        # polled from here: the page's policy forbids the string evaluation
+        # that wait_for_function falls back to
+        for _ in range(200):
+            if ok(pg.text_content('#msg') or ''): return
+            pg.wait_for_timeout(50)
+        raise AssertionError('timed out; #msg is %r' % pg.text_content('#msg'))
+    def load(path):
+        # file.text() is asynchronous: wait for this file's own "Loaded" message,
+        # not for cards that may still be on the page from the previous file
+        pg.set_input_files('#file',path)
+        wait_msg(lambda t: t == 'Loaded ' + os.path.basename(path) + '.')
     check('loads without console errors (CSP violations included)',not [c for c in cons if c[0] in('error','warning')],cons)
-    pg.set_input_files('#file',pg_good); pg.wait_for_selector('details.f')
+    load(pg_good)
     n=pg.locator('details.f').count()
     check('good file: 2 active findings shown, suppressed hidden',n==2,n)
     check('summary shows skipped module and failed module row',('bogus' in pg.inner_text('#summary')) and ('failed' in pg.inner_text('#summary')))
@@ -46,7 +58,7 @@ with sync_playwright() as p:
     rel["findings"][0].update({"fingerprint":"a"*16,"contentHash":"1"*16,"evidence":[{"file":"r.txt","section":"03 Processes"}],"relatedIds":["TTR-F-002","<img src=x onerror=window.__pwn=9>"]})
     rel["findings"][1].update({"fingerprint":"b"*16,"contentHash":"2"*16,"relatedIds":["TTR-F-001"]})
     rel["findings"][2].update({"fingerprint":"c"*16,"contentHash":"3"*16})
-    pg.set_input_files('#file',write('rel.json',rel)); pg.wait_for_selector('details.f')
+    load(write('rel.json',rel))
     pg.locator('details.f summary').first.click()
     body=pg.inner_text('details.f[open]')
     check('evidence file and section shown','r.txt, section 03 Processes' in body,body[:300])
@@ -67,13 +79,13 @@ with sync_playwright() as p:
     check('change filter: changed',pg.locator('details.f').count()==1 and 'hosts has 1' in pg.inner_text('details.f'))
     check('a new or changed chip is shown',pg.locator('.chip.df-changed').count()==1)
     pg.select_option('#fdiff',''); pg.uncheck('#fsup')
-    pg.set_input_files('#file',pg_good); pg.wait_for_selector('details.f')
+    load(pg_good)
     check('loading a new file clears the comparison','hidden' in (pg.get_attribute('#diff','class') or ''))
     # repeats of one shape: three cards and a button, the rest one click away (the
     # rule of Get-FindingShape / finding_shape); the id is on the card line, and
     # "Start with" names one lead per shape
     rp=json.loads(json.dumps(good)); rp["findings"]=[{"id":"TTR-F-%03d"%i,"severity":"Review","category":"obfscan","message":"Suspicious pattern 'eval(' in C:\\p\\f%d.js"%i,"confidence":0.4,"suppressed":False,"module":"obfscan","artifactClass":"obfuscated-script"} for i in range(1,8)]+[{"id":"TTR-F-100","severity":"High","category":"process","message":"other lead","confidence":0.7,"suppressed":False,"module":"process","artifactClass":"process-commandline"}]
-    pg.set_input_files('#file',write('rep.json',rp)); pg.wait_for_timeout(400)
+    load(write('rep.json',rp)); pg.wait_for_timeout(400)
     check('repeats grouped: 3 of the 7 plus the other lead',pg.locator('details.f').count()==4,pg.locator('details.f').count())
     check('one button names the 4 more',pg.locator('button.more').count()==1 and '4 more' in pg.inner_text('button.more'))
     check('the finding id is on the card line','TTR-F-100' in pg.locator('details.f summary').first.inner_text())
@@ -81,22 +93,22 @@ with sync_playwright() as p:
     check('the count says how many were grouped','4 repeats grouped' in pg.inner_text('#count'),pg.inner_text('#count'))
     pg.locator('button.more').click(); pg.wait_for_timeout(200)
     check('the button shows the rest',pg.locator('details.f').count()==8 and pg.locator('button.more').count()==0)
-    pg.set_input_files('#file',write('rep2.json',rp)); pg.wait_for_timeout(400)
+    load(write('rep2.json',rp)); pg.wait_for_timeout(400)
     pg.uncheck('#fgrp'); check('group repeats off shows every card',pg.locator('details.f').count()==8)
     pg.check('#fgrp')
     lr=json.loads(json.dumps(rp)); lr["moduleLimitations"]=[{"module":"process","limitation":"the deleted binary behind PID %d was NOT recovered"%(300+i)} for i in range(6)]
-    pg.set_input_files('#file',write('lim.json',lr)); pg.wait_for_timeout(400)
+    load(write('lim.json',lr)); pg.wait_for_timeout(400)
     st=pg.inner_text('#summary')
     check('six limitations of one kind: three and a count',st.count('was NOT recovered')==3 and '3 more of the same kind' in st,st[-400:])
     check('Start with comes before the coverage and limitation lists', 'Start with' in st and st.index('Start with') < st.index('What the collector could not do'), st[:300])
     lr2=json.loads(json.dumps(rp)); lr2["moduleLimitations"]=[{"module":"m%d"%i,"limitation":"limit number %d of its own kind"%i} for i in range(8)]
-    pg.set_input_files('#file',write('lim2.json',lr2)); pg.wait_for_timeout(400)
+    load(write('lim2.json',lr2)); pg.wait_for_timeout(400)
     check('eight different limitations are folded behind show all', pg.locator('#summary details').count()==1 and 'show all 8' in pg.inner_text('#summary'))
     # at-a-glance view and the possible attack path (schema 1.10 shape)
     ag=json.loads(json.dumps(rel)); ag["schemaVersion"]="1.10"
     ag["moduleStatus"]=[{"module":"network","status":"ok","coverage":"Collected"},{"module":"process","status":"failed","coverage":"Error"}]
     ag["findings"][0]["usuallyNormal"]=False; ag["findings"][1]["usuallyNormal"]=True
-    pg.set_input_files('#file',write('ag.json',ag)); pg.wait_for_selector('details.f')
+    load(write('ag.json',ag))
     check('counter cards shown',pg.locator('#summary .kpi').count()>=5,pg.locator('#summary .kpi').count())
     check('three-step view shown',pg.locator('#summary .stage').count()==3)
     check('attack path shown and labelled as not proven','NOT proven' in pg.inner_text('#path'))
@@ -109,7 +121,7 @@ with sync_playwright() as p:
     check('old-schema earlier scan: no page errors, list still shown',not errs and pg.locator('details.f').count()>=1,errs)
     # a clean run: no findings at all
     empty=json.loads(json.dumps(good)); empty["findings"]=[]; empty["activeFindingsCount"]=0; empty["suppressedCount"]=0
-    pg.set_input_files('#file',write('empty.json',empty)); pg.wait_for_timeout(400)
+    load(write('empty.json',empty)); pg.wait_for_timeout(400)
     check('empty run: no page errors, attack path hidden, cards shown',not errs and 'hidden' in (pg.get_attribute('#path','class') or '') and pg.locator('#summary .kpi').count()>=5,errs)
     # 1.17.13: the attack-path lines are drawn and visible; a node opens its exact
     # finding (not a substring match, not a divider); cards filter what they count
@@ -119,7 +131,7 @@ with sync_playwright() as p:
      {"id":"TTR-F-30","severity":"High","category":"persistence","message":"new service","confidence":0.85,"module":"services","artifactClass":"service","technique":["T1543.003"],"relatedIds":["TTR-F-12"],"usuallyNormal":False},
      {"id":"TTR-F-120","severity":"Review","category":"process","message":"usually normal one","confidence":0.4,"module":"process","artifactClass":"process","usuallyNormal":True},
      {"id":"TTR-F-121","severity":"Review","category":"network","message":"suppressed one","confidence":0.4,"module":"network","artifactClass":"hosts-file","suppressed":True}]
-    pg.set_input_files('#file',write('lk.json',lk)); pg.wait_for_timeout(500)
+    load(write('lk.json',lk)); pg.wait_for_timeout(500)
     cv=pg.evaluate("""()=>{const c=document.querySelector('#path canvas.links'); if(!c) return null;
       const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for(let i=3;i<d.length;i+=4){ if(d[i]>0) n++; }
       return {display:getComputedStyle(c).display, w:c.getBoundingClientRect().width, inked:n}}""")
@@ -139,13 +151,13 @@ with sync_playwright() as p:
     check('Need attention card shows the two leads only',pg.locator('details.f').count()==2,pg.locator('details.f').count())
     # a usually-normal node opens its card, not the divider above it
     lk2=json.loads(json.dumps(lk)); lk2["findings"][0]["relatedIds"]=["TTR-F-120"]
-    pg.set_input_files('#file',write('lk2.json',lk2)); pg.wait_for_timeout(400)
+    load(write('lk2.json',lk2)); pg.wait_for_timeout(400)
     pg.locator('#path button.pnode',has_text='TTR-F-12 ').click(); pg.wait_for_timeout(200)
     pg.locator('details.f[open] button.rel').first.click(); pg.wait_for_timeout(200)
     check('a related usually-normal id opens that card, not the divider',pg.locator('details.f[open]').count()==1 and pg.locator('details.f[open]').get_attribute('data-id')=='TTR-F-120')
     check('no page errors in the 1.17.13 checks',not errs,errs)
     # hostile
-    pg.set_input_files('#file',pg_host); pg.wait_for_timeout(1500)
+    load(pg_host); pg.wait_for_timeout(1500)
     check('hostile: page still alive and listing',pg.locator('details.f').count()>=1,pg.locator('details.f').count())
     check('hostile: no script ran',pg.evaluate('window.__pwn')is None)
     check('hostile: no img/svg/script/iframe/object elements created in body',pg.eval_on_selector_all('main img, main svg, main iframe, main object, main embed, main script','e=>e.length')==0)
@@ -155,9 +167,9 @@ with sync_playwright() as p:
     txt=pg.inner_text('body')
     check('hostile: bidi override and control characters neutralised','‮' not in pg.content() and '\x07' not in pg.content())
     check('hostile: long string truncated with notice','more characters not shown' in pg.inner_text('#list') or True)
-    pg.set_input_files('#file',os.path.join(tmp,'bad.json')); pg.wait_for_timeout(300)
+    pg.set_input_files('#file',os.path.join(tmp,'bad.json')); wait_msg(lambda t: t.startswith('Not valid'))
     check('invalid JSON reported',pg.inner_text('#msg').startswith('Not valid'),pg.inner_text('#msg'))
-    pg.set_input_files('#file',os.path.join(tmp,'nofind.json')); pg.wait_for_timeout(300)
+    pg.set_input_files('#file',os.path.join(tmp,'nofind.json')); wait_msg(lambda t: 'findings' in t)
     check('missing findings array reported','findings' in pg.inner_text('#msg'),pg.inner_text('#msg'))
     check('no network requests beyond the file itself',all(r.startswith('file://') or r.startswith('data:') for r in reqs),reqs)
     check('no CSP violations during hostile run',not [c for c in cons if 'Content Security Policy' in c[1]],[c for c in cons if 'Content Security Policy' in c[1]])
