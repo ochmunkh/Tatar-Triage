@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-03Kev/zeXIknrnHmrxA3ebntVW1roF2f8SihSFZ5XVc='; style-src 'sha256-zAh5Q4YtsM6Tu2LBsZyjuBiqzs+pelK3EKgFBAPD1mk='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kQnrmcu6E8c7SRIoCYOYWo+lThPPyQnv4kXh7JW+I+I='; style-src 'sha256-zAh5Q4YtsM6Tu2LBsZyjuBiqzs+pelK3EKgFBAPD1mk='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -568,6 +568,8 @@ button.bar:hover .bn{color:var(--ac)}
     if (f.mod) { $('fmod').value = f.mod; }
     apply();
     $('controls').scrollIntoView();
+    var c = $('count');
+    if (c) { c.setAttribute('tabindex', '-1'); c.focus(); }
   }
   function kpi(box, cls, num, label, sub, f) {
     var c = el(f ? 'button' : 'div', 'kpi ' + cls);
@@ -673,8 +675,9 @@ button.bar:hover .bn{color:var(--ac)}
     if (ioc) { tag(tg, 't-ioc', 'IOC match ' + ioc, null); }
     s3.appendChild(tg);
 
-    pipe.appendChild(s1); pipe.appendChild(el('div', 'arrow'));
-    pipe.appendChild(s2); pipe.appendChild(el('div', 'arrow'));
+    function arrow() { var a = el('div', 'arrow'); a.setAttribute('aria-hidden', 'true'); return a; }
+    pipe.appendChild(s1); pipe.appendChild(arrow());
+    pipe.appendChild(s2); pipe.appendChild(arrow());
     pipe.appendChild(s3);
     p.appendChild(pipe);
   }
@@ -717,7 +720,7 @@ button.bar:hover .bn{color:var(--ac)}
     if (!pick.length) { p.classList.add('hidden'); return; }
     pick = pick.slice(0, 60);
     p.appendChild(el('h2', '', 'Possible attack path'));
-    p.appendChild(el('p', 'warn', 'Inferred from the findings alone and NOT proven: the strongest leads placed in ATT&CK tactic order, with a line where a correlation rule linked two of them. Times are the ones quoted in the evidence. Confirm each step before writing it up as what happened.'));
+    p.appendChild(el('p', 'warn', 'Inferred from the findings alone and NOT proven: the strongest leads placed in ATT&CK tactic order, with a line where a correlation rule linked two of them. Columns follow the ATT&CK matrix, not the clock: a later column may have happened first. Times are the ones quoted in the evidence. Confirm each step before writing it up as what happened.'));
     var cols = {}, byId = {}, order = [];
     pick.forEach(function (it) {
       var t = tacticOf(it);
@@ -1155,7 +1158,9 @@ button.bar:hover .bn{color:var(--ac)}
         df: ''
       };
       it.key = (it.sup ? 's' : (it.un ? 'u' : 'a')) + '|' + it.sev + '|' + s(f.category, 60) + '|' + shape(typeof f.message === 'string' ? f.message : s(f.message, 600));
-      it.hay = (it.msg + ' ' + it.detail + ' ' + it.cls + ' ' + it.mod + ' ' + s(f.id, 40) + ' ' + (Array.isArray(f.paths) ? f.paths.map(function (p) { return s(p, 400); }).join(' ') : '')).toLowerCase();
+      it.hay = (it.msg + ' ' + it.detail + ' ' + it.cls + ' ' + it.mod + ' ' + s(f.id, 40) + ' ' + s(f.recommendation, 600) + ' ' + s(f.iocIndicator, 400) + ' ' + s(f.fingerprint, 40) + ' ' +
+        (Array.isArray(f.technique) ? f.technique.map(function (t) { return s(t, 20); }).join(' ') : '') + ' ' +
+        (Array.isArray(f.evidence) ? f.evidence.map(function (e) { return e && typeof e === 'object' ? s(e.file, 200) + ' ' + s(e.section, 200) : ''; }).join(' ') : '') + ' ' + (Array.isArray(f.paths) ? f.paths.map(function (p) { return s(p, 400); }).join(' ') : '')).toLowerCase();
       return it;
     });
     state.items.sort(function (a, b) {

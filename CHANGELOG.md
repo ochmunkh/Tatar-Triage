@@ -6,8 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.12] — 2026-12-27
+
+Viewer and documentation only, no new detection: an at-a-glance view and a possible attack path in the viewer, its comparison fixed and tested in CI, and the Mongolian pages completed and reviewed.
+
 ### Added
 - **Viewer: an at-a-glance view and a possible attack path.** Above the run details the viewer now shows counter cards (need attention, High, Review, usually normal, suppressed, modules that hit a limit), a three-step view (what was looked at, where the findings came from, what needs you), a severity ring and the findings that need attention by module; cards, tags and bars filter the list. A new panel places the strongest leads (High, IOC, correlated) in ATT&CK tactic order and joins the ones a correlation rule linked; it is labelled as inferred and not proven, and opens each finding in the list. Same single file, no network access, the policy hash resealed; `check_viewer` and `test-viewer` pass.
+
+### Changed
+- **Viewer search** also covers the recommendation, ATT&CK techniques, the IOC indicator, the evidence file and section, and the fingerprint. The attack-path note says that its columns follow the ATT&CK matrix, not the clock. Keyboard focus moves to the list after a card or tag filters it, and the step arrows are hidden from screen readers.
+
+### Tests
+- **`tests/test-viewer.py` runs in CI** (Docs parity job, Playwright pinned). Seven new checks: the counter cards and three-step view, the attack path and its label, a card filtering the list, search over the recommendation, comparison with an earlier scan of the old schema, and a run with no findings.
 
 ### Fixed
 - **Viewer: "Compare with an earlier scan" showed its result out of sight.** The comparison panel sat below the run summary and the only sign of success was a short line by the button, so it looked as if nothing had happened. The page now scrolls to the comparison, the message gives the counts (new, changed, unchanged, gone), the button says which file to pick (the `summary.json` or `findings.json` of an earlier run on the same host), the page header explains the two steps, and picking the same scan twice is called out.
@@ -15,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 ### Documentation
 - **Comparison, coverage, security testing and validation in Mongolian.** Each has a `.mn.md` twin held to an exact mirror by `check_readme_parity.py --pairs`; the Mongolian pages now link to each other instead of to the English ones. RI-05 also checks the results heading of `SECURITY-TESTING.mn.md`, with a mutation in `tests/test-release-integrity.py`.
 - **Mongolian language review.** README.mn, linux/README.mn and every `docs/*.mn.md` were read for grammar, spelling and wording: broken sentences rewritten, calques replaced, one term per concept and one form of address throughout. The README states the question the tool answers and notes that its screenshots are English because the tool's output is.
+- **README: the note on Mongolian coverage was out of date.** It still listed eight documents as English only; every operator-facing page is now in both languages.
+- **AV-SAFETY: the Mongolian half reviewed** with the same grammar and wording rules as the `.mn.md` pages.
 - **THREATS and VALIDATION tidied (both languages).** THREATS says plainly that Active Directory itself is not examined; VALIDATION's closing note names the next host worth measuring: one that was really intruded.
 
 ## [1.17.11] — 2026-12-23

@@ -24,7 +24,7 @@ script бөгөөд web application биш; ASVS болон Top 10-ийн зөв
 | Fuzz (Linux) | `python3 tests/fuzz.py [--iterations N]` | 1 минутаас бага |
 | Fuzz (Windows) | `pwsh -File tests/Test-Fuzz.ps1` | 1 минутаас бага |
 | Containment (Windows) | `tests\Test-Containment.ps1` elevated session-д; бусад үед SKIP | 3 минут орчим |
-| Viewer | `python tests/test-viewer.py` (Playwright, CI-д байхгүй) болон `python .github/scripts/check_viewer.py` | секунд |
+| Viewer | `python tests/test-viewer.py tools/viewer.html` (Playwright, CI-д: хорлонтой, хуучин schema-тай, хоосон файл) болон `python .github/scripts/check_viewer.py` | секунд |
 | Repo-ийн gate | CI-ийн жобууд: docs parity, contract parity, README parity, AV safety, viewer, schema validation, PSScriptAnalyzer, shellcheck | CI |
 | Release-ийн бүрэн бүтэн байдал | `python3 .github/scripts/check_release_integrity.py` болон түүний нотолгоо `python3 tests/test-release-integrity.py` (18 зүйлийг нэг нэгээр нь эвдэж, gate тус бүрийг барихыг шаарддаг) | секунд |
 
@@ -154,7 +154,7 @@ Linux-ийн багцыг эхэлж бичиж, засварын өмнө v1.7.
   (system call-ийн trace).
 - Signal боловсруулах тест (SIGTERM, SIGINT) зөвхөн Linux-д бий.
 - Fuzzing нь шинж чанарт суурилсан, хугацаагаар хязгаарлагдсан (CI-д тогтмол seed); coverage-д чиглэсэн кампанит ажил биш. Гуравдагч талын penetration test хийгдээгүй.
-- Viewer-ийн тестэд browser хэрэгтэй бөгөөд CI-д биш, гараар ажиллуулдаг.
+- Viewer-ийн тест зөвхөн нэг browser engine (Chromium) дээр ажилладаг; Firefox, Safari-г тестлээгүй.
 - Бодит хост дээрх баталгаажуулалт тусдаа алхам бөгөөд `docs/VALIDATION.mn.md`
   болон `docs/TESTED.mn.md`-д бүртгэгдсэн.
 - Үр дүн тест ажилласан машиныг тодорхойлно; өөр Windows build эсвэл

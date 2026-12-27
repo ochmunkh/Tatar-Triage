@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.17.11-blue" alt="v1.17.11">
+  <img src="https://img.shields.io/badge/version-1.17.12-blue" alt="v1.17.12">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -58,7 +58,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Анхны triage
 
-Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хамгийн хүчтэйгээсээ эхлэн жагсагдана. Тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтай. Төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.mn.md](docs/VALIDATION.mn.md)-ийн Windows Sandbox lab дээрх 1.17.11-ийн бодит run, тэнд stand-in-уудыг зориуд суулгасан. Хэрэгслийн гаралт (summary, тайлан, viewer) англи хэлээр байдаг тул зураг ч англиар байна:
+Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хамгийн хүчтэйгээсээ эхлэн жагсагдана. Тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтай. Төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.mn.md](docs/VALIDATION.mn.md)-ийн Windows Sandbox lab дээрх 1.17.12-ийн бодит run, тэнд stand-in-уудыг зориуд суулгасан. Хэрэгслийн гаралт (summary, тайлан, viewer) англи хэлээр байдаг тул зураг ч англиар байна:
 
 <p align="center">
   <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">
@@ -101,7 +101,7 @@ Tatar Triage нь бүрэн цуглуулагч эсвэл олон хосты
 | Хэмжилт | Үр дүн |
 |---|---|
 | Commit бүрт автомат тест | 89 тест script. Windows contract 238, Linux contract 50; аюулгүй байдлын тест 66 (Linux) ба 50 (Windows); бүгд амжилттай |
-| Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9, 1.17.10, 1.17.11 дээр 56 stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга |
+| Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9-өөс 1.17.12 хүртэлх хувилбар дээр 56 stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга |
 | Atomic Red Team, Windows, 60 тест (1.17.0) | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест (1.17.0) | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |
 | Нийтэд нээлттэй халдлагын event log, EVTX-ATTACK-SAMPLES (1.17.9) | 278 файл: 192 нь Sysmon, Tatar уншдаггүй; уншдаг 86-аас 28 нь finding гаргасан. Олдсон 2 цоорхой (зөвхөн `cmd.exe`-тэй service, script block-ийг текст тэмдгээр шалгаагүй) засагдсан |

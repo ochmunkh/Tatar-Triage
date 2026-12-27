@@ -92,6 +92,25 @@ with sync_playwright() as p:
     lr2=json.loads(json.dumps(rp)); lr2["moduleLimitations"]=[{"module":"m%d"%i,"limitation":"limit number %d of its own kind"%i} for i in range(8)]
     pg.set_input_files('#file',write('lim2.json',lr2)); pg.wait_for_timeout(400)
     check('eight different limitations are folded behind show all', pg.locator('#summary details').count()==1 and 'show all 8' in pg.inner_text('#summary'))
+    # at-a-glance view and the possible attack path (schema 1.10 shape)
+    ag=json.loads(json.dumps(rel)); ag["schemaVersion"]="1.10"
+    ag["moduleStatus"]=[{"module":"network","status":"ok","coverage":"Collected"},{"module":"process","status":"failed","coverage":"Error"}]
+    ag["findings"][0]["usuallyNormal"]=False; ag["findings"][1]["usuallyNormal"]=True
+    pg.set_input_files('#file',write('ag.json',ag)); pg.wait_for_selector('details.f')
+    check('counter cards shown',pg.locator('#summary .kpi').count()>=5,pg.locator('#summary .kpi').count())
+    check('three-step view shown',pg.locator('#summary .stage').count()==3)
+    check('attack path shown and labelled as not proven','NOT proven' in pg.inner_text('#path'))
+    pg.locator('button.kpi.k-hi').click(); pg.wait_for_timeout(200)
+    check('High card filters the list',pg.input_value('#fsev')=='High' and pg.locator('details.f').count()==1,pg.locator('details.f').count())
+    pg.select_option('#fsev','')
+    pg.fill('#q','hash it first'); check('search covers the recommendation',pg.locator('details.f').count()==1,pg.locator('details.f').count()); pg.fill('#q','')
+    # an earlier scan of the old schema (no fingerprints) is compared without breaking the page
+    pg.set_input_files('#base',pg_good); pg.wait_for_selector('#diff:not(.hidden)')
+    check('old-schema earlier scan: no page errors, list still shown',not errs and pg.locator('details.f').count()>=1,errs)
+    # a clean run: no findings at all
+    empty=json.loads(json.dumps(good)); empty["findings"]=[]; empty["activeFindingsCount"]=0; empty["suppressedCount"]=0
+    pg.set_input_files('#file',write('empty.json',empty)); pg.wait_for_timeout(400)
+    check('empty run: no page errors, attack path hidden, cards shown',not errs and 'hidden' in (pg.get_attribute('#path','class') or '') and pg.locator('#summary .kpi').count()>=5,errs)
     # hostile
     pg.set_input_files('#file',pg_host); pg.wait_for_timeout(1500)
     check('hostile: page still alive and listing',pg.locator('details.f').count()>=1,pg.locator('details.f').count())

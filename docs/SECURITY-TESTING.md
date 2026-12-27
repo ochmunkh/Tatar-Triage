@@ -24,7 +24,7 @@ for a local collector are listed, and each is matched to a concrete test.
 | Fuzz (Linux) | `python3 tests/fuzz.py [--iterations N]` | under 1 min |
 | Fuzz (Windows) | `pwsh -File tests/Test-Fuzz.ps1` | under 1 min |
 | Containment (Windows) | `tests\Test-Containment.ps1` in an elevated session; SKIP otherwise | about 3 min |
-| Viewer | `python tests/test-viewer.py` (Playwright, not in CI) and `python .github/scripts/check_viewer.py` | seconds |
+| Viewer | `python tests/test-viewer.py tools/viewer.html` (Playwright, in CI: hostile, old-schema and empty files) and `python .github/scripts/check_viewer.py` | seconds |
 | Repo gates | the CI jobs: docs parity, contract parity, README parity, AV safety, viewer, schema validation, PSScriptAnalyzer, shellcheck | CI |
 | Release integrity | `python3 .github/scripts/check_release_integrity.py` and its proof, `python3 tests/test-release-integrity.py` (breaks 18 things one at a time and requires the gate to catch each) | seconds |
 
@@ -154,7 +154,7 @@ deliberately after collection.
   (system-call trace).
 - Signal-handling tests (SIGTERM, SIGINT) exist for Linux only.
 - Fuzzing is property-based and time-boxed (fixed seed in CI); it is not a coverage-guided campaign. No third-party penetration test has been performed.
-- The viewer test needs a browser and is run by hand, not in CI.
+- The viewer test runs in one browser engine (Chromium); Firefox and Safari are not tested.
 - Real-host validation is a separate step, recorded in `docs/VALIDATION.md`
   and `docs/TESTED.md`.
 - Results describe the machine the tests ran on; a different Windows build or
