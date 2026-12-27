@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7MGyvsg5yM+2aJNyMGQ5zNqIt/qGAZDIWct0k3hxhRY='; style-src 'sha256-V71x1rX6R2gkPnhy2oQ/lz8zZB7GVOj5mtmve/PvJ98='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JvG8E5hRtySLpCVRRsOY1/j3mzdLRbBW23S8hCyYTZQ='; style-src 'sha256-V71x1rX6R2gkPnhy2oQ/lz8zZB7GVOj5mtmve/PvJ98='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -65,14 +65,14 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
 <body>
 <header class="top">
   <h1>TATAR findings viewer</h1>
-  <p class="note">Open <code>summary.json</code> or <code>findings.json</code> from a collection. The file is read in this page only: this page has no network access (see the policy in its header) and nothing is uploaded. Findings are leads, not verdicts.</p>
+  <p class="note">Open <code>summary.json</code> or <code>findings.json</code> from a collection. The file is read in this page only: this page has no network access (see the policy in its header) and nothing is uploaded. Findings are leads, not verdicts. To see what changed on a host, open its newest scan first, then use <b>Compare with an earlier scan</b> and pick the <code>summary.json</code> or <code>findings.json</code> of an earlier run on the same host.</p>
 </header>
 <main>
   <section id="drop" class="drop" tabindex="0">
     <label for="file" class="btn">Choose a file</label>
     <input id="file" type="file" accept=".json,application/json" class="hidden">
     <span class="muted">or drop it here</span>
-    <label for="base" id="baseLbl" class="btn btn2 hidden">Compare with an earlier scan</label>
+    <label for="base" id="baseLbl" class="btn btn2 hidden" title="Choose summary.json or findings.json from an earlier run on the same host">Compare with an earlier scan</label>
     <input id="base" type="file" accept=".json,application/json" class="hidden">
     <p id="msg" class="msg" role="status"></p>
   </section>
@@ -875,6 +875,8 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
     p.classList.remove('hidden');
     fillSelect($('fdiff'), 'any', ['new', 'changed', 'unchanged']);
     $('fdiffLbl').classList.remove('hidden');
+    n.gone = gone.length;
+    return n;
   }
 
   function showId(id) {
@@ -909,9 +911,12 @@ button.rel{background:none;border:1px solid var(--bd);color:var(--ac);border-rad
       try { doc = JSON.parse(text); } catch (e) { throw new Error('The earlier scan is not valid JSON.'); }
       if (!doc || !Array.isArray(doc.findings)) { throw new Error('The earlier scan has no "findings" array.'); }
       state.base = doc;
-      computeDiff();
+      var n = computeDiff();
       apply();
-      setMsg('Compared with ' + s(file.name, 120) + '.', false);
+      var same = n && !n['new'] && !n.changed && !n.gone && s(doc.started, 60) !== '' && s(doc.started, 60) === s(state.doc.started, 60);
+      setMsg(same ? 'Compared with ' + s(file.name, 120) + ': this is the same scan, so nothing changed. Pick the file of an earlier run.'
+                  : 'Compared with ' + s(file.name, 120) + ': ' + n['new'] + ' new, ' + n.changed + ' changed, ' + n.unchanged + ' unchanged, ' + n.gone + ' gone. Details below.', same);
+      $('diff').scrollIntoView();
     }).catch(function (e) {
       setMsg(s(e && e.message ? e.message : 'Could not open the file.', 200), true);
     });
