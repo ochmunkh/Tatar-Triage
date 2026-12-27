@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xzJwkGiZpT1Gi4kvwFSFVjFrOBrbZqOcpR5CNHiN9Qk='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4aribxmA2wYOyqXyPkdyT/+s9uRCV7jZo+UNytzZWcU='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -148,7 +148,6 @@ button.bar:hover .bn{color:var(--ac)}
     <label>Class <select id="fcls"></select></label>
     <label>Show <select id="fshow"></select></label>
     <label id="fdiffLbl" class="hidden">Change <select id="fdiff"></select></label>
-    <label class="check"><input id="fsup" type="checkbox"> show suppressed</label>
     <label class="check"><input id="fgrp" type="checkbox" checked> group repeats</label>
     <span id="count" class="muted"></span>
   </section>
@@ -557,7 +556,6 @@ button.bar:hover .bn{color:var(--ac)}
   function filterTo(f) {
     FILTERS.forEach(function (x) { $(x).value = ''; });
     state.pin = '';
-    $('fsup').checked = false;
     if (f.sev) { $('fsev').value = f.sev; }
     if (f.conf) { $('fconf').value = f.conf; }
     if (f.mod) { $('fmod').value = f.mod; }
@@ -1063,7 +1061,7 @@ button.bar:hover .bn{color:var(--ac)}
   function apply() {
     var q = $('q').value.toLowerCase();
     var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, fd = $('fdiff').value, fw = $('fshow').value, grp = $('fgrp').checked;
-    var showSup = $('fsup').checked || fw === 'sup' || !!state.pin;
+    var showSup = fw === 'sup' || fw === 'all' || !!state.pin;
     var list = $('list');
     list.textContent = '';
     var shown = 0, hiddenSup = 0, folded = 0;
@@ -1184,12 +1182,11 @@ button.bar:hover .bn{color:var(--ac)}
     state.open = {};
     fillSelect($('fsev'), 'any', ['High', 'Review']);
     fillSelect($('fconf'), 'any', ['IOC', 'Correlated', 'High', 'Review']);
-    fillSelect($('fshow'), 'all but suppressed', [['att', 'need attention'], ['un', 'usually normal'], ['sup', 'suppressed']]);
+    fillSelect($('fshow'), 'all but suppressed', [['att', 'need attention'], ['un', 'usually normal'], ['sup', 'suppressed'], ['all', 'everything']]);
     state.pin = '';
     fillSelect($('fmod'), 'any', uniq(state.items.map(function (i) { return i.mod; })));
     fillSelect($('fcls'), 'any', uniq(state.items.map(function (i) { return i.cls; })));
     $('q').value = '';
-    $('fsup').checked = false;
     $('fgrp').checked = true;
     state.base = null;
     computeDiff();
@@ -1285,6 +1282,7 @@ button.bar:hover .bn{color:var(--ac)}
       try { doc = JSON.parse(text); } catch (e) { throw new Error('The earlier scan is not valid JSON.'); }
       if (!doc || !Array.isArray(doc.findings)) { throw new Error('The earlier scan has no "findings" array.'); }
       state.base = doc;
+      state.pin = '';
       var n = computeDiff();
       apply();
       var same = n && !n['new'] && !n.changed && !n.gone && s(doc.started, 60) !== '' && s(doc.started, 60) === s(state.doc.started, 60);
@@ -1303,7 +1301,7 @@ button.bar:hover .bn{color:var(--ac)}
   ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
   drop.addEventListener('drop', function (e) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
   function onFilter() { state.pin = ''; apply(); }
-  FILTERS.concat(['fsup', 'fgrp']).forEach(function (id) { $(id).addEventListener('input', onFilter); $(id).addEventListener('change', onFilter); });
+  FILTERS.concat(['fgrp']).forEach(function (id) { $(id).addEventListener('input', onFilter); $(id).addEventListener('change', onFilter); });
   // A file dropped anywhere on the page is opened, not navigated to.
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
   window.addEventListener('drop', function (e) { e.preventDefault(); if (!drop.contains(e.target)) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); } });

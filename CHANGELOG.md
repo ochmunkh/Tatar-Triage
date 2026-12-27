@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.14] — 2026-12-27
+
+Viewer fixes from a review of 1.17.13, no new detection.
+
+### Fixed
+- **Viewer: one control for suppressed findings.** The *show suppressed* box and the **Show** filter contradicted each other (with *need attention* chosen, the box let suppressed findings past one test and the next one dropped them), and a card press cleared the box without saying so. The box is gone; **Show** now also offers *everything*, the default stays *all but suppressed*.
+- **Viewer: a comparison loaded after opening a node showed only that node.** Loading an earlier scan now clears the opened finding, so the whole list comes back with its *new* and *changed* marks.
+- **AV-SAFETY: the Монгол link skipped the Mongolian introduction.** It pointed at the claims table; it now opens the Mongolian half from its first line, and README.mn links there too.
+
+### Tests
+- **`tests/test-viewer.py`:** a comparison after a node lists every finding again, and Show is the only control for suppressed findings.
+
 ## [1.17.13] — 2026-12-27
 
 Viewer fixes, no new detection. A review of 1.17.12 found that the attack-path lines were never shown and that a node could open the wrong finding; both are fixed and now tested, with a gate that keeps the viewer's module groups and ATT&CK columns in step with the collectors.

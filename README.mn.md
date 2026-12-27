@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.17.13-blue" alt="v1.17.13">
+  <img src="https://img.shields.io/badge/version-1.17.14-blue" alt="v1.17.14">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -75,7 +75,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 - **Windows 33 / Linux 18 модуль**, RFC 3227 volatility-ийн дарааллаар, нэг output contract (`schemaVersion 1.10`)-той. Summary нь анхаарах зүйлсийг эхэнд, цэвэр машинд ихэвчлэн гардаг зүйлсийг тусдаа бүлэгт (нуухгүй, хадгална), цагтай finding-уудыг UTC дарааллаар харуулж, юуг шалгаж чадаагүй, яагаад гэдгээр төгсдөг тул хоосон хэсгийг цэвэр хост гэж андуурахгүй ([Гаралт](docs/OUTPUT.mn.md)).
 - **Цаг биш, минут.** Туршсан Linux систем дээр бүтэн ажиллуулалт 10 секундээс 1 минут, Windows дээр 25 секундээс 3.5 минут үргэлжилсэн, хамгийн удаан нь том төслийн хавтастай хөгжүүлэгчийн машин; `-Quick` хэдхэн секунд ([туршсан орчин](docs/TESTED.mn.md)).
 - **Read-only-first.** Хүнд, эсвэл хост дээр өөрчлөлт хийж болзошгүй үйлдлүүд (memory dump, hive save, бүтэн EVTX) анхдагчаар унтраалттай. Нууц үг задлахгүй, тайлахгүй.
-- **Энгийн хэрэглэгч, offline, AV-ийг тойрохгүй.** Сүлжээний дуудлага, обфускаци, AV/AMSI bypass үгүй, тус бүрийг CI gate шалгадаг. EDR-д мэдрэгдэж болох үйлдлүүд (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) таныг асуугаагүй цагт унтраалттай. Gate нь script юу хийдгийг баталдаг; аюулгүй байдлын бүтээгдэхүүн бүр үүнийг хэрхэн үнэлэхийг баталдаггүй. [Ажиллаж буй хост дээр юу хийдэг, юу хийдэггүй](docs/AV-SAFETY.md#мэдэгдлүүд).
+- **Энгийн хэрэглэгч, offline, AV-ийг тойрохгүй.** Сүлжээний дуудлага, обфускаци, AV/AMSI bypass үгүй, тус бүрийг CI gate шалгадаг. EDR-д мэдрэгдэж болох үйлдлүүд (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) таныг асуугаагүй цагт унтраалттай. Gate нь script юу хийдгийг баталдаг; аюулгүй байдлын бүтээгдэхүүн бүр үүнийг хэрхэн үнэлэхийг баталдаггүй. [Ажиллаж буй хост дээр юу хийдэг, юу хийдэггүй](docs/AV-SAFETY.md#монгол).
 - **Баталгаажуулж болох нотолгоо.** Файл бүрийн SHA-256 manifest, chain of custody, release attestation. Эдгээр нь цуглуулсны дараа файл өөрчлөгдөөгүйг харуулна, цуглуулалт бүрэн байсныг биш: үүний тулд "шалгаж чадаагүй" хэсэг бий.
 - **Тогтвортой дугаартай finding.** Finding бүр тогтвортой `fingerprint`-тэй тул нэг хостын хоёр scan-ийг харьцуулж болно (доорх хэрэгслүүд).
 
