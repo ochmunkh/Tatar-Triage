@@ -15,7 +15,11 @@ rather than trusted:
     plain ASCII with LF line endings (no hidden or bidirectional characters);
   * guidance exists for every artifactClass the collectors can emit, and for
     nothing else, with no link in any entry;
-  * the file mentions none of the words the repository must never contain.
+  * the file mentions none of the words the repository must never contain;
+  * every module of both collectors sits in exactly one group of the overview,
+    and every technique a collector can emit sits in one column of the attack
+    path, so a renamed module or a new technique cannot fall silently into
+    "Other".
 
 `--seal` rewrites the policy hashes after a deliberate edit of the script or
 the style; it changes nothing else. Usage:  check_viewer.py [--seal] [path]
@@ -45,6 +49,33 @@ def classes():
     m2 = re.search(r'^ARTIFACT_CLASSES="([^"]+)"', sh, re.M)
     lin = set(m2.group(1).split()) if m2 else set()
     return win, lin
+
+def collector_modules():
+    ps1 = (ROOT / "Tatar.ps1").read_text(encoding="utf-8")
+    sh = (ROOT / "linux" / "tatar-linux.sh").read_text(encoding="utf-8")
+    blk = ps1[ps1.find("$script:Collectors = [ordered]@{"):]
+    blk = blk[:blk.find("\n}")]
+    win = set(re.findall(r"^\s{4}([a-z][a-z0-9]*)\s*=\s*\$\{function:", blk, re.M))
+    m = re.search(r'^MOD_NAMES="([^"]+)"', sh, re.M)
+    lin = set(m.group(1).split()) if m else set()
+    return win, lin
+
+def emitted_techniques():
+    ps1 = (ROOT / "Tatar.ps1").read_text(encoding="utf-8")
+    sh = (ROOT / "linux" / "tatar-linux.sh").read_text(encoding="utf-8")
+    out = set()
+    for text, start in ((ps1, "function Get-Technique"), (sh, "map_technique() {"), (sh, "ioc_technique() {")):
+        i = text.find(start)
+        if i < 0: fail("could not find %s to read the emitted techniques" % start); continue
+        j = text.find("\n}", i)
+        out.update(t.split(".")[0] for t in re.findall(r"\bT\d{4}(?:\.\d{3})?\b", text[i:j]))
+    return out
+
+def table(js, name):
+    m = re.search(r"var %s = \[(.*?)\n  \];" % name, js, re.S)
+    if not m: fail("could not read %s from the viewer script" % name); return []
+    rows = re.findall(r"\[\s*'([^']+)',\s*\[([^\]]*)\]\s*\]", m.group(1))
+    return [(r[0], re.findall(r"'([^']+)'", r[1])) for r in rows]
 
 def main(argv):
     seal = "--seal" in argv
@@ -94,6 +125,24 @@ def main(argv):
         if re.search(pat, markup, re.I): fail("markup has a(n) " + what)
     if re.search(r"https?://", css): fail("style references a URL")
     if "url(" in css.replace("url(data:", ""): fail("style uses url()")
+
+    win_m, lin_m = collector_modules()
+    groups = table(js, "GROUPS")
+    placed = [m for _, ms in groups for m in ms]
+    dup = sorted({m for m in placed if placed.count(m) > 1})
+    if dup: fail("overview groups name a module twice: %s" % dup)
+    if not win_m or not lin_m: fail("could not read the module registries")
+    elif set(placed) != win_m | lin_m:
+        fail("overview groups and the collectors' modules differ. Not grouped: %s. Not a module: %s" % (sorted((win_m | lin_m) - set(placed)), sorted(set(placed) - (win_m | lin_m))))
+    tactics = table(js, "TACTICS")
+    cols = [t for _, ts in tactics for t in ts]
+    dup = sorted({t for t in cols if cols.count(t) > 1})
+    if dup: fail("attack-path columns name a technique twice: %s" % dup)
+    bad = [t for t in cols if not re.fullmatch(r"T\d{4}", t)]
+    if bad: fail("attack-path columns hold ids that are not base techniques: %s" % bad)
+    em = emitted_techniques()
+    if em and not em <= set(cols): fail("techniques a collector emits have no attack-path column: %s" % sorted(em - set(cols)))
+    if any(n.lower().startswith("defense evasion") for n, _ in tactics): fail("ATT&CK v20.1 has no Defense Evasion tactic (Stealth / Defense Impairment)")
 
     try: g = json.loads(data[0])
     except Exception as e: fail("guidance is not valid JSON: %s" % e); return report()

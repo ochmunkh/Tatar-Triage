@@ -111,6 +111,39 @@ with sync_playwright() as p:
     empty=json.loads(json.dumps(good)); empty["findings"]=[]; empty["activeFindingsCount"]=0; empty["suppressedCount"]=0
     pg.set_input_files('#file',write('empty.json',empty)); pg.wait_for_timeout(400)
     check('empty run: no page errors, attack path hidden, cards shown',not errs and 'hidden' in (pg.get_attribute('#path','class') or '') and pg.locator('#summary .kpi').count()>=5,errs)
+    # 1.17.13: the attack-path lines are drawn and visible; a node opens its exact
+    # finding (not a substring match, not a divider); cards filter what they count
+    lk=json.loads(json.dumps(good)); lk["schemaVersion"]="1.10"
+    lk["findings"]=[
+     {"id":"TTR-F-12","severity":"High","category":"eventlogs","message":"log cleared","confidence":0.7,"module":"eventlogs","artifactClass":"log-cleared","technique":["T1685.005"],"relatedIds":["TTR-F-30"],"usuallyNormal":False},
+     {"id":"TTR-F-30","severity":"High","category":"persistence","message":"new service","confidence":0.85,"module":"services","artifactClass":"service","technique":["T1543.003"],"relatedIds":["TTR-F-12"],"usuallyNormal":False},
+     {"id":"TTR-F-120","severity":"Review","category":"process","message":"usually normal one","confidence":0.4,"module":"process","artifactClass":"process","usuallyNormal":True},
+     {"id":"TTR-F-121","severity":"Review","category":"network","message":"suppressed one","confidence":0.4,"module":"network","artifactClass":"hosts-file","suppressed":True}]
+    pg.set_input_files('#file',write('lk.json',lk)); pg.wait_for_timeout(500)
+    cv=pg.evaluate("""()=>{const c=document.querySelector('#path canvas.links'); if(!c) return null;
+      const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for(let i=3;i<d.length;i+=4){ if(d[i]>0) n++; }
+      return {display:getComputedStyle(c).display, w:c.getBoundingClientRect().width, inked:n}}""")
+    check('attack-path line canvas is visible and has ink',cv is not None and cv['display']!='none' and cv['w']>0 and cv['inked']>50,cv)
+    check('log clearing sits under Stealth / Defense impairment','Stealth / Defense impairment' in pg.text_content('#path') and 'Defense evasion' not in pg.text_content('#path'))
+    check('Start with is the first thing in the summary',pg.evaluate("document.querySelector('#summary').firstElementChild.className")=='start')
+    pg.locator('#summary .start button.rel',has_text='TTR-F-12 High').click(); pg.wait_for_timeout(200)
+    check('a Start with button opens its exact finding, not TTR-F-120',pg.locator('details.f').count()==1 and pg.locator('details.f[open]').get_attribute('data-id')=='TTR-F-12',pg.locator('details.f').count())
+    pg.select_option('#fsev',''); pg.wait_for_timeout(100)
+    check('changing a filter shows the list again',pg.locator('details.f').count()==3,pg.locator('details.f').count())
+    pg.evaluate("[...document.querySelectorAll('#list details.f')].find(d=>d.dataset.id=='TTR-F-120').open=true")
+    pg.locator('button.kpi.k-un').click(); pg.wait_for_timeout(200)
+    check('Usually normal card shows only the usually normal one',pg.locator('details.f').count()==1 and pg.locator('details.f').first.get_attribute('data-id')=='TTR-F-120',pg.locator('details.f').count())
+    pg.locator('button.kpi.k-sup').click(); pg.wait_for_timeout(200)
+    check('Suppressed card shows only the suppressed one',pg.locator('details.f').count()==1 and pg.locator('details.f').first.get_attribute('data-id')=='TTR-F-121',pg.locator('details.f').count())
+    pg.locator('button.kpi.k-att').click(); pg.wait_for_timeout(200)
+    check('Need attention card shows the two leads only',pg.locator('details.f').count()==2,pg.locator('details.f').count())
+    # a usually-normal node opens its card, not the divider above it
+    lk2=json.loads(json.dumps(lk)); lk2["findings"][0]["relatedIds"]=["TTR-F-120"]
+    pg.set_input_files('#file',write('lk2.json',lk2)); pg.wait_for_timeout(400)
+    pg.locator('#path button.pnode',has_text='TTR-F-12 ').click(); pg.wait_for_timeout(200)
+    pg.locator('details.f[open] button.rel').first.click(); pg.wait_for_timeout(200)
+    check('a related usually-normal id opens that card, not the divider',pg.locator('details.f[open]').count()==1 and pg.locator('details.f[open]').get_attribute('data-id')=='TTR-F-120')
+    check('no page errors in the 1.17.13 checks',not errs,errs)
     # hostile
     pg.set_input_files('#file',pg_host); pg.wait_for_timeout(1500)
     check('hostile: page still alive and listing',pg.locator('details.f').count()>=1,pg.locator('details.f').count())

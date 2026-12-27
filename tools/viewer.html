@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kQnrmcu6E8c7SRIoCYOYWo+lThPPyQnv4kXh7JW+I+I='; style-src 'sha256-zAh5Q4YtsM6Tu2LBsZyjuBiqzs+pelK3EKgFBAPD1mk='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xzJwkGiZpT1Gi4kvwFSFVjFrOBrbZqOcpR5CNHiN9Qk='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -15,7 +15,7 @@ h1{margin:8px 0 4px;font-size:28px;letter-spacing:.04em;color:var(--ac);font-fam
 .note{margin:0;color:var(--mut);max-width:70ch}
 code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
 .muted{color:var(--mut)}
-.hidden{display:none}
+.hidden{display:none!important}
 .drop{border:2px dashed var(--bd);border-radius:10px;padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .drop.over{border-color:var(--ac);background:var(--bgc)}
 .btn{background:var(--ac);color:var(--bg);padding:7px 14px;border-radius:6px;cursor:pointer;font-weight:600}
@@ -83,24 +83,15 @@ button.kpi{cursor:pointer}button.kpi:hover{border-color:var(--ac)}
 .i-ok{background:var(--ok)}.i-lim{background:var(--rv)}.i-hi{background:var(--hi)}.i-rv{background:var(--rv)}.i-un{background:var(--mut)}
 .row{display:grid;grid-template-columns:1fr 70px 26px;gap:8px;align-items:center;font-size:13px;margin:3px 0}
 .row .bt{height:8px}.row .bf{height:8px;background:var(--cor)}
+.row.oth .bn{color:var(--mut)}
 .row b{text-align:right;font-weight:600}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 button.tag{font:inherit;font-size:12px;border:1px solid currentColor;border-radius:999px;padding:1px 9px;background:none;cursor:pointer}
 span.tag{font-size:12px;border:1px solid currentColor;border-radius:999px;padding:1px 9px}
 .t-hi{color:var(--hi)}.t-rv{color:var(--rv)}.t-cor{color:var(--cor)}.t-ioc{color:var(--ioc)}.t-un{color:var(--mut)}
-canvas.links{display:none}}
-.fcol{display:grid;gap:10px;position:relative;z-index:1}
-.fbox{background:var(--bgc);border:1px solid var(--bd);border-radius:10px;padding:7px 10px;text-align:center;font:inherit;color:var(--fg)}
-button.fbox{cursor:pointer}button.fbox:hover{border-color:var(--ac)}
-.fbox span{display:block;font-size:12px;color:var(--mut)}
-.fbox b{display:block;font-size:20px;line-height:1.2}
-.fcen{position:relative;z-index:1;justify-self:center;text-align:center;background:var(--card);border:2px solid var(--ac);border-radius:14px;padding:14px 22px;box-shadow:0 0 18px rgba(56,232,255,.18);max-width:320px}
-.fcen b{display:block;font-size:18px;overflow-wrap:anywhere}
-.fcen span{display:block;color:var(--mut);font-size:13px}
-canvas.links{position:absolute;left:0;top:0;pointer-events:none}
-.c-hi b{color:var(--hi)}.c-hi{border-color:rgba(248,113,113,.45)}
-.c-rv b{color:var(--rv)}.c-rv{border-color:rgba(251,191,36,.45)}
-.c-cor b{color:var(--cor)}.c-ioc b{color:var(--ioc)}.c-mut b{color:var(--mut)}
+canvas.links{position:absolute;left:0;top:0;pointer-events:none;z-index:0}
+.start{margin:0 0 12px}
+.start ol{margin:4px 0 0}
 #path h2{margin:0 0 4px;font-size:16px}
 .pgrid{position:relative;display:flex;gap:28px;overflow-x:auto;padding:8px 2px 12px}
 .pcol{flex:0 0 190px;display:flex;flex-direction:column;gap:10px;position:relative;z-index:1}
@@ -155,6 +146,7 @@ button.bar:hover .bn{color:var(--ac)}
     <label>Confidence <select id="fconf"></select></label>
     <label>Module <select id="fmod"></select></label>
     <label>Class <select id="fcls"></select></label>
+    <label>Show <select id="fshow"></select></label>
     <label id="fdiffLbl" class="hidden">Change <select id="fdiff"></select></label>
     <label class="check"><input id="fsup" type="checkbox"> show suppressed</label>
     <label class="check"><input id="fgrp" type="checkbox" checked> group repeats</label>
@@ -516,7 +508,7 @@ button.bar:hover .bn{color:var(--ac)}
   var SEV_ORDER = { High: 0, Review: 1 };
   var LV_ORDER = { IOC: 0, Correlated: 1, High: 2, Review: 3 };
   var TECH_RE = /^T\d{4}(\.\d{3})?$/;
-  var state = { doc: null, base: null, items: [], truncated: 0, open: {} };
+  var state = { doc: null, base: null, items: [], truncated: 0, open: {}, pin: '' };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -561,11 +553,15 @@ button.bar:hover .bn{color:var(--ac)}
 
   // At-a-glance numbers above the run details. Every card counts what the
   // list below holds; the ones that filter the list say so on hover.
+  var FILTERS = ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff', 'fshow'];
   function filterTo(f) {
-    ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff'].forEach(function (x) { $(x).value = ''; });
-    $('fsup').checked = !!f.sup;
+    FILTERS.forEach(function (x) { $(x).value = ''; });
+    state.pin = '';
+    $('fsup').checked = false;
     if (f.sev) { $('fsev').value = f.sev; }
+    if (f.conf) { $('fconf').value = f.conf; }
     if (f.mod) { $('fmod').value = f.mod; }
+    if (f.show) { $('fshow').value = f.show; }
     apply();
     $('controls').scrollIntoView();
     var c = $('count');
@@ -621,9 +617,8 @@ button.bar:hover .bn{color:var(--ac)}
     ['Logs and accounts', ['eventlogs', 'logs', 'users', 'hives', 'shadow', 'timeline', 'memory', 'sysinfo', 'apps']]
   ];
   function groupOf(it) {
-    var m = s(it.raw.category, 60) || it.mod;
-    for (var i = 0; i < GROUPS.length; i++) { if (GROUPS[i][1].indexOf(m) >= 0) { return i; } }
-    return 3;
+    for (var i = 0; i < GROUPS.length; i++) { if (GROUPS[i][1].indexOf(it.mod) >= 0) { return i; } }
+    return GROUPS.length;
   }
   function seg(bar, cls, n, tot) {
     if (!n || !tot) { return; }
@@ -644,16 +639,17 @@ button.bar:hover .bn{color:var(--ac)}
     s1.appendChild(el('div', 'big', (mst.length || '?') + ' modules'));
     var cb = el('div', 'cov'); seg(cb, 'i-ok', mst.length - lim, mst.length); seg(cb, 'i-lim', lim, mst.length); s1.appendChild(cb);
     s1.appendChild(el('div', 'muted', (mst.length - lim) + ' saw everything, ' + lim + ' hit a limit'));
-    s1.appendChild(el('div', 'muted', s(state.doc.host, 120) + (state.doc.privileged === true || state.doc.privileged === 'True' || state.doc.privileged === 'true' ? ', privileged run' : ', standard user')));
+    var pv = state.doc.privileged, who = (pv === true || pv === 'True' || pv === 'true') ? 'privileged run' : ((pv === false || pv === 'False' || pv === 'false') ? 'standard user' : '');
+    s1.appendChild(el('div', 'muted', [s(state.doc.host, 120), who].filter(function (x) { return x; }).join(', ')));
 
     var s2 = el('div', 'stage st2');
     s2.appendChild(el('h3', '', '2. Where the findings came from'));
     s2.appendChild(el('div', 'big', act.length + ' active'));
-    var cnt = [0, 0, 0, 0], max = 1;
+    var cnt = GROUPS.map(function () { return 0; }).concat([0]), max = 1;
     act.forEach(function (it) { cnt[groupOf(it)]++; });
     cnt.forEach(function (c) { if (c > max) { max = c; } });
-    GROUPS.forEach(function (g, i) {
-      var r = el('div', 'row');
+    GROUPS.concat(cnt[GROUPS.length] ? [['Other modules', []]] : []).forEach(function (g, i) {
+      var r = el('div', 'row' + (i === GROUPS.length ? ' oth' : ''));
       r.appendChild(el('span', 'bn', g[0]));
       var t = el('span', 'bt'), f = el('span', 'bf'); f.style.display = 'block'; f.style.width = Math.round(100 * cnt[i] / max) + '%';
       t.appendChild(f); r.appendChild(t);
@@ -668,11 +664,11 @@ button.bar:hover .bn{color:var(--ac)}
     var tg = el('div', 'tags');
     var cor = act.filter(function (i) { return i.lv === 'Correlated'; }).length;
     var ioc = act.filter(function (i) { return i.lv === 'IOC'; }).length;
-    tag(tg, 't-hi', 'High ' + hi, { sev: 'High' });
-    tag(tg, 't-rv', 'Review ' + rv, { sev: 'Review' });
-    tag(tg, 't-un', 'Usually normal ' + un, null);
-    if (cor) { tag(tg, 't-cor', 'Correlated ' + cor, null); }
-    if (ioc) { tag(tg, 't-ioc', 'IOC match ' + ioc, null); }
+    tag(tg, 't-hi', 'High ' + hi, { sev: 'High', show: 'att' });
+    tag(tg, 't-rv', 'Review ' + rv, { sev: 'Review', show: 'att' });
+    tag(tg, 't-un', 'Usually normal ' + un, { show: 'un' });
+    if (cor) { tag(tg, 't-cor', 'Correlated ' + cor, { conf: 'Correlated' }); }
+    if (ioc) { tag(tg, 't-ioc', 'IOC ' + ioc, { conf: 'IOC' }); }
     s3.appendChild(tg);
 
     function arrow() { var a = el('div', 'arrow'); a.setAttribute('aria-hidden', 'true'); return a; }
@@ -691,7 +687,7 @@ button.bar:hover .bn{color:var(--ac)}
     ['Execution', ['T1059', 'T1047', 'T1204', 'T1569', 'T1610']],
     ['Persistence', ['T1053', 'T1543', 'T1546', 'T1547', 'T1136', 'T1098', 'T1197', 'T1574']],
     ['Privilege escalation', ['T1548', 'T1068', 'T1055']],
-    ['Defense evasion', ['T1027', 'T1036', 'T1070', 'T1112', 'T1140', 'T1218', 'T1222', 'T1553', 'T1562', 'T1014', 'T1620', 'T1685']],
+    ['Stealth / Defense impairment', ['T1027', 'T1036', 'T1070', 'T1112', 'T1140', 'T1218', 'T1222', 'T1553', 'T1562', 'T1014', 'T1620', 'T1685']],
     ['Credential access', ['T1003', 'T1552', 'T1110', 'T1556']],
     ['Lateral movement', ['T1021']],
     ['Command and control', ['T1071', 'T1105', 'T1219']],
@@ -710,7 +706,7 @@ button.bar:hover .bn{color:var(--ac)}
     var m = (it.msg + ' ' + it.detail).match(/\b(20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z?)/);
     return m ? m[1] : '';
   }
-  var PATH_COL_MAX = 5;
+  var PATH_COL_MAX = 5, PATH_MAX = 60;
   function renderPath() {
     var p = $('path');
     p.textContent = '';
@@ -718,7 +714,8 @@ button.bar:hover .bn{color:var(--ac)}
       return !it.sup && !it.un && (it.sev === 'High' || it.lv === 'IOC' || it.lv === 'Correlated' || (Array.isArray(it.raw.relatedIds) && it.raw.relatedIds.length));
     });
     if (!pick.length) { p.classList.add('hidden'); return; }
-    pick = pick.slice(0, 60);
+    var unplaced = Math.max(0, pick.length - PATH_MAX);
+    pick = pick.slice(0, PATH_MAX);
     p.appendChild(el('h2', '', 'Possible attack path'));
     p.appendChild(el('p', 'warn', 'Inferred from the findings alone and NOT proven: the strongest leads placed in ATT&CK tactic order, with a line where a correlation rule linked two of them. Columns follow the ATT&CK matrix, not the clock: a later column may have happened first. Times are the ones quoted in the evidence. Confirm each step before writing it up as what happened.'));
     var cols = {}, byId = {}, order = [];
@@ -775,6 +772,7 @@ button.bar:hover .bn{color:var(--ac)}
       });
     });
     p.appendChild(grid);
+    if (unplaced) { p.appendChild(el('p', 'muted', unplaced + ' more strong lead(s) not placed here; every one is in the list below.')); }
     if (!links.length) { p.appendChild(el('p', 'muted', 'No correlation rule linked these findings, so no line is drawn; the columns only order them by tactic.')); }
     p.classList.remove('hidden');
     linkSets.push([grid, links]);
@@ -791,11 +789,11 @@ button.bar:hover .bn{color:var(--ac)}
     var mst = Array.isArray(state.doc.moduleStatus) ? state.doc.moduleStatus : [];
     var inc = mst.filter(function (m) { return m && m.coverage && m.coverage !== 'Collected'; }).length;
     var d = el('div', 'dash');
-    kpi(d, 'k-att', att.length, 'Need attention', 'leads to review first', { sev: '' });
-    kpi(d, 'k-hi', hi, 'High', att.length ? Math.round(100 * hi / att.length) + '% of attention' : '', { sev: 'High' });
-    kpi(d, 'k-rv', rv, 'Review', att.length ? Math.round(100 * rv / att.length) + '% of attention' : '', { sev: 'Review' });
-    kpi(d, 'k-un', un, 'Usually normal', 'seen on clean machines too', null);
-    kpi(d, 'k-sup', sup, 'Suppressed', 'by your allowlist', sup ? { sup: true } : null);
+    kpi(d, 'k-att', att.length, 'Need attention', 'leads to review first', { show: 'att' });
+    kpi(d, 'k-hi', hi, 'High', att.length ? Math.round(100 * hi / att.length) + '% of attention' : '', { sev: 'High', show: 'att' });
+    kpi(d, 'k-rv', rv, 'Review', att.length ? Math.round(100 * rv / att.length) + '% of attention' : '', { sev: 'Review', show: 'att' });
+    kpi(d, 'k-un', un, 'Usually normal', 'seen on clean machines too', { show: 'un' });
+    kpi(d, 'k-sup', sup, 'Suppressed', 'by your allowlist', { show: 'sup' });
     if (mst.length) { kpi(d, inc ? 'k-cov' : 'k-ok', inc + ' / ' + mst.length, 'Not fully checked', inc ? 'modules with a limit, see below' : 'nothing got in the way', null); }
     p.appendChild(d);
     renderFlow(p, act, att, hi, rv, un);
@@ -836,7 +834,7 @@ button.bar:hover .bn{color:var(--ac)}
       mods.slice(0, 8).forEach(function (m) {
         var b = el('button', 'bar');
         b.type = 'button'; b.title = 'Show findings from ' + m;
-        b.addEventListener('click', function () { filterTo({ mod: m }); });
+        b.addEventListener('click', function () { filterTo({ mod: m, show: 'att' }); });
         b.appendChild(el('span', 'bn', m));
         var t = el('span', 'bt'), f = el('span', 'bf');
         f.style.display = 'block';
@@ -902,10 +900,10 @@ button.bar:hover .bn{color:var(--ac)}
         'What could not be checked: ' + incomplete.length + ' of ' + mst.length + ' module(s).' +
         (incomplete.length ? '' : ' Nothing got in the way of looking - which is not the same as the host being clean.')));
       if (incomplete.length) {
-        var ct = el('table', 'kv');
+        var ct = el('table');
         incomplete.forEach(function (m) {
           var r = el('tr');
-          r.appendChild(el('td', 'k', s(m.coverage, 20)));
+          r.appendChild(el('td', '', s(m.coverage, 20)));
           r.appendChild(el('td', '', s(m.module, 60)));
           ct.appendChild(r);
         });
@@ -947,8 +945,8 @@ button.bar:hover .bn{color:var(--ac)}
     o.value = '';
     sel.appendChild(o);
     values.forEach(function (v) {
-      var x = el('option', '', v);
-      x.value = v;
+      var x = el('option', '', Array.isArray(v) ? v[1] : v);
+      x.value = Array.isArray(v) ? v[0] : v;
       sel.appendChild(x);
     });
   }
@@ -980,6 +978,7 @@ button.bar:hover .bn{color:var(--ac)}
   function card(it) {
     var f = it.raw;
     var d = el('details', 'f' + (it.sup ? ' sup' : ''));
+    d.setAttribute('data-id', s(f.id, 40));
     var sm = el('summary');
     sm.appendChild(el('span', 'chip sev-' + (it.sev === 'High' ? 'High' : 'Review'), it.sev || 'Review'));
     sm.appendChild(el('span', 'chip lv-' + it.lv, it.lv));
@@ -1063,12 +1062,17 @@ button.bar:hover .bn{color:var(--ac)}
 
   function apply() {
     var q = $('q').value.toLowerCase();
-    var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, fd = $('fdiff').value, showSup = $('fsup').checked, grp = $('fgrp').checked;
+    var fs = $('fsev').value, fc = $('fconf').value, fm = $('fmod').value, fl = $('fcls').value, fd = $('fdiff').value, fw = $('fshow').value, grp = $('fgrp').checked;
+    var showSup = $('fsup').checked || fw === 'sup' || !!state.pin;
     var list = $('list');
     list.textContent = '';
     var shown = 0, hiddenSup = 0, folded = 0;
     var pass = state.items.filter(function (it) {
+      if (state.pin) { return s(it.raw.id, 40) === state.pin; }
       if (it.sup && !showSup) { hiddenSup++; return false; }
+      if (fw === 'att' && (it.sup || it.un)) { return false; }
+      if (fw === 'un' && (!it.un || it.sup)) { return false; }
+      if (fw === 'sup' && !it.sup) { return false; }
       if (fs && it.sev !== fs) { return false; }
       if (fc && it.lv !== fc) { return false; }
       if (fm && it.mod !== fm) { return false; }
@@ -1090,10 +1094,10 @@ button.bar:hover .bn{color:var(--ac)}
         group = g;
       }
       seen[it.key] = (seen[it.key] || 0) + 1;
-      if (grp && seen[it.key] > 3 && !state.open[it.key]) { folded++; return; }
+      if (grp && !state.pin && seen[it.key] > 3 && !state.open[it.key]) { folded++; return; }
       list.appendChild(card(it));
       shown++;
-      if (grp && seen[it.key] === 3 && tot[it.key] > 3 && !state.open[it.key]) {
+      if (grp && !state.pin && seen[it.key] === 3 && tot[it.key] > 3 && !state.open[it.key]) {
         var k = it.key;
         var bt = el('button', 'more', (tot[k] - 3) + ' more of the same shape - show them');
         bt.type = 'button';
@@ -1102,6 +1106,7 @@ button.bar:hover .bn{color:var(--ac)}
       }
     });
     var c = shown + ' of ' + state.items.length + ' findings shown';
+    if (state.pin) { c += ' (only ' + state.pin + '; change any filter to see the rest)'; }
     if (folded) { c += ' (' + folded + ' repeats grouped)'; }
     if (hiddenSup) { c += ' (' + hiddenSup + ' suppressed hidden)'; }
     if (state.truncated) { c += '; ' + state.truncated + ' more not loaded'; }
@@ -1117,8 +1122,8 @@ button.bar:hover .bn{color:var(--ac)}
       keys[it.key] = 1; pick.push(it);
     });
     if (!pick.length) { return; }
-    // On the first screen, right under the run facts: the leads to read first,
-    // each with its message, before the coverage and limitation lists.
+    // The first thing on the screen: the leads to read first, each with its
+    // message, above the counters and the coverage and limitation lists.
     var sp = el('div', 'start');
     sp.appendChild(el('p', 'warn', 'Start with:'));
     var ol = el('ol', 'paths');
@@ -1133,8 +1138,7 @@ button.bar:hover .bn{color:var(--ac)}
       ol.appendChild(li);
     });
     sp.appendChild(ol);
-    var kvb = p.querySelector('dl.kv');
-    if (kvb && kvb.nextSibling) { p.insertBefore(sp, kvb.nextSibling); } else { p.appendChild(sp); }
+    p.insertBefore(sp, p.firstChild);
   }
 
   function load(doc) {
@@ -1180,6 +1184,8 @@ button.bar:hover .bn{color:var(--ac)}
     state.open = {};
     fillSelect($('fsev'), 'any', ['High', 'Review']);
     fillSelect($('fconf'), 'any', ['IOC', 'Correlated', 'High', 'Review']);
+    fillSelect($('fshow'), 'all but suppressed', [['att', 'need attention'], ['un', 'usually normal'], ['sup', 'suppressed']]);
+    state.pin = '';
     fillSelect($('fmod'), 'any', uniq(state.items.map(function (i) { return i.mod; })));
     fillSelect($('fcls'), 'any', uniq(state.items.map(function (i) { return i.cls; })));
     $('q').value = '';
@@ -1247,13 +1253,13 @@ button.bar:hover .bn{color:var(--ac)}
     return n;
   }
 
+  // Opens one finding by its exact id (a search would also match TTR-F-120
+  // for TTR-F-12). Any filter change shows the whole list again.
   function showId(id) {
-    ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff'].forEach(function (x) { $(x).value = ''; });
-    $('q').value = id;
-    $('fsup').checked = true;
-    $('fgrp').checked = false;
+    FILTERS.forEach(function (x) { $(x).value = ''; });
+    state.pin = id;
     apply();
-    var c = $('list').firstChild;
+    var c = $('list').querySelector('details.f');
     if (c) { c.open = true; c.scrollIntoView(); }
   }
 
@@ -1296,7 +1302,11 @@ button.bar:hover .bn{color:var(--ac)}
   ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
   drop.addEventListener('drop', function (e) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
-  ['q', 'fsev', 'fconf', 'fmod', 'fcls', 'fdiff', 'fsup', 'fgrp'].forEach(function (id) { $(id).addEventListener('input', apply); $(id).addEventListener('change', apply); });
+  function onFilter() { state.pin = ''; apply(); }
+  FILTERS.concat(['fsup', 'fgrp']).forEach(function (id) { $(id).addEventListener('input', onFilter); $(id).addEventListener('change', onFilter); });
+  // A file dropped anywhere on the page is opened, not navigated to.
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); if (!drop.contains(e.target)) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); } });
   // Test hook is deliberately absent: the page exposes nothing to its own scripts.
 })();</script>
 </body>

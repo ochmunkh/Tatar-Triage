@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.17.13] — 2026-12-27
+
+Viewer fixes, no new detection. A review of 1.17.12 found that the attack-path lines were never shown and that a node could open the wrong finding; both are fixed and now tested, with a gate that keeps the viewer's module groups and ATT&CK columns in step with the collectors.
+
+### Fixed
+- **Viewer: the attack-path lines were hidden.** A stray brace in the style sheet left `canvas.links{display:none}` outside its narrow-screen block, so the lines between linked findings were drawn but never visible. Unused rules from an earlier layout were removed with it.
+- **Viewer: a node, a Start with entry or a related id could open the wrong finding.** They searched for the id, so TTR-F-12 also matched TTR-F-120, and for a usually-normal or suppressed finding the first element of the list was a divider. They now open the finding with that exact id; changing any filter shows the whole list again.
+- **Viewer: the attack path used a tactic ATT&CK no longer has.** "Defense evasion" is now "Stealth / Defense impairment", as in ATT&CK v20.1 and `docs/MITRE_ATTACK.md`, so log clearing (T1685.005) sits under the right heading.
+- **Viewer: cards and tags now filter exactly what they count.** A new **Show** filter (need attention, usually normal, suppressed) is set by the Need attention, High, Review, Usually normal and Suppressed cards, the tags and the module bars; Correlated and IOC tags set the Confidence filter. Before, Usually normal, Correlated and IOC did nothing and Suppressed added the suppressed findings to all the others.
+- **Viewer: Start with is the first thing in the summary** again, above the counters, as the 1.17.9 "first screen" intended.
+- **Viewer: more than 60 strong leads** are no longer cut silently: the panel says how many were not placed.
+- **Viewer: four smaller faults found while reading it line by line.** The Change filter showed before any comparison (an ID rule overrode `.hidden`); the coverage table took the card-grid style; a file without `privileged` was called a standard-user run; a file dropped outside the drop zone replaced the page.
+
+### Tests
+- **`check_viewer.py`:** every module of both collectors must sit in one overview group and every technique they emit in one attack-path column, and no column may be called Defense evasion. Each rule was proven by breaking it.
+- **`tests/test-viewer.py`:** eleven new checks, among them that the line canvas is visible and has ink, that a node opens TTR-F-12 and not TTR-F-120, that a related usually-normal id opens its card and not the divider, and that each card shows exactly what it counts.
+
+### Documentation
+- **ANALYSIS (EN/MN)** describes the Show filter, the Start with position, the tactic names and the new gate.
+- **Mongolian review:** "итгэлцэл" (trust) was corrected to confidence in ANALYSIS.mn; the imperative is plain throughout (nine "-аарай/-ээрэй" forms); case endings after English words made uniform ("finding-ууд", "run-ы").
+
 ## [1.17.12] — 2026-12-27
 
 Viewer and documentation only, no new detection: an at-a-glance view and a possible attack path in the viewer, its comparison fixed and tested in CI, and the Mongolian pages completed and reviewed.

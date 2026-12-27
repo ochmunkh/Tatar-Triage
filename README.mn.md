@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.17.12-blue" alt="v1.17.12">
+  <img src="https://img.shields.io/badge/version-1.17.13-blue" alt="v1.17.13">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -110,7 +110,7 @@ Tatar Triage нь бүрэн цуглуулагч эсвэл олон хосты
 
 ## Шинжилгээний хэрэгслүүд
 
-`tools/viewer.html` нь run-ийг хөтчөөр offline уншина. Зөвхөн стандарт сан ашигладаг зургаан жижиг Python хэрэгсэл scan-ийг baseline-тай харьцуулж, timeline гаргаж, бусдаасаа ялгаатай хостыг олж, гаргасан шийдвэрээ тэмдэглэж, finding-ийг SIEM рүү илгээж, ATT&CK Navigator-ийн layer зурна ([шинжилгээний хэрэгслүүд](docs/TOOLS.mn.md)).
+`tools/viewer.html` нь run-ыг хөтчөөр offline уншина. Зөвхөн стандарт сан ашигладаг зургаан жижиг Python хэрэгсэл scan-ийг baseline-тай харьцуулж, timeline гаргаж, бусдаасаа ялгаатай хостыг олж, гаргасан шийдвэрээ тэмдэглэж, finding-ийг SIEM рүү илгээж, ATT&CK Navigator-ийн layer зурна ([шинжилгээний хэрэгслүүд](docs/TOOLS.mn.md)).
 
 ## Баримт бичиг
 
@@ -147,7 +147,7 @@ Tatar Triage нь бүрэн цуглуулагч эсвэл олон хосты
 
 Гаралт хувийн мэдээлэл агуулна. Юу агуулдаг, хэрхэн бага цуглуулах, танай байгууллагын хариулах ёстой хадгалалт ба хариуцлагын асуултууд (GDPR, CCPA г.м.) [Хувийн мэдээлэл ба хадгалалт](docs/PRIVACY.mn.md)-д бий.
 
-Хэрэгсэл дээр өөрөө аюулгүй байдлын асуудал олсон бол [`SECURITY.md`](SECURITY.md)-г үзээд нууцаар мэдэгдээрэй. Хувь нэмэр оруулахыг хүсвэл [`CONTRIBUTING.md`](CONTRIBUTING.md)-г үз.
+Хэрэгсэл дээр өөрөө аюулгүй байдлын асуудал олсон бол [`SECURITY.md`](SECURITY.md)-г үзээд нууцаар мэдэгд. Хувь нэмэр оруулахыг хүсвэл [`CONTRIBUTING.md`](CONTRIBUTING.md)-г үз.
 
 ## Лиценз
 
