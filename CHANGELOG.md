@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ### Documentation
 - **Comparison, coverage, security testing and validation in Mongolian.** Each has a `.mn.md` twin held to an exact mirror by `check_readme_parity.py --pairs`; the Mongolian pages now link to each other instead of to the English ones. RI-05 also checks the results heading of `SECURITY-TESTING.mn.md`, with a mutation in `tests/test-release-integrity.py`.
+- **Mongolian language review.** README.mn, linux/README.mn and every `docs/*.mn.md` were read for grammar, spelling and wording: broken sentences rewritten, calques replaced, one term per concept and one form of address throughout. The README states the question the tool answers and notes that its screenshots are English because the tool's output is.
+- **THREATS and VALIDATION tidied (both languages).** THREATS says plainly that Active Directory itself is not examined; VALIDATION's closing note names the next host worth measuring: one that was really intruded.
 
 ## [1.17.11] — 2026-12-23
 
