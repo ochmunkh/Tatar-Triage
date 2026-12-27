@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+### Added
+- **Viewer: an at-a-glance view and a possible attack path.** Above the run details the viewer now shows counter cards (need attention, High, Review, usually normal, suppressed, modules that hit a limit), a three-step view (what was looked at, where the findings came from, what needs you), a severity ring and the findings that need attention by module; cards, tags and bars filter the list. A new panel places the strongest leads (High, IOC, correlated) in ATT&CK tactic order and joins the ones a correlation rule linked; it is labelled as inferred and not proven, and opens each finding in the list. Same single file, no network access, the policy hash resealed; `check_viewer` and `test-viewer` pass.
+
 ### Fixed
 - **Viewer: "Compare with an earlier scan" showed its result out of sight.** The comparison panel sat below the run summary and the only sign of success was a short line by the button, so it looked as if nothing had happened. The page now scrolls to the comparison, the message gives the counts (new, changed, unchanged, gone), the button says which file to pick (the `summary.json` or `findings.json` of an earlier run on the same host), the page header explains the two steps, and picking the same scan twice is called out.
 
