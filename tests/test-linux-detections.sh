@@ -85,16 +85,17 @@ check "XDG Exec under a Flatpak .var path is quiet" "$([ "$(xr '/home/u/.var/app
 python3 -c 'import ctypes,time; ctypes.CDLL(None).prctl(15, b"kworker/u8:1", 0, 0, 0); time.sleep(90)' & PIDS="$PIDS $!"; kp=$!
 # MFD_EXEC (0x10) first: a kernel with vm.memfd_noexec set refuses to run a
 # memory file created without it; an older kernel rejects the flag itself.
-# argv[0] stays "sleep": a multi-call sleep (uutils coreutils) refuses to run
-# under another name.
+# The program is bash, not sleep: a multi-call sleep (uutils coreutils, on the
+# CI runner) refuses to run when its file name is not its own. "; :" keeps
+# bash from replacing itself with sleep.
 python3 -c '
 import os, sys
 try:
     fd = os.memfd_create("tatarlab", 0x10)
 except OSError:
     fd = os.memfd_create("tatarlab", 0)
-os.write(fd, open("/bin/sleep", "rb").read())
-os.execv("/proc/self/fd/%d" % fd, ["sleep", "90"])' 2>"$W/memfd.err" & PIDS="$PIDS $!"; mp=$!
+os.write(fd, open(os.path.realpath("/bin/bash"), "rb").read())
+os.execv("/proc/self/fd/%d" % fd, ["bash", "-c", "sleep 90; :"])' 2>"$W/memfd.err" & PIDS="$PIDS $!"; mp=$!
 sleep 1
 mexe="$(readlink "/proc/$mp/exe" 2>/dev/null)"
 run process mem
