@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.17.14"
+VERSION="1.18.0"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -1760,6 +1760,64 @@ bare_ip_url() {
     return 1
 }
 
+# cred_tool_label TEXT -> prints a label and exits 0 when TEXT runs a program
+# that exports the passwords and cookies a browser saved. HackBrowserData is
+# the one such tool built for Linux too; the Windows-only ones and the LSASS
+# dumps are the Windows edition's business. Get-TextIndicator applies the same
+# rule; tests/fixtures/text-indicator-cases.tsv holds both to it.
+cred_tool_label() {
+    local re='(^|[^a-z0-9_-])hack-browser-data(\.exe)?([^a-z0-9_-]|$)'
+    if [[ "${1,,}" =~ $re ]]; then printf '%s' 'Saved browser passwords and cookies exported with HackBrowserData'; return 0; fi
+    return 1
+}
+
+# kthread_spoof COMM PPID PID -> exits 0 when a process carries a kernel
+# thread's name but is not one. Kernel threads are children of kthreadd (PID 2)
+# and have no command line; malware renames itself kworker/... so that a
+# process list skims past it. Reads nothing: the caller passes /proc values,
+# which any user can read for every process.
+kthread_spoof() {
+    case "$1" in
+        kworker|kworker/*|ksoftirqd/*|kthreadd|kswapd*|migration/*|rcu_*|watchdog/*|jbd2/*|kauditd|khungtaskd|kcompactd*|khugepaged|oom_reaper|kdevtmpfs|kblockd|writeback|cpuhp/*|idle_inject/*) : ;;
+        *) return 1 ;;
+    esac
+    [ "$3" = 2 ] && return 1
+    [ "$2" = 2 ] && return 1
+    return 0
+}
+
+# rdb_header FILE -> exits 0 when FILE starts with a Redis database header
+# ("REDIS" and four digits). An authorized_keys or cron file that starts that
+# way was written by Redis: CONFIG SET dir and dbfilename, then SAVE, is how
+# an unauthenticated Redis is turned into a key or a cron job.
+rdb_header() {
+    local h
+    h="$(head -c 9 "$1" 2>/dev/null | tr -d '\000')"
+    [[ "$h" =~ ^REDIS[0-9]{4}$ ]]
+}
+
+# xdg_exec_risk EXEC -> prints why an XDG autostart Exec= line is a lead and
+# exits 0, else exits 1: a program in a temporary directory, a program in a
+# hidden directory other than the usual ones (.local, .config, .var, .cache,
+# .steam, .cargo, .dotnet, .nix-profile), or a download or decode handed to a
+# shell. Pure; tests/test-linux-detections.sh.
+xdg_exec_risk() {
+    local e="$1" lc="${1,,}"
+    local tmpre='(^|[[:space:]"'"'"'=])(/tmp/|/dev/shm/|/var/tmp/)'
+    local dlre='(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|da)?sh([[:space:]";)'"'"']|$)|base64[[:space:]]+(-d|--decode)|/dev/tcp/|(^|[[:space:]/])(nc|ncat)[[:space:]].*-e[[:space:]]'
+    local hidre='/\.([a-z0-9_][a-z0-9_.-]*)/'
+    if [[ "$lc" =~ $tmpre ]]; then printf '%s' 'starts a program from a temporary directory'; return 0; fi
+    if [[ "$lc" =~ $dlre ]]; then printf '%s' 'hands a download or a decode to a shell'; return 0; fi
+    local rest="$lc" d
+    while [[ "$rest" =~ $hidre ]]; do
+        d="${BASH_REMATCH[1]}"
+        case "$d" in local|config|var|cache|steam|cargo|dotnet|nix-profile) : ;; *) printf '%s' "starts a program from a hidden directory (.$d)"; return 0 ;; esac
+        rest="${rest#*"/.$d/"}"
+    done
+    : "$e"
+    return 1
+}
+
 # ML model files: a pickle (PyTorch .pt/.pth/.bin/.ckpt, .pkl, .joblib) runs
 # whatever callables it names when it is loaded, and a chat template (GGUF
 # metadata, tokenizer_config.json, chat_template.jinja, an Ollama template
@@ -1827,6 +1885,28 @@ m_process() {
         [ -z "$exe" ] && continue
         cmd=$(tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline")
         case "$exe" in
+            /memfd:runc_cloned*)
+                # runc copies itself into a memory file before it starts a
+                # container (the CVE-2019-5736 fix): seen on Docker hosts.
+                echo "[i] PID $pid is runc running from its own memory copy: $exe | cmd: $cmd" >> "$REPORT"
+                add_finding "Review" "process" "Process runs from memory (memfd) as runc does for a container start (PID $pid)" "$exe | runc copies itself into a memory file before it starts a container; on a host without Docker, Podman or Kubernetes this name is a disguise | cmd: $cmd" "T1620"
+                ;;
+            /memfd:*)
+                # A program loaded into an anonymous memory file and started from
+                # there leaves no file on disk (memfd_create + execveat), which is
+                # how fileless Linux malware re-executes itself.
+                echo "[!] PID $pid runs from memory (memfd): $exe | cmd: $cmd" >> "$REPORT"
+                add_finding "High" "process" "Process runs from memory with no file on disk (memfd, PID $pid)" "$exe | a program loaded into an anonymous memory file and started from there; ordinary software installs a file first | cmd: $cmd" "T1620"
+                if [ "$DUMP_DELETED" -ne 1 ]; then
+                    add_note "the in-memory binary behind PID $pid was NOT recovered: --dump-deleted was not supplied, and it is gone once the process exits"
+                else
+                    dd_dir="$OUTDIR/extracted_binaries"; mkdir -p "$dd_dir" 2>/dev/null
+                    if cp "/proc/$pid/exe" "$dd_dir/pid_${pid}_recovered" 2>/dev/null; then
+                        echo "[i] Recovered in-memory binary -> extracted_binaries/pid_${pid}_recovered" >> "$REPORT"
+                        execlog "INFO" "Recovered in-memory binary from PID $pid (--dump-deleted)"
+                    fi
+                fi
+                ;;
             *"(deleted)"*)
                 # A package upgrade replaces a binary while the old copy keeps
                 # running until a restart (agetty, sshd, systemd helpers after
@@ -1878,7 +1958,22 @@ m_process() {
         done
         [ "$skip" -eq 1 ] && continue
         cl=$(tr '\0' ' ' 2>/dev/null < "/proc/$cpid/cmdline") || continue
+        # A kernel thread's name on an ordinary program (comm and PPid are
+        # readable for every process, so this needs no root).
+        ccomm=$(cat "/proc/$cpid/comm" 2>/dev/null)
+        case "$ccomm" in k*|migration/*|rcu_*|watchdog/*|jbd2/*|oom_reaper|writeback|cpuhp/*|idle_inject/*)
+            cppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$cpid/status" 2>/dev/null)
+            if kthread_spoof "$ccomm" "$cppid" "$cpid"; then
+                echo "[!] PID $cpid is named like a kernel thread ($ccomm) but its parent is PID $cppid: $cl" >> "$REPORT"
+                add_finding "High" "process" "Process named like a kernel thread is an ordinary program (PID $cpid, $ccomm)" "parent PID $cppid; real kernel threads are children of kthreadd (PID 2) and have no command line | cmd: $cl" "T1036.004"
+            fi ;;
+        esac
         [ -n "$cl" ] || continue
+        if ctl="$(cred_tool_label "$cl")"; then
+            echo "[!] PID $cpid command line ($ctl): $cl" >> "$REPORT"
+            add_finding "High" "process" "Credential dump command line: $ctl (PID $cpid)" "cmd: $cl" "T1555.003"
+            continue
+        fi
         if [[ "$cl" == *"${rsdev}tcp/"* || "$cl" == *"${rsdev}udp/"* ]] || [[ "$cl" =~ (^|[[:space:]/])(nc|ncat|netcat)[[:space:]].*-e[[:space:]] ]] \
            || [[ "$cl" =~ bash[[:space:]]+-i[[:space:]]*\>\& ]] || [[ "$cl" =~ (curl|wget)[^\|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|da)?sh([[:space:]]|$) ]] \
            || [[ "$cl" =~ base64[[:space:]]+(-d|--decode).*\|[[:space:]]*(ba|z|da)?sh([[:space:]]|$) ]] || [[ "$cl" =~ mkfifo.*(nc|ncat)[[:space:]] ]]; then
@@ -2010,6 +2105,31 @@ m_persistence() {
             add_finding "Review" "persistence" "systemd unit starts a program from a temporary directory" "$ufile" "T1543.002"
         done
     done
+    # A cron file that starts with a Redis database header was written by
+    # Redis (CONFIG SET dir /var/spool/cron, then SAVE): cron runs the line
+    # planted inside it.
+    local rf
+    for rf in /etc/crontab /etc/cron.d/* /var/spool/cron/* /var/spool/cron/crontabs/*; do
+        [ -f "$rf" ] && [ -r "$rf" ] || continue
+        if rdb_header "$rf"; then
+            add_finding "High" "persistence" "Cron file was written by Redis (it starts with a Redis database header)" "$rf (modified $(iso_mtime "$rf")) | an unauthenticated Redis was told to save its database here so that cron runs a line planted inside it; check the Redis log and who can reach its port" "T1053.003"
+        fi
+    done
+    # XDG autostart: a .desktop file here starts its Exec= line at every
+    # graphical login. Each one is listed; a program in a temporary or hidden
+    # directory, or a download or decode handed to a shell, is a lead.
+    echo "-- XDG autostart --" >> "$REPORT"
+    local xf xe xr
+    declare -A xseen=()
+    for xf in /etc/xdg/autostart/*.desktop /root/.config/autostart/*.desktop /home/*/.config/autostart/*.desktop "${HOME:-/nonexistent}"/.config/autostart/*.desktop; do
+        [ -f "$xf" ] && [ -r "$xf" ] || continue
+        [ -n "${xseen[$xf]:-}" ] && continue; xseen[$xf]=1
+        xe=$(grep -m1 -E '^Exec=' "$xf" 2>/dev/null | cut -d= -f2-)
+        echo "[$xf] ($(iso_mtime "$xf")) Exec=$xe" >> "$REPORT"
+        if xr="$(xdg_exec_risk "$xe")"; then
+            add_finding "Review" "persistence" "XDG autostart entry $xr" "$xf | Exec=$xe" "T1547.013"
+        fi
+    done
     echo "-- at jobs --" >> "$REPORT"
     have atq && bounded 10 atq >> "$REPORT" 2>/dev/null
     ls -la /var/spool/at /var/spool/cron/atjobs 2>/dev/null >> "$REPORT"
@@ -2117,6 +2237,9 @@ m_sshkeys() {
             echo "[$ak] ($(wc -l < "$ak" 2>/dev/null) keys, modified $(iso_mtime "$ak"))" >> "$REPORT"
             cat "$ak" >> "$REPORT" 2>/dev/null
             [ "$h" = "/root" ] && add_finding "Review" "sshkeys" "root has authorized_keys ($(wc -l < "$ak" 2>/dev/null) entries)" "Verify these keys are expected - unexpected key = remote backdoor (T1098.004)"
+            if rdb_header "$ak"; then
+                add_finding "High" "sshkeys" "authorized_keys was written by Redis (it starts with a Redis database header)" "$ak (modified $(iso_mtime "$ak")) | an unauthenticated Redis was told to save its database as this file (CONFIG SET dir / dbfilename, then SAVE) so that a key planted in it opens SSH; check the Redis log and who can reach its port" "T1098.004"
+            fi
         fi
     done
     return 0
@@ -2131,6 +2254,12 @@ m_bashhistory() {
                 echo "[$hf]" >> "$REPORT"; cat "$hf" >> "$REPORT" 2>/dev/null; echo "" >> "$REPORT"
                 grep -hiE 'wget|curl|nc |ncat|/dev/tcp/|base64|chmod \+x|chattr|history -c|useradd|passwd ' "$hf" 2>/dev/null | while read -r line; do
                     add_finding "Review" "bashhistory" "Notable history command in ${hf##*/}" "$line"
+                done
+                # A program that exports the passwords a browser saved.
+                grep -hiE 'hack-browser-data' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
+                    if ctl="$(cred_tool_label "$line")"; then
+                        add_finding "High" "bashhistory" "Credential dump command line: $ctl in ${hf##*/}" "$line" "T1555.003"
+                    fi
                 done
                 # A URL written in hex or base64 needs no download word to be a lead.
                 grep -hE '(^|[^A-Za-z0-9+/])aHR0c(HM6Ly|DovL)|(^|[^0-9A-Fa-f])68747470(73)?3[aA]2[fF]2[fF]' "$hf" 2>/dev/null | head -n 5 | while read -r line; do

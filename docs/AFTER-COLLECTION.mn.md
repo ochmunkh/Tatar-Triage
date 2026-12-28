@@ -19,11 +19,15 @@ collector-т суугаагүй: холболт ч, сүлжээний дууд�
 | `timeline.csv` ба finding-ууд | нэг дараалсан түүх | `tools/tatar-timeline.py` (Timesketch-д `--format timesketch`) |
 | `findings.json` дахь technique id | ATT&CK матриц дээрх хамрах хүрээг харах | `tools/tatar-navigator.py`, дараа нь layer-ийг ATT&CK Navigator-т ачаална |
 | `binary_hashes.txt` | hash-ийг threat intelligence-тэй тулгах | lookup үйлчилгээ эсвэл өөрийн hash жагсаалт (файл нь энгийн `hash  path`) |
+| `binary_hashes.txt` ба мэдэгдсэн эмзэг driver-ийн жагсаалт | халдагчийн авчирдаг driver-ийг (BYOVD) дараагийн run-д олох | `tools/tatar-loldrivers.py`, дараа нь `-IOCFile` |
 | `external_ips.txt` | хостын холбогдож байсан нийтийн хаягийг шалгах | reputation үйлчилгээ эсвэл өөрийн жагсаалт (файл нь `address<TAB>port<TAB>process (PID)`); онлайн шалгалт бүрийг эхлээд харилцагчтай тохир |
 | `EventLogs\*.evtx` (`-ExportEvtx`-ээс) | бүтэн логийг унших, шүүх, агнах (hunting) | EVTX задлагч, эсвэл EVTX уншдаг хэрэгслээр ажиллуулах Sigma дүрэм |
 | `RegistryHives\` (`-CollectHives`-ээс) | registry шинжилгээ | registry viewer эсвэл registry задлагч |
 | `MFT\` | файлын системийн timeline | MFT задлагч |
 | санах ойн image (`-MemoryDump`-аас) | санах ойн шинжилгээ | memory forensics framework |
+| injection эсвэл hollowing хийгдсэн гэж сэжиглэж буй, ажиллаж байгаа процесс | санах ойг нь шалгах | injection хайдаг scanner, жишээ нь pe-sieve эсвэл hollows_hunter; админ эрх шаардах бөгөөд EDR анзаардаг тул эзэмшигчтэй эхлээд тохир |
+| pack хийсэн sample | задлах | устгаж болох виртуал машин дотор ажилладаг unpacker, жишээ нь MemPE; задлах үед sample ажиллана |
+| `extracted_binaries/` (Linux, `--dump-deleted`-ээс) | ELF-ийн статик болон тусгаарлагдсан шинжилгээ | сүлжээгүй, тусгаарлагдсан ELF хэрэгсэл, жишээ нь linux-malware-analysis-toolkit |
 | өөрийн indicator (hash, IP, domain, файлын нэр) | дараагийн run-д мэдэгдсэн хортойг батлах | `ioc.sample.json` хэлбэртэй файлыг `-IOCFile`-д |
 
 ## Үр дүнтэй дараалал

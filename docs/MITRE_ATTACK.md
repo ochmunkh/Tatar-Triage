@@ -29,6 +29,7 @@ technique without raising a finding for it.
 | `process` | Unexpected parent → child chain (e.g. Office → shell) | T1055 Process Injection |
 | `process` | `certutil` / `bitsadmin` download command lines | T1105 Ingress Tool Transfer · T1140 Deobfuscate/Decode |
 | `eventlogs` | 4688 process creation, 4104 PowerShell script block | T1059 |
+| `process` | A script decoded from base64, decompressed (Gzip or Deflate) and run (`Invoke-Expression`, `[scriptblock]::Create`) in one piece, in a 4104 script block, a command line, the PowerShell history or event 4688 | T1059.001 PowerShell · T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `lateral` | PsExec service artifacts (`PSEXESVC`) | T1569.002 Service Execution |
 | `lateral` | WMI (`__EventFilter`, `CommandLineEventConsumer`) | T1047 Windows Management Instrumentation |
 
@@ -91,7 +92,8 @@ technique without raising a finding for it.
 |---|---|---|
 | `hives` | SAM / SECURITY hive save | T1003.002 Security Account Manager |
 | `hives` | LSA secrets material | T1003.001 LSASS Memory (offline) |
-| `process` | Credential dump by another program in a running command line, the PowerShell history or event 4688 (comsvcs.dll MiniDump, ProcDump against LSASS) | T1003.001 LSASS Memory |
+| `process` | Credential dump by another program in a running command line, the PowerShell history, event 4688 or a 4104 script block (comsvcs.dll MiniDump; ProcDump, MiniDumpWriteDump or Out-Minidump against LSASS) | T1003.001 LSASS Memory |
+| `process` | Browser password exporter in the same places (HackBrowserData, SharpChrome, WebBrowserPassView with a silent export switch) | T1555.003 Credentials from Web Browsers |
 | `browser` | Login Data / credential store metadata | T1555.003 Credentials from Web Browsers |
 | `browser` | Cookies / session artifacts | T1539 Steal Web Session Cookie |
 | `sessions` | 4625 failed-logon volume | T1110 Brute Force |
@@ -129,6 +131,9 @@ The Linux edition raises findings from its own module set. Mapping lives in
 |---|---|---|
 | `process` | Process executing from `/tmp`, `/dev/shm`, `/var/tmp`, `/run` | T1059 Command and Scripting Interpreter |
 | `process` | Running process whose binary was DELETED on disk | T1620 Reflective Code Loading · T1070.004 File Deletion |
+| `process` | Process run from an anonymous memory file (`/memfd:`), with no file on disk | T1620 Reflective Code Loading |
+| `process` | Ordinary program carrying a kernel thread's name (`kworker/…` and others) whose parent is not kthreadd | T1036.004 Masquerade Task or Service |
+| `process` · `bashhistory` | HackBrowserData in a command line or the shell history | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts` custom entries (static host overrides) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` failed-logon volume, auth-log brute force | T1110 Brute Force |
 | `users` | Second account with UID 0 | T1136 Create Account · T1078 Valid Accounts |
@@ -141,6 +146,9 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `users` | sudoers `NOPASSWD`; `timestamp_timeout` below 0 or `!tty_tickets` | T1548.003 Sudo and Sudo Caching |
 | `suid` | SUID/SGID binary outside the standard paths | T1548.001 Setuid and Setgid |
 | `sshkeys` | `root` `authorized_keys`, `sshd_config` key settings | T1098.004 SSH Authorized Keys |
+| `sshkeys` | `authorized_keys` that starts with a Redis database header (written by Redis) | T1098.004 SSH Authorized Keys |
+| `persistence` | Cron file that starts with a Redis database header | T1053.003 Cron |
+| `persistence` | XDG autostart entry that starts a program from a temporary or hidden directory, or hands a download or decode to a shell | T1547.013 XDG Autostart Entries |
 | `bashhistory` | Notable shell-history command (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | World-writable system file | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | Executables in `/tmp`, `/dev/shm`, `/var/tmp` | T1036 Masquerading |
@@ -228,6 +236,7 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `process` | Хүлээгдээгүй эцэг → хүүхэд гинж (ж: Office → shell) | T1055 Process Injection |
 | `process` | `certutil` / `bitsadmin`-ийн татаж авах командын мөр | T1105 Ingress Tool Transfer · T1140 Deobfuscate/Decode |
 | `eventlogs` | 4688 процесс үүсэлт, 4104 PowerShell script block | T1059 |
+| `process` | 4104 script block, командын мөр, PowerShell-ийн түүх эсвэл 4688 event дэх base64-өөс decode хийж, задлаад (Gzip эсвэл Deflate) нэг дор ажиллуулдаг (`Invoke-Expression`, `[scriptblock]::Create`) script | T1059.001 PowerShell · T1027 Obfuscated Files or Information · T1140 Deobfuscate/Decode |
 | `lateral` | PsExec-ийн service артефакт (`PSEXESVC`) | T1569.002 Service Execution |
 | `lateral` | WMI (`__EventFilter`, `CommandLineEventConsumer`) | T1047 Windows Management Instrumentation |
 
@@ -290,7 +299,8 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 |---|---|---|
 | `hives` | SAM / SECURITY hive-ийн хуулбар | T1003.002 Security Account Manager |
 | `hives` | LSA secret-ийн материал | T1003.001 LSASS Memory (offline) |
-| `process` | Ажиллаж буй command line, PowerShell history эсвэл 4688 event дэх өөр програмын credential dump (comsvcs.dll MiniDump, LSASS-ийн эсрэг ProcDump) | T1003.001 LSASS Memory |
+| `process` | Ажиллаж буй command line, PowerShell history, 4688 event эсвэл 4104 script block дэх өөр програмын credential dump (comsvcs.dll MiniDump; LSASS-ийн эсрэг ProcDump, MiniDumpWriteDump эсвэл Out-Minidump) | T1003.001 LSASS Memory |
+| `process` | Мөн тэдгээр газар дахь browser-ийн нууц үг экспортлогч (HackBrowserData, SharpChrome, чимээгүй экспортын switch-тэй WebBrowserPassView) | T1555.003 Credentials from Web Browsers |
 | `browser` | Login Data / нууц үгийн сангийн metadata | T1555.003 Credentials from Web Browsers |
 | `browser` | Cookie / session-ийн артефакт | T1539 Steal Web Session Cookie |
 | `sessions` | 4625 амжилтгүй нэвтрэлтийн хэмжээ | T1110 Brute Force |
@@ -328,6 +338,9 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 |---|---|---|
 | `process` | `/tmp`, `/dev/shm`, `/var/tmp`, `/run`-аас ажиллаж буй процесс | T1059 Command and Scripting Interpreter |
 | `process` | Дискнээс УСТГАГДСАН binary-тай ажиллаж буй процесс | T1620 Reflective Code Loading · T1070.004 File Deletion |
+| `process` | Нэргүй санах ойн файлаас (`/memfd:`) ажиллаж буй, диск дээр файлгүй процесс | T1620 Reflective Code Loading |
+| `process` | Kernel thread-ийн нэртэй (`kworker/…` гэх мэт) атлаа эцэг нь kthreadd биш энгийн програм | T1036.004 Masquerade Task or Service |
+| `process` · `bashhistory` | Командын мөр эсвэл shell-ийн түүх дэх HackBrowserData | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts`-ийн нэмэлт бичлэг (статик host даралт) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` амжилтгүй нэвтрэлтийн хэмжээ, auth-log дахь brute force | T1110 Brute Force |
 | `users` | UID 0-тэй хоёр дахь бүртгэл | T1136 Create Account · T1078 Valid Accounts |
@@ -340,6 +353,9 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `users` | sudoers `NOPASSWD`; 0-ээс бага `timestamp_timeout` эсвэл `!tty_tickets` | T1548.003 Sudo and Sudo Caching |
 | `suid` | Стандарт замаас гадуурх SUID/SGID binary | T1548.001 Setuid and Setgid |
 | `sshkeys` | `root`-ийн `authorized_keys`, `sshd_config`-ийн түлхүүрийн тохиргоо | T1098.004 SSH Authorized Keys |
+| `sshkeys` | Redis өгөгдлийн сангийн толгойгоор эхэлсэн `authorized_keys` (Redis бичсэн) | T1098.004 SSH Authorized Keys |
+| `persistence` | Redis өгөгдлийн сангийн толгойгоор эхэлсэн cron файл | T1053.003 Cron |
+| `persistence` | Програмыг түр эсвэл нуугдмал хавтаснаас эхлүүлдэг, эсвэл татсан болон decode хийсэн зүйлийг shell-д дамжуулдаг XDG autostart бичлэг | T1547.013 XDG Autostart Entries |
 | `bashhistory` | Анхаарал татах shell-ийн түүхийн команд (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | Бүх хэрэглэгч бичиж чадах системийн файл | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | `/tmp`, `/dev/shm`, `/var/tmp` доторх гүйцэтгэх файл | T1036 Masquerading |

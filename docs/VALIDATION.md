@@ -368,6 +368,34 @@ The eventlogs module was run against each file of the public EVTX-ATTACK-SAMPLES
 
 Raised: log clearing (1102, 104), Defender detections in a Defender log, and services installed to run a shell. Most of the 86 that raised nothing are events Tatar does not judge on purpose (5145 share access, 4662 directory access, 4624 logons, MSSQL and BITS events): they belong to an event-log hunter such as Chainsaw or Hayabusa. Two gaps were real and are fixed: a service whose image path is a bare `cmd.exe` (two of three services in a named-pipe escalation sample), and 4104 script blocks were not read for the text indicators already applied to command lines (credential dump, encoded URL, URL to a bare public IP). Left for later, on purpose: obfuscated script blocks (string concatenation as in an Emotet sample; a gzip and base64 payload) and an LSASS dump written with MiniDumpWriteDump in a script block - each is a new rule, not a fix.
 
+## Detection round (1.18.0)
+
+Four stand-ins in Windows Sandbox for the new rules, none of them harmful: three PowerShell
+history lines that never ran, and one stager whose compressed script only prints a word, run
+with script-block logging on.
+
+| ID | Technique | Stand-in | Result |
+|---|---|---|---|
+| W57 | T1059.001 | Base64 + Gzip + `iex` in one command; the decompressed script prints a word | Finding (process, High, T1059.001 · T1027 · T1140), once for the command and once for the script block that started it |
+| W58 | T1003.001 | History line: `Out-Minidump` against LSASS | Finding (process, High) |
+| W59 | T1555.003 | History line: a HackBrowserData export | Finding (process, High, T1555.003) |
+| W60 | T1555.003 | History line: WebBrowserPassView with no export switch (negative control) | No finding; the line is in the report |
+
+Every other stand-in came out as in the 1.17.12 run (52 findings, 4 reported only, the same 4
+misses), with no error, in 40 seconds with `-All`.
+
+On the developer workstation, not elevated, with Defender on, a full `-All` run took 1.5 minutes,
+logged no error and raised no finding the 1.17.14 run had not raised; Defender recorded no event
+during the run. The LOLDrivers catalogue of December 2026 (720 entries) gave 2,237 SHA-256 from 660
+drivers with `tools/tatar-loldrivers.py`; a `drivers,hashes` run with that feed took 13 seconds,
+hashed 356 files and matched nothing, and the same feed with the hash of a driver on that machine
+added raised one High IOC finding.
+
+On Linux, `tests/test-linux-detections.sh` starts a program renamed `kworker/u8:1` and a program
+run from a memory file, both found as High in a real run, and an XDG autostart entry that starts
+from `/tmp`, found as Review; a run without them raises none of the three. The Redis-header check
+is tested on files; a full run on a clean Linux VM, not root, raised no finding, as before.
+
 ## False positives on hosts where nothing was planted (1.17.2)
 
 The same seven systems as in [Tested on](TESTED.md) without a stand-in, counted per rule. Every finding here was traced to something ordinary; none was a real intrusion. [What a clean machine shows](EXPECTED.md) says how to confirm and quiet each one.

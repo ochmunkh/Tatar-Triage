@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.17.14'
+$script:ToolVersion = '1.18.0'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -318,7 +318,9 @@ function Get-Technique {
     param([string]$Category, [string]$Message)
     switch ($Category) {
         'process'    {
-            if     ($Message -match 'credential dump')            { return @('T1003.001') }
+            if     ($Message -match 'browser passwords')          { return @('T1555.003') }
+            elseif ($Message -match 'credential dump')            { return @('T1003.001') }
+            elseif ($Message -match 'Encoded and compressed script run') { return @('T1059.001','T1027','T1140') }
             elseif ($Message -match 'URL written in (hex|base64)') { return @('T1027','T1140') }
             elseif ($Message -match 'bare public IP') { return @('T1105') }
             elseif ($Message -match 'powershell') { return @('T1059.001') }
@@ -2318,14 +2320,23 @@ function Collect-Network {
     } catch { Add-Err "Network failed: $_" }
 }
 
-# What a credential dump by ANOTHER program looks like on a command line. These
+# What a credential dump by ANOTHER program looks like on a command line: LSASS
+# memory (comsvcs, ProcDump, MiniDumpWriteDump, Out-Minidump) and the passwords
+# a browser saved (HackBrowserData, SharpChrome, WebBrowserPassView with one of
+# its silent export switches; run without one it is a person looking at their
+# own passwords). These
 # rules are only matched against text the run collected (command lines, the
 # PowerShell history, event 4688); nothing here opens a process. AV-02 forbids
 # these words anywhere else in the collector, and check_av_safety.py exempts
 # this one table and nothing else.
 $script:CredDumpRules = @(
     @{ All = @('comsvcs', 'minidump|\u0023\+?0*24\b'); Label = 'LSASS memory dump through comsvcs.dll MiniDump' },
-    @{ All = @('\bprocdump(64)?(\.exe)?\b', '\blsass\b'); Label = 'LSASS memory dump through ProcDump' }
+    @{ All = @('\bprocdump(64)?(\.exe)?\b', '\blsass\b'); Label = 'LSASS memory dump through ProcDump' },
+    @{ All = @('\bminidumpwritedump\b', '\blsass\b'); Label = 'LSASS memory dump through MiniDumpWriteDump' },
+    @{ All = @('\bout-minidump\b', '\blsass\b'); Label = 'LSASS memory dump through Out-Minidump' },
+    @{ All = @('\bhack-browser-data(\.exe)?\b'); Label = 'Saved browser passwords and cookies exported with HackBrowserData' },
+    @{ All = @('\bsharpchrome(\.exe)?\b'); Label = 'Saved browser passwords and cookies exported with SharpChrome' },
+    @{ All = @('\bwebbrowserpassview(\.exe)?\b', '\s/s(text|html|verhtml|xml|comma|tab|tabular|keepass)\b'); Label = 'Saved browser passwords exported with WebBrowserPassView' }
 )
 
 function Get-TextIndicator {
@@ -2338,12 +2349,25 @@ function Get-TextIndicator {
     # the same characters are data. A bare IP counts only when it is public
     # (Test-PublicAddress): an internal address in a URL is everyday admin
     # work. Shared cases: tests/fixtures/text-indicator-cases.tsv.
+    #
+    # A script decoded from base64, decompressed (Gzip or Deflate) and run
+    # (Invoke-Expression or [scriptblock]::Create) in one piece is the shape
+    # of a PowerShell stager: High, because all three have to be there. A long
+    # base64 run is counted as one word first, and the rest must be short
+    # (4000 characters): a large module names all three words somewhere
+    # without doing that. Read only: nothing here decodes anything.
     param([string]$Text)
     if (-not $Text) { return }
     foreach ($r in $script:CredDumpRules) {
         $ok = $true
         foreach ($p in $r.All) { if ($Text -notmatch "(?i)$p") { $ok = $false; break } }
         if ($ok) { return [pscustomobject]@{ Kind = 'credential dump'; Label = $r.Label; Severity = 'High' } }
+    }
+    $st = [regex]::Replace($Text, '[A-Za-z0-9+/=]{200,}', 'B64')
+    if ($st.Length -le 4000 -and $st -match '(?i)frombase64string' -and
+        $st -match '(?i)(gzipstream|deflatestream|compression\.(gzip|deflate))' -and
+        $st -match '(?i)((?<![\w-])(iex|invoke-expression)(?![\w-])|\[scriptblock\]::create)') {
+        return [pscustomobject]@{ Kind = 'compressed script'; Label = 'script decoded from base64, decompressed and run'; Severity = 'High' }
     }
     if ($Text -match '(?i)(?<![0-9a-f])(68747470733a2f2f|687474703a2f2f)') { return [pscustomobject]@{ Kind = 'URL written in hex'; Label = 'URL written in hex'; Severity = 'Review' } }
     if ($Text -cmatch '(?<![A-Za-z0-9+/])(aHR0cHM6Ly|aHR0cDovL)') { return [pscustomobject]@{ Kind = 'URL written in base64'; Label = 'URL written in base64'; Severity = 'Review' } }
@@ -2356,10 +2380,12 @@ function Get-TextIndicator {
 
 function Format-TextIndicatorMessage {
     # One wording for every place a text indicator is found, so Get-Technique
-    # maps it the same way: "credential dump", "URL written in hex|base64" and
-    # "bare public IP".
+    # maps it the same way: "credential dump" (with "browser passwords" for the
+    # browser rules), "Encoded and compressed script run", "URL written in
+    # hex|base64" and "bare public IP".
     param($Indicator, [string]$Where)
     if ($Indicator.Kind -eq 'credential dump') { return ("Credential dump command line: {0} in {1}" -f $Indicator.Label, $Where) }
+    if ($Indicator.Kind -eq 'compressed script') { return ("Encoded and compressed script run (base64, then Gzip or Deflate, then Invoke-Expression) in {0}" -f $Where) }
     if ($Indicator.Kind -eq 'bare public IP') { return ("Command line carries a URL to a bare public IP address ({0}) in {1}" -f $Indicator.Address, $Where) }
     return ("Command line carries a {0} in {1}" -f $Indicator.Label, $Where)
 }

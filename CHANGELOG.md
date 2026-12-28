@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.18.0] — 2026-12-28
+
+New detections on what the collectors already read, and a tool for a known-vulnerable driver list. No new collection, no new module, no schema change.
+
+### Added
+- **PowerShell stager (Windows).** A script decoded from base64, decompressed with Gzip or Deflate and run with `Invoke-Expression` or `[scriptblock]::Create` in one piece is High (T1059.001, T1027, T1140), in a 4104 script block, a command line, the PowerShell history or event 4688. All three have to be there; a long base64 run counts as one word, and text longer than 4000 characters after that is skipped, so a large module that names the three words is not flagged. The collector decodes nothing: a `-EncodedCommand` is read in the 4104 PowerShell writes for it.
+- **LSASS dump through MiniDumpWriteDump or Out-Minidump (Windows),** next to the comsvcs and ProcDump rules (T1003.001).
+- **Browser password exporters.** HackBrowserData (both editions), SharpChrome, and WebBrowserPassView with a silent export switch (Windows) in the same places, High, T1555.003. WebBrowserPassView opened without one is a person looking at their own passwords and raises nothing.
+- **Linux: four checks.** A program carrying a kernel thread's name (`kworker/…` and others) whose parent is not kthreadd, High (T1036.004); a process run from a memory file (`/memfd:`), High (T1620), runc's own copy Review; an `authorized_keys` or cron file that starts with a Redis database header, High (T1098.004, T1053.003); an XDG autostart entry that starts a program from a temporary or hidden directory or hands a download or decode to a shell, Review (T1547.013). All four read what any user can read, except other users' process images and home folders, as before.
+- **`tools/tatar-loldrivers.py`.** Turns the LOLDrivers catalogue you downloaded into an IOC feed: SHA-256 only (the catalogue says its names are for hunting, not matching), with the newest entry and the catalogue's own hash in the feed's comment. Measured on the December 2026 catalogue: 2,237 hashes from 660 drivers; a run with that feed took 13 seconds on a workstation.
+
+### Changed
+- **The viewer's attack path** has T1555 in the Credential access column; `check_viewer.py` failed until it did, which is what the gate is for.
+- **Documentation (EN/MN):** MITRE_ATTACK, THREATS, AV-SAFETY, TOOLS, IOC-FEEDS and README describe the new rules and the tool; AFTER-COLLECTION names example tools for the next step (a scanner for injected code, an unpacker in a virtual machine, an isolated ELF toolkit), each with its cost.
+
+### Tests
+- **Shared text-indicator cases:** 16 new rows (stagers, MiniDumpWriteDump, Out-Minidump, the three exporters, and the look-alikes that must stay quiet); the Windows test also checks the ATT&CK technique each message maps to.
+- **`tests/test-linux-detections.sh`:** 25 new checks, among them a real run that starts a program renamed `kworker/u8:1` and one run from a memory file, and an XDG entry that is found and then gone; the Redis-header cron case runs in the disposable-root part.
+- **`tests/test-loldrivers.py`** (21 checks, in CI): hostile values, duplicates, category filter, merge, exit codes, the same output for the same input.
+- **Lab:** four new Windows Sandbox stand-ins (W57 to W60), three found as High and the negative control quiet; on a workstation, not elevated, with Defender on, no new finding and no Defender event ([VALIDATION](docs/VALIDATION.md#detection-round-1180)).
+
 ## [1.17.14] — 2026-12-27
 
 Viewer fixes from a review of 1.17.13, no new detection.

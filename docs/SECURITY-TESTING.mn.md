@@ -30,13 +30,13 @@ script бөгөөд web application биш; ASVS болон Top 10-ийн зөв
 
 Ажиллаж чадаагүй тестийг `PASS` биш, үргэлж `SKIP` гэж мэдээлнэ.
 
-## v1.17-ийн үр дүн (v1.17.10 release-ийн дараах 5e0f621 commit-ийн CI run)
+## v1.18-ийн үр дүн (v1.18.0 release-ийн өмнөх local run; CI runner push бүр дээр давтан ажиллуулдаг)
 
 | Багц | Үр дүн |
 |---|---|
 | `tests/test-security.sh` (Linux) | 66 тэнцсэн, 0 унасан |
-| `tests/Test-Security.ps1` (Windows) | CI runner дээр 50 тэнцсэн, 0 унасан, 2 алгассан (elevated ажилладаг тул эрхгүй үеийн шалгалтууд алгасагдана); энгийн хэрэглэгчийн desktop дээр `-Quick`-тэй 53 тэнцсэн, 1 алгассан |
-| Функциональ багцууд | Windows contract 238/238, Linux contract 50/50, IOC boundary 32/32, public хаяг 40/40 (Linux) болон 42/42 (Windows), текстийн шинж тэмдэг 25/25 (Linux) болон 41/41 (Windows), бүх unit багц ногоон |
+| `tests/Test-Security.ps1` (Windows) | 53 тэнцсэн, 0 унасан, 1 алгассан (энгийн хэрэглэгчийн desktop дээр `-Quick`-тэй); CI runner үүнийг elevated ажиллуулдаг тул тэнд эрхгүй үеийн шалгалтууд алгасагдана |
+| Функциональ багцууд | Windows contract 238/238, Linux contract 50/50, IOC boundary 32/32, public хаяг 40/40 (Linux) болон 42/42 (Windows), текстийн шинж тэмдэг 28/28 (Linux) болон 62/62 (Windows), бүх unit багц ногоон |
 
 Гарчиг нь одоогийн major.minor-ыг нэрлэнэ. Ингэхгүй бол `check_release_integrity.py` build-ийг унагадаг тул эдгээр тоог release-ийн мөр бүрт дахин бүртгэнэ.
 ## Шаардлага ба тестийн зураглал

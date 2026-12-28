@@ -19,11 +19,15 @@ here, because they change between versions.
 | `timeline.csv` and the findings | one ordered story | `tools/tatar-timeline.py` (`--format timesketch` for Timesketch) |
 | the technique ids in `findings.json` | see coverage on the ATT&CK matrix | `tools/tatar-navigator.py`, then load the layer in ATT&CK Navigator |
 | `binary_hashes.txt` | check hashes against threat intelligence | a lookup service or your own hash list (the file is plain `hash  path`) |
+| `binary_hashes.txt` and a known-vulnerable driver list | find a driver attackers bring (BYOVD) on the next run | `tools/tatar-loldrivers.py`, then `-IOCFile` |
 | `external_ips.txt` | check the public addresses this host was talking to | a reputation service or your own lists (the file is `address<TAB>port<TAB>process (PID)`); agree any online lookup with the client first |
 | `EventLogs\*.evtx` (from `-ExportEvtx`) | read, filter and hunt in the full logs | an EVTX parser, or Sigma rules run by a tool that reads EVTX |
 | `RegistryHives\` (from `-CollectHives`) | registry analysis | a registry viewer or a registry parser |
 | `MFT\` | file-system timeline | an MFT parser |
 | a memory image (from `-MemoryDump`) | memory analysis | a memory-forensics framework |
+| a process still running that you suspect of injected or hollowed code | scan its memory | a scanner for injected code, for example pe-sieve or hollows_hunter; it needs administrator rights and an EDR notices it, so agree it with the owner first |
+| a packed sample | unpack it | an unpacker in a disposable virtual machine, for example MemPE; unpacking runs the sample |
+| `extracted_binaries/` (Linux, from `--dump-deleted`) | static and sandboxed analysis of an ELF | an isolated ELF toolkit with no network, for example linux-malware-analysis-toolkit |
 | your own indicators (hashes, IPs, domains, file names) | confirm known-bad on the next run | `-IOCFile` with a file shaped like `ioc.sample.json` |
 
 ## Order that works

@@ -2,7 +2,7 @@
 
 [Монгол](TOOLS.mn.md) · [← README](../README.md) · [After collection](AFTER-COLLECTION.md)
 
-Six small command-line tools work on what the collectors write. They are
+Seven small command-line tools work on what the collectors write. They are
 read-only, offline, use only the Python 3 standard library, and need nothing
 installed on the suspect host - run them on the analyst's machine.
 
@@ -14,6 +14,7 @@ installed on the suspect host - run them on the analyst's machine.
 | `tools/tatar-review.py` | What did I already decide about this finding? | a scan, schema 1.7, and a `reviewed.json` you keep |
 | `tools/tatar-siem.py` | How do I get the findings into a SIEM? | one or more scans |
 | `tools/tatar-navigator.py` | Which ATT&CK techniques do the findings point at? | one or more scans |
+| `tools/tatar-loldrivers.py` | Which known vulnerable or malicious drivers should the next run look for? | the LOLDrivers `drivers.json` you downloaded |
 
 ## Baseline diff
 
@@ -93,6 +94,21 @@ reviewed as good are left out and bad ones are noted in the comment. The layer s
 what the scan points at, not what was proven. Ids that are not of the form `T1234` or
 `T1234.567` are ignored and counted on stderr. Exit 2 means an input could not be read.
 Open the file with the Navigator's "Open existing layer".
+
+## Known vulnerable drivers (LOLDrivers)
+
+    python3 tools/tatar-loldrivers.py drivers.json [-o ioc.json] [--category all|vulnerable|malicious] [--merge FEED]
+
+Turns the LOLDrivers catalogue (`https://www.loldrivers.io/api/drivers.json`, downloaded by
+you; the tool makes no network call) into an IOC feed for `-IOCFile` / `--ioc`. Only the
+SHA-256 of each known sample is taken: the catalogue itself says its names are for hunting,
+not for matching, and a name alone would flag a renamed harmless file. The Windows edition
+hashes every running and auto-start kernel driver, so a listed driver loaded on the host
+becomes an IOC match (High). A match is not proof of infection: find who installed the
+driver and when. `--merge` keeps the ips, domains and filenames of an existing feed. The
+comment in the feed names the newest catalogue entry and the SHA-256 of the catalogue
+file, so a stale feed can be told apart. Exit 1 means the catalogue could not be read or
+the feed could not be written, 2 that no SHA-256 was found.
 
 ## Recommendation (schema 1.8)
 

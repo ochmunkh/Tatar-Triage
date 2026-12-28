@@ -30,13 +30,13 @@ for a local collector are listed, and each is matched to a concrete test.
 
 A test that cannot run is reported as `SKIP`, never as `PASS`.
 
-## Result at v1.17 (CI run of commit 5e0f621, after the v1.17.10 release)
+## Result at v1.18 (local runs before the v1.18.0 release; the CI runner repeats them on every push)
 
 | Suite | Result |
 |---|---|
 | `tests/test-security.sh` (Linux) | 66 passed, 0 failed |
-| `tests/Test-Security.ps1` (Windows) | 50 passed, 0 failed, 2 skipped on the CI runner (it runs elevated, so the unprivileged checks skip); with `-Quick` on a standard-user desktop, 53 passed, 1 skipped |
-| Functional suites | Windows contract 238/238, Linux contract 50/50, IOC boundary 32/32, public addresses 40/40 (Linux) and 42/42 (Windows), text indicators 25/25 (Linux) and 41/41 (Windows), all unit suites green |
+| `tests/Test-Security.ps1` (Windows) | 53 passed, 0 failed, 1 skipped with `-Quick` on a standard-user desktop; the CI runner runs it elevated, so the unprivileged checks skip there |
+| Functional suites | Windows contract 238/238, Linux contract 50/50, IOC boundary 32/32, public addresses 40/40 (Linux) and 42/42 (Windows), text indicators 28/28 (Linux) and 62/62 (Windows), all unit suites green |
 
 The heading names the current major.minor. `check_release_integrity.py` fails the build when it does not, so these numbers are re-recorded for every release line.
 ## Requirement to test map

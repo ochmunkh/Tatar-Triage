@@ -221,7 +221,7 @@ jobs:
           bash tests/test-identity.sh
           bash tests/test-recommendation.sh
 
-      - name: Analysis tools (diff, timeline, aggregate, review, siem, navigator)
+      - name: Analysis tools (diff, timeline, aggregate, review, siem, navigator, loldrivers)
         run: |
           python3 tests/test-diff.py
           python3 tests/test-timeline.py
@@ -229,6 +229,7 @@ jobs:
           python3 tests/test-review.py
           python3 tests/test-siem.py
           python3 tests/test-navigator.py
+          python3 tests/test-loldrivers.py
 
       - name: Fuzz tests
         run: python3 tests/fuzz.py --iterations 1500 --feed-iterations 40

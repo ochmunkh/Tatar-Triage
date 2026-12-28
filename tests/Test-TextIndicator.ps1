@@ -30,8 +30,8 @@ function Get-Block { param([string]$Start, [char]$Open, [char]$Close)
     while ($i -lt $src.Length) { if ($src[$i] -eq $Open) { $d++ } elseif ($src[$i] -eq $Close) { $d--; if ($d -eq 0) { break } }; $i++ }
     $src.Substring($st, $i - $st + 1) }
 Invoke-Expression (Get-Block '$script:CredDumpRules = @(' '(' ')')
-foreach ($fn in 'function Test-PublicAddress', 'function Get-TextIndicator', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
-Write-Host ("Lifted the rule table, Test-PublicAddress, Get-TextIndicator and Get-OfficeMacroMarker from {0}" -f (Split-Path $Collector -Leaf))
+foreach ($fn in 'function Test-PublicAddress', 'function Get-TextIndicator', 'function Format-TextIndicatorMessage', 'function Get-Technique', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
+Write-Host ("Lifted the rule table, Test-PublicAddress, Get-TextIndicator, Format-TextIndicatorMessage, Get-Technique and Get-OfficeMacroMarker from {0}" -f (Split-Path $Collector -Leaf))
 Write-Host ''
 function Check { param([string]$L, [bool]$Ok, [string]$D = '')
     if ($Ok) { $script:pass++; Write-Host "  PASS  $L" -ForegroundColor Green }
@@ -42,13 +42,20 @@ foreach ($line in [IO.File]::ReadAllLines($Cases)) {
     $c = $line -split "`t"
     if ($c.Count -lt 3) { continue }
     $ti = Get-TextIndicator $c[0]
-    $got = if (-not $ti) { 'none' } elseif ($ti.Kind -eq 'credential dump') { 'credential' } elseif ($ti.Kind -match 'hex') { 'hex' } elseif ($ti.Kind -eq 'bare public IP') { 'bareip' } else { 'base64' }
+    $got = if (-not $ti) { 'none' } elseif ($ti.Kind -eq 'credential dump') { 'credential' } elseif ($ti.Kind -eq 'compressed script') { 'stager' } elseif ($ti.Kind -match 'hex') { 'hex' } elseif ($ti.Kind -eq 'bare public IP') { 'bareip' } else { 'base64' }
     $note = if ($c.Count -gt 3) { $c[3] } else { '' }
     Check ("{0,-10} {1}" -f $c[1], $note) ($got -eq $c[1]) "got $got"
 }
 Check 'empty text is no indicator' (-not (Get-TextIndicator ''))
 Check 'a credential dump outranks an encoded URL on the same line' ((Get-TextIndicator 'rundll32 comsvcs.dll MiniDump aHR0cHM6Ly').Kind -eq 'credential dump')
 Check 'an encoded URL outranks a bare public IP on the same line' ((Get-TextIndicator 'curl http://8.8.8.8/a aHR0cHM6Ly').Kind -eq 'URL written in base64')
+# The message decides the ATT&CK technique (Get-Technique reads it).
+function Tech { param([string]$T) $i = Get-TextIndicator $T; (Get-Technique 'process' (Format-TextIndicatorMessage $i 'a PowerShell script block')) -join ',' }
+Check 'browser password export maps to T1555.003, not LSASS' ((Tech 'hack-browser-data.exe -b all') -eq 'T1555.003') (Tech 'hack-browser-data.exe -b all')
+Check 'an LSASS dump through MiniDumpWriteDump maps to T1003.001' ((Tech 'MiniDumpWriteDump ... Get-Process lsass') -eq 'T1003.001') (Tech 'MiniDumpWriteDump ... Get-Process lsass')
+Check 'a compressed stager maps to T1059.001, T1027, T1140' ((Tech 'iex (New-Object IO.StreamReader(New-Object IO.Compression.GzipStream([IO.MemoryStream][Convert]::FromBase64String($b),0))).ReadToEnd()') -eq 'T1059.001,T1027,T1140')
+Check 'a stager is High' ((Get-TextIndicator 'iex ([IO.Compression.DeflateStream]::new([IO.MemoryStream][Convert]::FromBase64String($b),0))').Severity -eq 'High')
+Check 'a credential dump outranks a stager on the same line' ((Get-TextIndicator 'iex GzipStream FromBase64String hack-browser-data').Kind -eq 'credential dump')
 Check 'the address is the first public one on the line' ((Get-TextIndicator 'curl http://10.0.0.1/a http://9.9.9.9:8080/b').Address -eq '9.9.9.9')
 
 # Office macro marker, from synthetic bytes only
