@@ -83,12 +83,27 @@ check "XDG Exec under a Flatpak .var path is quiet" "$([ "$(xr '/home/u/.var/app
 
 # --- 1.18.0: in a real run (any user) ---
 python3 -c 'import ctypes,time; ctypes.CDLL(None).prctl(15, b"kworker/u8:1", 0, 0, 0); time.sleep(90)' & PIDS="$PIDS $!"; kp=$!
-python3 -c 'import os; fd=os.memfd_create("tatarlab", 0); os.write(fd, open("/bin/sleep","rb").read()); os.execv("/proc/self/fd/%d" % fd, ["tatarlab-memfd", "90"])' & PIDS="$PIDS $!"; mp=$!
+# MFD_EXEC (0x10) first: a kernel with vm.memfd_noexec set refuses to run a
+# memory file created without it; an older kernel rejects the flag itself.
+python3 -c '
+import os, sys
+try:
+    fd = os.memfd_create("tatarlab", 0x10)
+except OSError:
+    fd = os.memfd_create("tatarlab", 0)
+os.write(fd, open("/bin/sleep", "rb").read())
+os.execv("/proc/self/fd/%d" % fd, ["tatarlab-memfd", "90"])' 2>"$W/memfd.err" & PIDS="$PIDS $!"; mp=$!
 sleep 1
+mexe="$(readlink "/proc/$mp/exe" 2>/dev/null)"
 run process mem
 check "a program named kworker is a High finding" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if any(f["severity"]=="High" and "named like a kernel thread" in f["message"] and "PID "+sys.argv[2] in f["message"] for f in d) else 0)' "$RUNJSON" "$kp")"
-check "a program run from a memory file is a High finding" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if any(f["severity"]=="High" and "memfd, PID "+sys.argv[2] in f["message"] for f in d) else 0)' "$RUNJSON" "$mp")" "$(readlink /proc/$mp/exe 2>&1)"
-check "the memory-file program is not also reported as a deleted binary" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(0 if any("DELETED binary (PID "+sys.argv[2]+")" in f["message"] for f in d) else 1)' "$RUNJSON" "$mp")"
+case "$mexe" in
+    /memfd:*)
+        check "a program run from a memory file is a High finding" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if any(f["severity"]=="High" and "memfd, PID "+sys.argv[2] in f["message"] for f in d) else 0)' "$RUNJSON" "$mp")" "exe $mexe"
+        check "the memory-file program is not also reported as a deleted binary" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(0 if any("DELETED binary (PID "+sys.argv[2]+")" in f["message"] for f in d) else 1)' "$RUNJSON" "$mp")" ;;
+    *)
+        echo "  SKIP  memory-file program: this kernel would not run one ($(head -c 200 "$W/memfd.err" 2>/dev/null | tr '\n' ' '))" ;;
+esac
 check "no real kernel thread is reported" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if sum(1 for f in d if "named like a kernel thread" in f["message"])==1 else 0)' "$RUNJSON")"
 for p in $PIDS; do kill -9 "$p" 2>/dev/null; done; PIDS=""
 if [ -n "${HOME:-}" ] && [ -d "$HOME" ] && [ -w "$HOME" ]; then
