@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.18.0"
+VERSION="1.18.1"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -1796,6 +1796,17 @@ rdb_header() {
     [[ "$h" =~ ^REDIS[0-9]{4}$ ]]
 }
 
+# memfd_runtime_parent COMM -> exits 0 when COMM is a container runtime or its
+# shim. A runtime may copy itself into a memory file while it starts a
+# container (runc did, for CVE-2019-5736), so a memory-file process whose parent
+# is one of these is most likely that moment, not fileless malware.
+memfd_runtime_parent() {
+    case "$1" in
+        containerd-shim*|conmon|crun|runc|youki|runsc*|podman|dockerd|containerd|cri-o|crio) return 0 ;;
+    esac
+    return 1
+}
+
 # xdg_exec_risk EXEC -> prints why an XDG autostart Exec= line is a lead and
 # exits 0, else exits 1: a program in a temporary directory, a program in a
 # hidden directory other than the usual ones (.local, .config, .var, .cache,
@@ -1878,7 +1889,7 @@ m_process() {
     echo "" >> "$REPORT"; echo "-- Process tree --" >> "$REPORT"
     (ps -ejH 2>/dev/null || ps axf 2>/dev/null) >> "$REPORT"
     echo "" >> "$REPORT"; echo "-- /proc exe analysis --" >> "$REPORT"
-    local pid exe cmd
+    local pid exe cmd mppid mpcomm
     # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null) || continue
@@ -1894,9 +1905,17 @@ m_process() {
             /memfd:*)
                 # A program loaded into an anonymous memory file and started from
                 # there leaves no file on disk (memfd_create + execveat), which is
-                # how fileless Linux malware re-executes itself.
+                # how fileless Linux malware re-executes itself. Under a container
+                # runtime it is most likely the runtime's own copy: Review.
+                mppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$pid/status" 2>/dev/null)
+                mpcomm=$(cat "/proc/${mppid:-0}/comm" 2>/dev/null)
+                if memfd_runtime_parent "$mpcomm"; then
+                    echo "[i] PID $pid runs from memory (memfd) under the container runtime $mpcomm (PID $mppid): $exe | cmd: $cmd" >> "$REPORT"
+                    add_finding "Review" "process" "Process runs from memory (memfd) under a container runtime (PID $pid, parent $mpcomm)" "$exe | parent PID $mppid is $mpcomm; a runtime may copy itself into a memory file while it starts a container. Check that the container is expected | cmd: $cmd" "T1620"
+                    continue
+                fi
                 echo "[!] PID $pid runs from memory (memfd): $exe | cmd: $cmd" >> "$REPORT"
-                add_finding "High" "process" "Process runs from memory with no file on disk (memfd, PID $pid)" "$exe | a program loaded into an anonymous memory file and started from there; ordinary software installs a file first | cmd: $cmd" "T1620"
+                add_finding "High" "process" "Process runs from memory with no file on disk (memfd, PID $pid)" "$exe | a program loaded into an anonymous memory file and started from there; ordinary software installs a file first. Only --dump-deleted keeps a copy | cmd: $cmd" "T1620"
                 if [ "$DUMP_DELETED" -ne 1 ]; then
                     add_note "the in-memory binary behind PID $pid was NOT recovered: --dump-deleted was not supplied, and it is gone once the process exits"
                 else
@@ -1965,7 +1984,7 @@ m_process() {
             cppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$cpid/status" 2>/dev/null)
             if kthread_spoof "$ccomm" "$cppid" "$cpid"; then
                 echo "[!] PID $cpid is named like a kernel thread ($ccomm) but its parent is PID $cppid: $cl" >> "$REPORT"
-                add_finding "High" "process" "Process named like a kernel thread is an ordinary program (PID $cpid, $ccomm)" "parent PID $cppid; real kernel threads are children of kthreadd (PID 2) and have no command line | cmd: $cl" "T1036.004"
+                add_finding "High" "process" "Process named like a kernel thread is an ordinary program (PID $cpid, $ccomm)" "parent PID $cppid; real kernel threads are children of kthreadd (PID 2) and have no command line | cmd: $cl" "T1036.005"
             fi ;;
         esac
         [ -n "$cl" ] || continue

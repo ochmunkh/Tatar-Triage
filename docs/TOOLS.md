@@ -105,7 +105,10 @@ SHA-256 of each known sample is taken: the catalogue itself says its names are f
 not for matching, and a name alone would flag a renamed harmless file. The Windows edition
 hashes every running and auto-start kernel driver, so a listed driver loaded on the host
 becomes an IOC match (High). A match is not proof of infection: find who installed the
-driver and when. `--merge` keeps the ips, domains and filenames of an existing feed. The
+driver and when. Fan, RGB and overclocking utilities ship listed vulnerable drivers (MSI
+Afterburner's RTCore64.sys, Gigabyte's gdrv.sys, ASUS's AsIO.sys), so where such utilities
+are installed start with `--category malicious` and add the vulnerable drivers once you
+know which utilities belong there; otherwise the report fills with High findings for them. `--merge` keeps the ips, domains and filenames of an existing feed. The
 comment in the feed names the newest catalogue entry and the SHA-256 of the catalogue
 file, so a stale feed can be told apart. Exit 1 means the catalogue could not be read or
 the feed could not be written, 2 that no SHA-256 was found.

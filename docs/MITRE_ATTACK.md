@@ -131,8 +131,8 @@ The Linux edition raises findings from its own module set. Mapping lives in
 |---|---|---|
 | `process` | Process executing from `/tmp`, `/dev/shm`, `/var/tmp`, `/run` | T1059 Command and Scripting Interpreter |
 | `process` | Running process whose binary was DELETED on disk | T1620 Reflective Code Loading · T1070.004 File Deletion |
-| `process` | Process run from an anonymous memory file (`/memfd:`), with no file on disk | T1620 Reflective Code Loading |
-| `process` | Ordinary program carrying a kernel thread's name (`kworker/…` and others) whose parent is not kthreadd | T1036.004 Masquerade Task or Service |
+| `process` | Process run from an anonymous memory file (`/memfd:`), with no file on disk (Review when its parent is a container runtime) | T1620 Reflective Code Loading |
+| `process` | Ordinary program carrying a kernel thread's name (`kworker/…` and others) whose parent is not kthreadd | T1036.005 Match Legitimate Resource Name or Location |
 | `process` · `bashhistory` | HackBrowserData in a command line or the shell history | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts` custom entries (static host overrides) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` failed-logon volume, auth-log brute force | T1110 Brute Force |
@@ -338,8 +338,8 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 |---|---|---|
 | `process` | `/tmp`, `/dev/shm`, `/var/tmp`, `/run`-аас ажиллаж буй процесс | T1059 Command and Scripting Interpreter |
 | `process` | Дискнээс УСТГАГДСАН binary-тай ажиллаж буй процесс | T1620 Reflective Code Loading · T1070.004 File Deletion |
-| `process` | Нэргүй санах ойн файлаас (`/memfd:`) ажиллаж буй, диск дээр файлгүй процесс | T1620 Reflective Code Loading |
-| `process` | Kernel thread-ийн нэртэй (`kworker/…` гэх мэт) атлаа эцэг нь kthreadd биш энгийн програм | T1036.004 Masquerade Task or Service |
+| `process` | Нэргүй санах ойн файлаас (`/memfd:`) ажиллаж буй, диск дээр файлгүй процесс (эцэг нь container runtime бол Review) | T1620 Reflective Code Loading |
+| `process` | Kernel thread-ийн нэртэй (`kworker/…` гэх мэт) атлаа эцэг нь kthreadd биш энгийн програм | T1036.005 Match Legitimate Resource Name or Location |
 | `process` · `bashhistory` | Командын мөр эсвэл shell-ийн түүх дэх HackBrowserData | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts`-ийн нэмэлт бичлэг (статик host даралт) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` амжилтгүй нэвтрэлтийн хэмжээ, auth-log дахь brute force | T1110 Brute Force |

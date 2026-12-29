@@ -64,7 +64,7 @@ sudo ./tatar-linux.sh --all --iocfile ioc.json
 A signed driver with a known flaw lets an intruder who already has administrator rights reach the kernel and switch off security tools (bring your own vulnerable driver, BYOVD). The driver is validly signed, so a signature check does not catch it; its hash does. Since 1.16 the Windows edition hashes every running and auto-start kernel driver into `binary_hashes.txt`, so the hashes of a known-vulnerable driver list match it offline.
 
 1. On an analyst machine, download the LOLDrivers catalogue (`https://www.loldrivers.io/api/drivers.json`).
-2. Turn it into a feed: `python3 tools/tatar-loldrivers.py drivers.json -o ioc.json`. Only the SHA-256 of each sample is taken; add `--merge your-feed.json` to keep your own indicators ([Analysis tools](TOOLS.md#known-vulnerable-drivers-loldrivers)).
+2. Turn it into a feed: `python3 tools/tatar-loldrivers.py drivers.json -o ioc.json`. Where hardware utilities are installed, start with `--category malicious`: fan, RGB and overclocking utilities ship listed vulnerable drivers (RTCore64.sys, gdrv.sys, AsIO.sys), and each would be a High finding. Only the SHA-256 of each sample is taken; add `--merge your-feed.json` to keep your own indicators ([Analysis tools](TOOLS.md#known-vulnerable-drivers-loldrivers)).
 3. A match is raised as High, like every feed hit. Check which service loads the driver and who installed it; a vendor tool that ships an old driver (a fan-control or overclocking utility) is the usual innocent case, and is still worth updating.
 
 The collector does not download the list itself and does not load, query or unload any driver.

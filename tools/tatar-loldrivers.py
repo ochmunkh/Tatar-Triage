@@ -14,6 +14,10 @@ a name alone would flag a renamed copy of a harmless file.
 A "vulnerable driver" is signed and loads on a normal Windows; attackers bring
 it to kill an EDR or reach the kernel (BYOVD). A match means that driver is on
 the host, not that the host is infected: find who installed it and when.
+Fan, RGB and overclocking utilities ship listed drivers (MSI Afterburner's
+RTCore64.sys, Gigabyte's gdrv.sys, ASUS's AsIO.sys), and a feed match is High,
+so where such utilities are installed start with --category malicious and add the
+vulnerable drivers once you know which utilities are meant to be there.
 --category picks vulnerable, malicious or both (default). --merge FEED keeps
 the ips, domains and filenames of an existing feed and adds its hashes.
 
@@ -98,7 +102,8 @@ def main(argv):
     feed = {"_comment": (
         "LOLDrivers, category %s: %d driver(s), %d SHA-256 sample hash(es); newest catalogue entry %s; "
         "catalogue file SHA-256 %s. A match is a known vulnerable or malicious kernel driver on the host "
-        "(BYOVD), not proof of infection: find who installed it and when. Refresh the catalogue before use."
+        "(BYOVD), not proof of infection: find who installed it and when. Fan, RGB and overclocking utilities "
+        "ship listed vulnerable drivers; where they are installed, start with --category malicious. Refresh the catalogue before use."
         % (a.category, drivers, len(hashes), newest or "unknown", hashlib.sha256(raw).hexdigest())), **feed}
     text = json.dumps(feed, indent=2) + "\n"
     if a.output == "-":

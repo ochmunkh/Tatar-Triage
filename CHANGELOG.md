@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.18.1] — 2026-12-29
+
+Three corrections to 1.18.0 from an outside review, no new detection.
+
+### Fixed
+- **Linux: a process run from a memory file under a container runtime is Review, not High.** Only runc's own copy was recognised; a memory-file process whose parent is a container runtime or its shim (containerd-shim, conmon, crun, runc, youki, runsc, podman, dockerd, containerd, CRI-O) is now most likely the moment the runtime starts a container. The High finding also says that only `--dump-deleted` keeps a copy.
+- **Linux: the kernel-thread name check maps to T1036.005, not T1036.004.** T1036.004 is about the names of tasks and services; MITRE lists a process renamed `[kworker:0/1]` under T1036.005 (Match Legitimate Resource Name or Location).
+- **LOLDrivers feeds on machines with hardware utilities.** Fan, RGB and overclocking utilities ship listed vulnerable drivers (MSI Afterburner's RTCore64.sys, Gigabyte's gdrv.sys, ASUS's AsIO.sys), and every feed match is High. TOOLS, IOC-FEEDS (EN/MN) and the comment the tool writes into the feed now say to start with `--category malicious` on such machines.
+
+### Tests
+- **`tests/test-linux-detections.sh`:** six cases for the container-runtime parent (containerd-shim, conmon, crun excused; bash, systemd and an unreadable parent not).
+
 ## [1.18.0] — 2026-12-28
 
 New detections on what the collectors already read, and a tool for a known-vulnerable driver list. No new collection, no new module, no schema change.

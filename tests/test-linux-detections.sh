@@ -49,7 +49,7 @@ run process,network,indicators,sessions,users ids-any
 check "every finding id in a run is different" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; ids=[f["id"] for f in d]; print(1 if len(set(ids))==len(ids) else 0)' "$RUNJSON")"
 
 # --- 1.18.0: pure helpers, lifted from the collector by text ---
-for f in kthread_spoof rdb_header xdg_exec_risk; do
+for f in kthread_spoof rdb_header xdg_exec_risk memfd_runtime_parent; do
     FN="$(awk -v f="$f" '$0 ~ "^" f "\\(\\) \\{" { grab = 1 } grab { print } grab && /^\}/ { exit }' "$COLLECTOR")"
     case "$FN" in *"$f()"*) eval "$FN" ;; *) check "$f is in the collector" 0; continue ;; esac
 done
@@ -70,6 +70,13 @@ check "REDIS alone (too short) is not"                              "$(rdb_heade
 check "an empty file is not"                                        "$(rdb_header "$W/rdb4" && echo 0 || echo 1)"
 check "REDIS without the four-digit version is not"                 "$(rdb_header "$W/rdb5" && echo 0 || echo 1)"
 check "a missing file is not"                                       "$(rdb_header "$W/nope" && echo 0 || echo 1)"
+mr() { if memfd_runtime_parent "$1"; then echo 1; else echo 0; fi; }
+check "memfd under containerd-shim-runc-v2 is the runtime's moment" "$(mr containerd-shim-runc-v2)"
+check "memfd under conmon (podman) is the runtime's moment"         "$(mr conmon)"
+check "memfd under crun is the runtime's moment"                    "$(mr crun)"
+check "memfd under bash is not"                                     "$([ "$(mr bash)" = 0 ] && echo 1 || echo 0)"
+check "memfd under systemd is not"                                  "$([ "$(mr systemd)" = 0 ] && echo 1 || echo 0)"
+check "memfd with an unreadable parent is not excused"              "$([ "$(mr '')" = 0 ] && echo 1 || echo 0)"
 xr() { xdg_exec_risk "$1" || printf none; }
 check "XDG Exec from /tmp"                       "$(case "$(xr '/tmp/.x/run')" in *temporary*) echo 1 ;; *) echo 0 ;; esac)" "$(xr '/tmp/.x/run')"
 check "XDG Exec from a hidden folder in a home"  "$(case "$(xr '/home/u/.bloodnet/bloodnet bot --c2 203.0.113.9:4444')" in *hidden*'(.bloodnet)'*) echo 1 ;; *) echo 0 ;; esac)" "$(xr '/home/u/.bloodnet/bloodnet bot')"
