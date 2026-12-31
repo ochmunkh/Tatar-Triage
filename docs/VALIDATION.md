@@ -413,8 +413,10 @@ Counts are per rule, so one rule that got noisier cannot hide behind another tha
 |---|---|---|---|---|
 | Windows Sandbox, fresh image, no network | `-All`, Administrator | 4 | 0 | `WIN-EVT-ADMIN-GROUP-ADD` (3: the Sandbox account added to its groups at start), `WIN-USER-EXTRA-ADMINS` (1) |
 | Ubuntu desktop VM | `--all`, standard user | 0 | 0 | none |
+| GitHub `ubuntu-latest` runner (CI) | `--all` | 14 | 0 | `LNX-FILE-WORLD-WRITABLE` (13), `LNX-NET-HOSTS-CUSTOM` (1) |
+| GitHub `windows-latest` runner (CI) | `-All` | 15 | 3 | `WIN-TEXT-URL-ENCODED` (10) and one each of `WIN-DRV-TEST-SIGNING`, `WIN-EVT-LOG-CLEARED`, `WIN-EVT-SECURITY-LOG-CLEARED`, `WIN-DEFENDER-RTP-OFF`, `WIN-NET-HOSTS-CUSTOM` |
 
-CI runs the gate on its own full runs (`ci-linux`, `ci-windows`). A runner without a recorded entry only prints its counts until it is recorded with `--record`, so the first CI run after this change supplies those two entries.
+The three Highs on the Windows runner come with the image: it ships with test signing on, its event logs cleared and Defender real-time protection off. They are allowed for that host only. CI runs the gate on both runners at every push; a host with no recorded entry fails until it is recorded with `--record`.
 
 ## False positives on hosts where nothing was planted (1.17.2)
 

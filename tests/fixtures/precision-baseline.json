@@ -1,11 +1,31 @@
 {
   "_comment": "Per ruleId: how often each rule may fire on a known-clean host (.github/scripts/check_precision.py). Only ruleIds, severities and counts are stored - no message, path or host name. Re-record a host after a deliberate change with --record; a rule missing from a host's 'max' is a rule that is expected to stay silent there.",
   "hosts": {
-    "vm-linux": {
-      "note": "Ubuntu desktop VM, standard user, --all",
-      "version": "1.18.1",
+    "ci-linux": {
+      "note": "GitHub ubuntu-latest runner, --all as the Linux CI job runs it (world-writable files and hosts entries come with the image)",
+      "version": "1.19.0",
       "allowHigh": [],
-      "max": {}
+      "max": {
+        "LNX-FILE-WORLD-WRITABLE": 19,
+        "LNX-NET-HOSTS-CUSTOM": 3
+      }
+    },
+    "ci-windows": {
+      "note": "GitHub windows-latest runner, -All as the Windows CI job runs it. The image ships with test signing on, its event logs cleared and Defender real-time protection off, so those three Highs are the image, not an attack",
+      "version": "1.19.0",
+      "allowHigh": [
+        "WIN-DRV-TEST-SIGNING",
+        "WIN-EVT-LOG-CLEARED",
+        "WIN-EVT-SECURITY-LOG-CLEARED"
+      ],
+      "max": {
+        "WIN-DEFENDER-RTP-OFF": 3,
+        "WIN-DRV-TEST-SIGNING": 3,
+        "WIN-EVT-LOG-CLEARED": 3,
+        "WIN-EVT-SECURITY-LOG-CLEARED": 3,
+        "WIN-NET-HOSTS-CUSTOM": 3,
+        "WIN-TEXT-URL-ENCODED": 15
+      }
     },
     "sandbox-windows": {
       "note": "Windows Sandbox, fresh image, no network, Administrator, -All",
@@ -15,6 +35,12 @@
         "WIN-EVT-ADMIN-GROUP-ADD": 5,
         "WIN-USER-EXTRA-ADMINS": 3
       }
+    },
+    "vm-linux": {
+      "note": "Ubuntu desktop VM, standard user, --all",
+      "version": "1.18.1",
+      "allowHigh": [],
+      "max": {}
     }
   }
 }

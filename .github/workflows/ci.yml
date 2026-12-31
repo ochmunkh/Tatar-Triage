@@ -69,10 +69,9 @@ jobs:
       # A CI runner is a host nobody attacked, so what the full run above
       # raised there is noise. check_precision.py compares it rule by rule with
       # tests/fixtures/precision-baseline.json: a High, a rule the baseline does
-      # not list, or a rule over its ceiling fails and is named. Until this
-      # runner has a recorded entry it only prints the counts (--allow-unrecorded).
+      # not list, or a rule over its ceiling fails and is named.
       - name: Precision gate (clean runner, per ruleId)
-        run: python3 .github/scripts/check_precision.py --host ci-linux --allow-unrecorded /tmp/tt
+        run: python3 .github/scripts/check_precision.py --host ci-linux /tmp/tt
 
       - name: Allowlist + IOC run (v1.2 engines) + schema validation
         run: |
@@ -326,7 +325,7 @@ jobs:
           pwsh -File ./Tatar.ps1 -All -Silent -OutputPath "$env:TEMP\ttall"
           "Collector exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
-          python .github/scripts/check_precision.py --host ci-windows --allow-unrecorded "$env:TEMP\ttall"
+          python .github/scripts/check_precision.py --host ci-windows "$env:TEMP\ttall"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Allowlist + IOC run (allowlist / IOC engines)

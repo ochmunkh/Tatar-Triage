@@ -412,8 +412,10 @@ finding гаргаагүй.
 |---|---|---|---|---|
 | Windows Sandbox, шинэ image, сүлжээгүй | `-All`, Administrator | 4 | 0 | `WIN-EVT-ADMIN-GROUP-ADD` (3: Sandbox-ийн бүртгэл эхлэхдээ бүлгүүддээ нэмэгдсэн), `WIN-USER-EXTRA-ADMINS` (1) |
 | Ubuntu desktop VM | `--all`, standard user | 0 | 0 | байхгүй |
+| GitHub `ubuntu-latest` runner (CI) | `--all` | 14 | 0 | `LNX-FILE-WORLD-WRITABLE` (13), `LNX-NET-HOSTS-CUSTOM` (1) |
+| GitHub `windows-latest` runner (CI) | `-All` | 15 | 3 | `WIN-TEXT-URL-ENCODED` (10), мөн `WIN-DRV-TEST-SIGNING`, `WIN-EVT-LOG-CLEARED`, `WIN-EVT-SECURITY-LOG-CLEARED`, `WIN-DEFENDER-RTP-OFF`, `WIN-NET-HOSTS-CUSTOM` тус бүр нэг |
 
-CI нь gate-ийг өөрийн бүтэн run-ууд дээр (`ci-linux`, `ci-windows`) ажиллуулна. Бүртгэлгүй runner `--record`-оор бүртгэгдэх хүртлээ зөвхөн тоогоо хэвлэдэг тул энэ өөрчлөлтийн дараах эхний CI run тэр хоёр бичлэгийг өгнө.
+Windows runner дээрх гурван High нь image-ээсээ ирдэг: test signing асаалттай, event log-ууд нь цэвэрлэгдсэн, Defender-ийн real-time protection унтраалттай байдлаар бэлтгэгдсэн. Эдгээрийг зөвхөн тэр хост дээр зөвшөөрнө. CI push бүрд хоёр runner дээр gate-ийг ажиллуулдаг; бүртгэлгүй хост `--record`-оор бүртгэгдэх хүртлээ унана.
 
 ## Юу ч суулгаагүй хост дээрх хуурамч дохио (1.17.2)
 

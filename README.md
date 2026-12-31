@@ -104,7 +104,7 @@ Measured on 1.17.4 unless a row names another version. These are lab and test-ma
 | Atomic Red Team, Linux, 30 tests (1.17.0) | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
 | Public attack event logs, EVTX-ATTACK-SAMPLES (1.17.9) | 278 files: 192 are Sysmon, which Tatar does not read; of the 86 it reads, 28 raised a finding. The 2 gaps found (a service installed as a bare `cmd.exe`, script blocks not read for text indicators) were fixed |
 | Hosts with nothing planted (1.17.2) | 7 systems: no High finding, 17 Review, each traced to something ordinary ([what a clean machine shows](docs/EXPECTED.md)) |
-| Precision gate on clean hosts (1.19.0) | Every finding carries a `ruleId`; a run on a clean Windows Sandbox raised 4 findings from 2 rules and no High, a clean Ubuntu VM none. CI fails when a rule raises a High, fires without a recorded baseline, or fires more often than its ceiling ([Validation](docs/VALIDATION.md#precision-gate-1190)) |
+| Precision gate on clean hosts (1.19.0) | Every finding carries a `ruleId`; a run on a clean Windows Sandbox raised 4 findings from 2 rules and no High, a clean Ubuntu VM none; the two CI runners are recorded too. CI fails when a rule raises a High, fires without a recorded baseline, or fires more often than its ceiling ([Validation](docs/VALIDATION.md#precision-gate-1190)) |
 | Real systems | 11: Windows 11, Windows Server 2019 and a Windows developer workstation; Ubuntu, Debian, Kali, Rocky, CentOS, openSUSE, Artix and Manjaro ([Tested on](docs/TESTED.md)); 10 false positives or gaps found, all fixed by 1.17.4 |
 
 ## Analysis tools
