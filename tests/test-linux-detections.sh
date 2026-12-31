@@ -114,6 +114,15 @@ case "$mexe" in
     *)
         echo "  SKIP  memory-file program: this kernel would not run one ($(head -c 200 "$W/memfd.err" 2>/dev/null | tr '\n' ' '))" ;;
 esac
+check "the kworker finding carries ruleId LNX-PROC-KTHREAD-SPOOF" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if any(f.get("ruleId")=="LNX-PROC-KTHREAD-SPOOF" and "PID "+sys.argv[2] in f["message"] for f in d) else 0)' "$RUNJSON" "$kp")"
+check "every finding in the run carries a listed ruleId" "$(python3 -c 'import json,sys,re; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; ids={r["id"] for r in json.load(open(sys.argv[2],encoding="utf-8"))["rules"]}; print(1 if d and all(f.get("ruleId") in ids for f in d) else 0)' "$RUNJSON" "$HERE/../schema/rules.json")"
+# allowlist rules[]: a listed ruleId hides that check's findings, with the id as the reason
+printf '{"rules":["LNX-PROC-KTHREAD-SPOOF"]}' > "$W/al-rules.json"
+alout="$W/out-alrules"
+timeout 150 bash "$COLLECTOR" --modules process --silent --allowlist "$W/al-rules.json" --output "$alout" >"$W/alrules.log" 2>&1
+ALJSON="$(ls -d "$alout"/*/ 2>/dev/null | head -n1)findings.json"
+check "allowlist rules[] suppresses the listed check and names it" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; k=[f for f in d if f.get("ruleId")=="LNX-PROC-KTHREAD-SPOOF"]; print(1 if k and all(f["suppressed"] and f["suppressReason"]=="allowlist rule: LNX-PROC-KTHREAD-SPOOF" for f in k) else 0)' "$ALJSON")"
+check "allowlist rules[] leaves other checks active" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; o=[f for f in d if f.get("ruleId")!="LNX-PROC-KTHREAD-SPOOF"]; print(1 if not o or not any(f["suppressed"] for f in o) else 0)' "$ALJSON")"
 check "no real kernel thread is reported" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8"))["findings"]; print(1 if sum(1 for f in d if "named like a kernel thread" in f["message"])==1 else 0)' "$RUNJSON")"
 for p in $PIDS; do kill -9 "$p" 2>/dev/null; done; PIDS=""
 if [ -n "${HOME:-}" ] && [ -d "$HOME" ] && [ -w "$HOME" ]; then

@@ -12,6 +12,7 @@ holding many evidence folders. One JSON object per line, one line per finding:
   event.*      kind "alert", dataset tatar.finding, id = finding id,
                severity High = 70, Review = 40 (source-specific, as ECS allows)
   host.*       name, os (from summary.json when it sits next to findings.json)
+  rule.*       id = ruleId (schema 1.11), name = category, category = artifactClass
   threat.*     MITRE ATT&CK framework and technique ids
   file.path    the paths the finding names
   tatar.*      everything else (fingerprint, contentHash, confidence, artifactClass,
@@ -79,8 +80,8 @@ def event(f, doc, meta, rev_info, rv, fp_by_id=None):
                   "module": "tatar", "id": f.get("id", ""), "severity": SEV.get(f.get("severity"), 40)},
         "host": host,
         "agent": {"type": "tatar", "name": "TATAR Triage Toolkit", "version": meta.get("version", "")},
-        "rule": {"name": f.get("category", ""), "category": f.get("artifactClass", "")},
-        "tatar": {"id": f.get("id", ""), "severity": f.get("severity", ""), "category": f.get("category", ""),
+        "rule": {"id": f.get("ruleId", ""), "name": f.get("category", ""), "category": f.get("artifactClass", "")},
+        "tatar": {"id": f.get("id", ""), "ruleId": f.get("ruleId", ""), "severity": f.get("severity", ""), "category": f.get("category", ""),
                   "module": f.get("module", ""), "artifactClass": f.get("artifactClass", ""),
                   "fingerprint": f.get("fingerprint", ""), "contentHash": f.get("contentHash", ""),
                   "confidence": f.get("confidence"), "confidenceReason": f.get("confidenceReason", ""),

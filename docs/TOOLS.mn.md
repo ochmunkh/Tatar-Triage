@@ -28,6 +28,9 @@ severity, confidence эсвэл detail өөрчлөгдсөн) ба өөрчлө
 шинэ зүйл гарвал 2 кодоор гардаг тул хуваарийн дагуу ажилладаг скан дохио өгч чадна. 1.9.0-ээс
 өмнөх цуглуулагчийн скан fingerprint-гүй тул таамгаар тулгахын оронд ойлгомжтой
 мессежээр татгалзана.
+Мөр бүрт finding-ийн `ruleId` (schema 1.11) харагдах бөгөөд `--json` нь `byRule`-ийг
+нэмнэ: ruleId тус бүрээр хэдэн finding шинээр гарч, хэд нь шийдэгдсэнийг тоолох тул
+хоёр скан хооронд чимээ нь нэмэгдсэн шалгалт нэрээрээ харагдана.
 
 ## Нэгдсэн timeline
 
@@ -75,7 +78,7 @@ good-уудыг хасаж, `verdict` багана нэмнэ (хамгийн м
 Finding бүрт нэг ECS хэлбэрийн JSON объект, мөр бүрт нэг (NDJSON). `@timestamp` нь
 finding-ийн `collected_at`; UTC биш цагийг хэзээ ч таамаглахгүй (скан-ы цагийг ашиглана,
 тэр нь ч UTC биш бол finding-ийг алгасаж, тоолно). `event.*` нь id, dataset ба severity-г
-(High 70, Review 40), `threat.*` нь ATT&CK technique id-уудыг, `file.path` нь finding-ийн
+(High 70, Review 40), `rule.id` нь finding-ийн `ruleId`-г (schema 1.11), `threat.*` нь ATT&CK technique id-уудыг, `file.path` нь finding-ийн
 нэрлэсэн замуудыг, `tatar.*` нь бусад бүхнийг агуулна: fingerprint, contentHash,
 confidence, artifact class, detail, recommendation, evidence болон `--reviews`-тэй үед
 шийдвэр. `--bulk INDEX` нь fingerprint ба хостыг `_id` болгон Elasticsearch bulk хэлбэрээр

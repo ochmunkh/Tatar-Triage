@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MTKh3p8mPQ5jKpLqPjCab5x6LnZfskyJrbIh+uN8z5w='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IDujZOW01gVnJXP+RcPSAoNZUOm7w/FCdURukUsLOR4='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -991,6 +991,7 @@ button.bar:hover .bn{color:var(--ac)}
     var meta = el('div', 'meta');
     function m(k, v) { if (v) { var sp = el('span'); sp.appendChild(el('b', '', k + ': ')); sp.appendChild(document.createTextNode(v)); meta.appendChild(sp); } }
     m('ID', s(f.id, 40));
+    m('Rule', s(f.ruleId, 60));
     m('Module', it.mod);
     m('Category', s(f.category, 60));
     m('Recommendation', s(f.recommendation, 400));
@@ -1160,7 +1161,7 @@ button.bar:hover .bn{color:var(--ac)}
         df: ''
       };
       it.key = (it.sup ? 's' : (it.un ? 'u' : 'a')) + '|' + it.sev + '|' + s(f.category, 60) + '|' + shape(typeof f.message === 'string' ? f.message : s(f.message, 600));
-      it.hay = (it.msg + ' ' + it.detail + ' ' + it.cls + ' ' + it.mod + ' ' + s(f.id, 40) + ' ' + s(f.recommendation, 600) + ' ' + s(f.iocIndicator, 400) + ' ' + s(f.fingerprint, 40) + ' ' +
+      it.hay = (it.msg + ' ' + it.detail + ' ' + it.cls + ' ' + it.mod + ' ' + s(f.id, 40) + ' ' + s(f.ruleId, 60) + ' ' + s(f.recommendation, 600) + ' ' + s(f.iocIndicator, 400) + ' ' + s(f.fingerprint, 40) + ' ' +
         (Array.isArray(f.technique) ? f.technique.map(function (t) { return s(t, 20); }).join(' ') : '') + ' ' +
         (Array.isArray(f.evidence) ? f.evidence.map(function (e) { return e && typeof e === 'object' ? s(e.file, 200) + ' ' + s(e.section, 200) : ''; }).join(' ') : '') + ' ' + (Array.isArray(f.paths) ? f.paths.map(function (p) { return s(p, 400); }).join(' ') : '')).toLowerCase();
       return it;

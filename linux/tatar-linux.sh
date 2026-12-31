@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.18.1"
+VERSION="1.19.0"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -167,6 +167,7 @@ OUTDIR=""
 REPORT=""
 EXECLOG=""
 FINDINGS_FILE=""      # FSEP-separated; see add_finding for the column list
+RULES_MAP=""          # finding id <TAB> ruleId; see add_finding
 LIMITS_FILE=""        # FSEP-separated: module | limitation (see add_note)
 STATS_FILE=""         # key \t value
 
@@ -548,8 +549,8 @@ timed_findings() {
         }' | sort
 }
 
-add_finding() {  # add_finding SEVERITY CATEGORY MESSAGE DETAIL [TECHNIQUE(s)]
-    local sev="$1" cat="$2" msg="$3" det="$4" tech="${5:-}"
+add_finding() {  # RULE_ID=LNX-... add_finding SEVERITY CATEGORY MESSAGE DETAIL [TECHNIQUE(s)]
+    local sev="$1" cat="$2" msg="$3" det="$4" tech="${5:-}" rid="${RULE_ID:-}"
     # Strip both record separators as well as tab/newline: these strings come
     # from the suspect host, so a crafted filename must not be able to add a
     # column or an array element to the record.
@@ -578,9 +579,18 @@ add_finding() {  # add_finding SEVERITY CATEGORY MESSAGE DETAIL [TECHNIQUE(s)]
         *" $acls "*) : ;;
         *) add_err "add_finding: unknown artifactClass '$acls' for '$msg' - finding not recorded"; return 1 ;;
     esac
+    # ruleId names the check that raised the finding, independent of its
+    # wording: allowlists, diffs and the precision gate key on it. Every call
+    # site sets RULE_ID (check_rule_ids.py); a missing or malformed one is
+    # refused like an unknown severity. It travels in a sidecar keyed by the
+    # finding id, so the positional record columns stay as they are.
+    if ! [[ "$rid" =~ ^LNX-[A-Z0-9]+(-[A-Z0-9]+)*$ ]]; then
+        add_err "add_finding: missing or malformed ruleId '$rid' for '$msg' - finding not recorded"; return 1
+    fi
     # The id is issued only now, so a refused call leaves no gap in TTR-F.
     next_find_seq
     id=$(printf 'TTR-F-%03d' "$FIND_SEQ")
+    [ -n "${RULES_MAP:-}" ] && printf '%s\t%s\n' "$id" "$rid" >> "$RULES_MAP"
     printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
         "$id" "$sev" "$cat" "$msg" "$det" "$tech" "$conf" "$CURRENT_MODULE" "$(iso)" "$acls" >> "$FINDINGS_FILE"
 }
@@ -1322,7 +1332,9 @@ walk_unreadable_msg() {  # walk_unreadable_msg WHAT ERRFILE -> the limitation, o
     o=$((n - d)); why=""
     [ "$d" -gt 0 ] && why="$d access denied"
     [ "$o" -gt 0 ] && why="${why:+$why, }$o other error"
-    ex=$(grep '^find: ' "$f" | grep -v 'No such file or directory' | head -n 1 | sed -E "s/^find: .(.*).: [^:]+$/\1/")
+    # Up to three folders are named, so the reader sees whether it is one
+    # stray folder or a whole home directory, without a list that runs on.
+    ex=$(grep '^find: ' "$f" | grep -v 'No such file or directory' | head -n 3 | sed -E "s/^find: .(.*).: [^:]+$/\1/" | paste -sd ';' - | sed 's/;/; /g')
     printf '%s: %s folder(s) could not be read (%s), so files in them were not checked%s' "$what" "$n" "$why" "${ex:+; first: $ex}"
 }
 walk_unreadable_note() {  # walk_unreadable_note WHAT ERRFILE
@@ -1720,7 +1732,7 @@ m_network() {
             local hsev=Review hstxt=""
             [ "$hsensred" = 1 ] && hsev=High
             [ "$hsensn" -gt 0 ] && hstxt="$hsensn of them name a government, bank or e-signature service ($hsens): an ad blocker has no reason to touch these; a blocked one stops that service's checks, a redirected one puts another server behind the real name. "
-            add_finding "$hsev" "network" "/etc/hosts has $hx custom entries ($hred redirect to a routable address, $hblk only block a name)" "${hstxt}First $hn of $hx, redirects first: $hsum | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review /etc/hosts in report."
+            RULE_ID=LNX-NET-HOSTS-CUSTOM add_finding "$hsev" "network" "/etc/hosts has $hx custom entries ($hred redirect to a routable address, $hblk only block a name)" "${hstxt}First $hn of $hx, redirects first: $hsum | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review /etc/hosts in report."
         fi
     fi
     report "Sockets, addresses, routes, neighbours, resolver and hosts are in this report (no separate files)."
@@ -1900,7 +1912,7 @@ m_process() {
                 # runc copies itself into a memory file before it starts a
                 # container (the CVE-2019-5736 fix): seen on Docker hosts.
                 echo "[i] PID $pid is runc running from its own memory copy: $exe | cmd: $cmd" >> "$REPORT"
-                add_finding "Review" "process" "Process runs from memory (memfd) as runc does for a container start (PID $pid)" "$exe | runc copies itself into a memory file before it starts a container; on a host without Docker, Podman or Kubernetes this name is a disguise | cmd: $cmd" "T1620"
+                RULE_ID=LNX-PROC-MEMFD-RUNC add_finding "Review" "process" "Process runs from memory (memfd) as runc does for a container start (PID $pid)" "$exe | runc copies itself into a memory file before it starts a container; on a host without Docker, Podman or Kubernetes this name is a disguise | cmd: $cmd" "T1620"
                 ;;
             /memfd:*)
                 # A program loaded into an anonymous memory file and started from
@@ -1911,11 +1923,11 @@ m_process() {
                 mpcomm=$(cat "/proc/${mppid:-0}/comm" 2>/dev/null)
                 if memfd_runtime_parent "$mpcomm"; then
                     echo "[i] PID $pid runs from memory (memfd) under the container runtime $mpcomm (PID $mppid): $exe | cmd: $cmd" >> "$REPORT"
-                    add_finding "Review" "process" "Process runs from memory (memfd) under a container runtime (PID $pid, parent $mpcomm)" "$exe | parent PID $mppid is $mpcomm; a runtime may copy itself into a memory file while it starts a container. Check that the container is expected | cmd: $cmd" "T1620"
+                    RULE_ID=LNX-PROC-MEMFD-RUNTIME add_finding "Review" "process" "Process runs from memory (memfd) under a container runtime (PID $pid, parent $mpcomm)" "$exe | parent PID $mppid is $mpcomm; a runtime may copy itself into a memory file while it starts a container. Check that the container is expected | cmd: $cmd" "T1620"
                     continue
                 fi
                 echo "[!] PID $pid runs from memory (memfd): $exe | cmd: $cmd" >> "$REPORT"
-                add_finding "High" "process" "Process runs from memory with no file on disk (memfd, PID $pid)" "$exe | a program loaded into an anonymous memory file and started from there; ordinary software installs a file first. Only --dump-deleted keeps a copy | cmd: $cmd" "T1620"
+                RULE_ID=LNX-PROC-MEMFD add_finding "High" "process" "Process runs from memory with no file on disk (memfd, PID $pid)" "$exe | a program loaded into an anonymous memory file and started from there; ordinary software installs a file first. Only --dump-deleted keeps a copy | cmd: $cmd" "T1620"
                 if [ "$DUMP_DELETED" -ne 1 ]; then
                     add_note "the in-memory binary behind PID $pid was NOT recovered: --dump-deleted was not supplied, and it is gone once the process exits"
                 else
@@ -1935,11 +1947,11 @@ m_process() {
                 # differs from its package, stays High.
                 if pkg_file_intact "${exe% (deleted)}"; then
                     echo "[i] PID $pid runs an older copy of ${exe% (deleted)}, replaced on disk by its package since it started | cmd: $cmd" >> "$REPORT"
-                    add_finding "Review" "process" "Running process from a deleted binary that its package has since replaced (PID $pid)" "$exe | the file now at that path belongs to a package and matches it, so this is most likely an upgrade waiting for a restart; restarting the service clears it | cmd: $cmd" "T1620 T1070.004"
+                    RULE_ID=LNX-PROC-DELETED-REPLACED add_finding "Review" "process" "Running process from a deleted binary that its package has since replaced (PID $pid)" "$exe | the file now at that path belongs to a package and matches it, so this is most likely an upgrade waiting for a restart; restarting the service clears it | cmd: $cmd" "T1620 T1070.004"
                     continue
                 fi
                 echo "[!] PID $pid deleted-binary exe: $exe | cmd: $cmd" >> "$REPORT"
-                add_finding "High" "process" "Running process from a DELETED binary (PID $pid)" "$exe | cmd: $cmd"
+                RULE_ID=LNX-PROC-DELETED add_finding "High" "process" "Running process from a DELETED binary (PID $pid)" "$exe | cmd: $cmd"
                 # Parity with the Windows edition's gated modules: what was NOT
                 # collected has to reach moduleLimitations, not only the report.
                 # A deleted running binary is the one artifact that disappears
@@ -1958,7 +1970,7 @@ m_process() {
                 ;;
             /tmp/*|/dev/shm/*|/var/tmp/*|/run/*)
                 echo "[!] PID $pid exe in volatile/world-writable path: $exe | cmd: $cmd" >> "$REPORT"
-                add_finding "High" "process" "Process executing from suspicious path (PID $pid)" "$exe | cmd: $cmd" ;;
+                RULE_ID=LNX-PROC-SUSPICIOUS-PATH add_finding "High" "process" "Process executing from suspicious path (PID $pid)" "$exe | cmd: $cmd" ;;
         esac
     done
     echo "" >> "$REPORT"; echo "-- Command lines that look like a shell or a pipe-to-shell --" >> "$REPORT"
@@ -1984,26 +1996,26 @@ m_process() {
             cppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$cpid/status" 2>/dev/null)
             if kthread_spoof "$ccomm" "$cppid" "$cpid"; then
                 echo "[!] PID $cpid is named like a kernel thread ($ccomm) but its parent is PID $cppid: $cl" >> "$REPORT"
-                add_finding "High" "process" "Process named like a kernel thread is an ordinary program (PID $cpid, $ccomm)" "parent PID $cppid; real kernel threads are children of kthreadd (PID 2) and have no command line | cmd: $cl" "T1036.005"
+                RULE_ID=LNX-PROC-KTHREAD-SPOOF add_finding "High" "process" "Process named like a kernel thread is an ordinary program (PID $cpid, $ccomm)" "parent PID $cppid; real kernel threads are children of kthreadd (PID 2) and have no command line | cmd: $cl" "T1036.005"
             fi ;;
         esac
         [ -n "$cl" ] || continue
         if ctl="$(cred_tool_label "$cl")"; then
             echo "[!] PID $cpid command line ($ctl): $cl" >> "$REPORT"
-            add_finding "High" "process" "Credential dump command line: $ctl (PID $cpid)" "cmd: $cl" "T1555.003"
+            RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "process" "Credential dump command line: $ctl (PID $cpid)" "cmd: $cl" "T1555.003"
             continue
         fi
         if [[ "$cl" == *"${rsdev}tcp/"* || "$cl" == *"${rsdev}udp/"* ]] || [[ "$cl" =~ (^|[[:space:]/])(nc|ncat|netcat)[[:space:]].*-e[[:space:]] ]] \
            || [[ "$cl" =~ bash[[:space:]]+-i[[:space:]]*\>\& ]] || [[ "$cl" =~ (curl|wget)[^\|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|da)?sh([[:space:]]|$) ]] \
            || [[ "$cl" =~ base64[[:space:]]+(-d|--decode).*\|[[:space:]]*(ba|z|da)?sh([[:space:]]|$) ]] || [[ "$cl" =~ mkfifo.*(nc|ncat)[[:space:]] ]]; then
             echo "[!] PID $cpid command line: $cl" >> "$REPORT"
-            add_finding "Review" "process" "Process command line looks like a reverse shell or pipe-to-shell (PID $cpid)" "cmd: $cl" "T1059.004"
+            RULE_ID=LNX-PROC-REVERSE-SHELL add_finding "Review" "process" "Process command line looks like a reverse shell or pipe-to-shell (PID $cpid)" "cmd: $cl" "T1059.004"
         elif eul="$(encoded_url_label "$cl")"; then
             echo "[!] PID $cpid command line ($eul): $cl" >> "$REPORT"
-            add_finding "Review" "process" "Command line carries a $eul (PID $cpid)" "cmd: $cl" "T1027 T1140"
+            RULE_ID=LNX-TEXT-URL-ENCODED add_finding "Review" "process" "Command line carries a $eul (PID $cpid)" "cmd: $cl" "T1027 T1140"
         elif bip="$(bare_ip_url "$cl")"; then
             echo "[!] PID $cpid command line (URL to a bare public IP address $bip): $cl" >> "$REPORT"
-            add_finding "Review" "process" "Command line carries a URL to a bare public IP address ($bip) (PID $cpid)" "cmd: $cl" "T1105"
+            RULE_ID=LNX-TEXT-URL-PUBLIC-IP add_finding "Review" "process" "Command line carries a URL to a bare public IP address ($bip) (PID $cpid)" "cmd: $cl" "T1105"
         fi
     done
     echo "" >> "$REPORT"; echo "-- Suspicious command-line patterns (ps) --" >> "$REPORT"
@@ -2021,7 +2033,7 @@ m_process() {
 # threshold is a starting point, not proof.
 ssh_guess_findings() {
     printf '%s\n' "$1" | grep -i 'failed password' | sed -n 's/.* from \([0-9A-Fa-f.:]\{3,45\}\)\( port.*\)\{0,1\}$/\1/p' | sort | uniq -c | sort -rn | head -n 3 | while read -r bn bip; do
-        [ "${bn:-0}" -ge 10 ] && add_finding "Review" "sessions" "Repeated failed SSH logons from ${bip}: ${bn} in the last 200 $3 lines" "Possible password guessing against sshd (T1110); check the source address in $2 and whether any logon from it succeeded"
+        [ "${bn:-0}" -ge 10 ] && RULE_ID=LNX-SESS-SSH-GUESSING add_finding "Review" "sessions" "Repeated failed SSH logons from ${bip}: ${bn} in the last 200 $3 lines" "Possible password guessing against sshd (T1110); check the source address in $2 and whether any logon from it succeeded"
     done
     return 0
 }
@@ -2035,7 +2047,7 @@ m_sessions() {
     printf '%s\n' "$fb" >> "$REPORT"
     local fc; fc=$(printf '%s\n' "$fb" | grep -cE 'tty|pts|ssh')
     add_stat "RecentFailedLogons" "${fc:-0}"
-    [ "${fc:-0}" -ge 50 ] && add_finding "Review" "sessions" "High volume of failed logins: ${fc}+ in lastb" "Possible brute force - review source IPs in report section 04"
+    [ "${fc:-0}" -ge 50 ] && RULE_ID=LNX-SESS-FAILED-LOGIN-VOLUME add_finding "Review" "sessions" "High volume of failed logins: ${fc}+ in lastb" "Possible brute force - review source IPs in report section 04"
     local al=""
     [ -r /var/log/auth.log ] && al=/var/log/auth.log
     [ -z "$al" ] && [ -r /var/log/secure ] && al=/var/log/secure
@@ -2066,14 +2078,14 @@ m_users() {
     if [ -r /etc/passwd ]; then
         local uc; uc=$(wc -l < /etc/passwd); add_stat "Accounts" "${uc:-0}"
         awk -F: '($3==0){print $1}' /etc/passwd 2>/dev/null | while read -r u; do
-            [ "$u" != "root" ] && add_finding "High" "users" "Non-root account with UID 0: $u" "Second UID-0 account = full root privileges (backdoor account)"
+            [ "$u" != "root" ] && RULE_ID=LNX-USER-UID0 add_finding "High" "users" "Non-root account with UID 0: $u" "Second UID-0 account = full root privileges (backdoor account)"
         done
         echo "--- accounts with login shell ---" >> "$REPORT"
         awk -F: '($7 ~ /(bash|sh|zsh|ksh)$/){print $1" "$7}' /etc/passwd >> "$REPORT" 2>/dev/null
     fi
     if [ -r /etc/shadow ]; then
         awk -F: '($2==""){print $1}' /etc/shadow 2>/dev/null | while read -r u; do
-            add_finding "High" "users" "Account with EMPTY password: $u" "Login with no password possible - see /etc/shadow"
+            RULE_ID=LNX-USER-EMPTY-PASSWORD add_finding "High" "users" "Account with EMPTY password: $u" "Login with no password possible - see /etc/shadow"
         done
     else
         report "(/etc/shadow not readable - run as root for empty-password check)"
@@ -2110,18 +2122,18 @@ m_persistence() {
         [ -d "$cdir" ] && find "$cdir" -type f 2>/dev/null | while read -r cf; do echo "[$cf]" >> "$REPORT"; cat "$cf" >> "$REPORT" 2>/dev/null; done
     done
     grep -rhiE 'curl|wget|/dev/tcp/|base64|nc |ncat|python -c|bash -i' /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null | while read -r line; do
-        add_finding "Review" "persistence" "Suspicious cron command" "$line"
+        RULE_ID=LNX-CRON-SUSPICIOUS add_finding "Review" "persistence" "Suspicious cron command" "$line"
     done
     # Cron entries and systemd units that start something from a folder anyone can write to
     # (the program itself, or a script handed to a shell; not a log file or an argument).
     local cl tdir ufile
     grep -rHE '(^|[[:space:]=])(/tmp/|/dev/shm/|/var/tmp/)' /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null | tmp_launch_hits cron | head -n 20 | while read -r cl; do
-        add_finding "Review" "persistence" "Cron entry runs a program from a temporary directory" "$cl"
+        RULE_ID=LNX-CRON-TEMP add_finding "Review" "persistence" "Cron entry runs a program from a temporary directory" "$cl"
     done
     for tdir in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system /root/.config/systemd/user /home/*/.config/systemd/user; do
         [ -d "$tdir" ] || continue
         grep -rHE '^(ExecStart|ExecStartPre|ExecStartPost)=[-@+!:]*[^#]*(/tmp/|/dev/shm/|/var/tmp/)' "$tdir" 2>/dev/null | tmp_launch_hits unit | head -n 20 | while read -r ufile; do
-            add_finding "Review" "persistence" "systemd unit starts a program from a temporary directory" "$ufile" "T1543.002"
+            RULE_ID=LNX-SYSTEMD-TEMP add_finding "Review" "persistence" "systemd unit starts a program from a temporary directory" "$ufile" "T1543.002"
         done
     done
     # A cron file that starts with a Redis database header was written by
@@ -2131,7 +2143,7 @@ m_persistence() {
     for rf in /etc/crontab /etc/cron.d/* /var/spool/cron/* /var/spool/cron/crontabs/*; do
         [ -f "$rf" ] && [ -r "$rf" ] || continue
         if rdb_header "$rf"; then
-            add_finding "High" "persistence" "Cron file was written by Redis (it starts with a Redis database header)" "$rf (modified $(iso_mtime "$rf")) | an unauthenticated Redis was told to save its database here so that cron runs a line planted inside it; check the Redis log and who can reach its port" "T1053.003"
+            RULE_ID=LNX-CRON-REDIS add_finding "High" "persistence" "Cron file was written by Redis (it starts with a Redis database header)" "$rf (modified $(iso_mtime "$rf")) | an unauthenticated Redis was told to save its database here so that cron runs a line planted inside it; check the Redis log and who can reach its port" "T1053.003"
         fi
     done
     # XDG autostart: a .desktop file here starts its Exec= line at every
@@ -2146,7 +2158,7 @@ m_persistence() {
         xe=$(grep -m1 -E '^Exec=' "$xf" 2>/dev/null | cut -d= -f2-)
         echo "[$xf] ($(iso_mtime "$xf")) Exec=$xe" >> "$REPORT"
         if xr="$(xdg_exec_risk "$xe")"; then
-            add_finding "Review" "persistence" "XDG autostart entry $xr" "$xf | Exec=$xe" "T1547.013"
+            RULE_ID=LNX-XDG-AUTOSTART add_finding "Review" "persistence" "XDG autostart entry $xr" "$xf | Exec=$xe" "T1547.013"
         fi
     done
     echo "-- at jobs --" >> "$REPORT"
@@ -2156,7 +2168,7 @@ m_persistence() {
     if [ -r /etc/ld.so.preload ]; then
         cat /etc/ld.so.preload >> "$REPORT" 2>/dev/null
         local lp; lp=$(grep -vE '^[[:space:]]*(#|$)' /etc/ld.so.preload 2>/dev/null | tr '\n' ' ')
-        [ -n "$lp" ] && add_finding "High" "persistence" "/etc/ld.so.preload loads a library into every program" "$lp| a preload entry is a classic rootkit hook (T1574.006); confirm the library belongs to a package" "T1574.006"
+        [ -n "$lp" ] && RULE_ID=LNX-LD-PRELOAD add_finding "High" "persistence" "/etc/ld.so.preload loads a library into every program" "$lp| a preload entry is a classic rootkit hook (T1574.006); confirm the library belongs to a package" "T1574.006"
     else
         report "(/etc/ld.so.preload does not exist or is not readable)"
     fi
@@ -2166,7 +2178,7 @@ m_persistence() {
         [ -f "$sf" ] && [ -r "$sf" ] || continue
         grep -HniE '(curl|wget)[^|#]*\|[[:space:]]*(ba)?sh|base64[[:space:]]+(-d|--decode)|/dev/tcp/|(nc|ncat)[[:space:]].*-e[[:space:]]' "$sf" 2>/dev/null | head -n 5 | while read -r cl; do
             echo "[!] $cl" >> "$REPORT"
-            add_finding "Review" "persistence" "Suspicious command in a shell startup file" "$cl" "T1546.004"
+            RULE_ID=LNX-SHELL-RC add_finding "Review" "persistence" "Suspicious command in a shell startup file" "$cl" "T1546.004"
         done
     done
     echo "-- known_hosts (count per home) --" >> "$REPORT"
@@ -2234,10 +2246,10 @@ m_suid() {
     if [ -n "$odd" ]; then
         oddn=$(printf '%s\n' "$odd" | grep -c '^/')
         if [ "$oddn" -eq 1 ]; then
-            add_finding "Review" "suid" "SUID binary outside standard paths: $odd" \
+            RULE_ID=LNX-SUID-ODD add_finding "Review" "suid" "SUID binary outside standard paths: $odd" \
                 "Unusual SUID location can indicate privilege-escalation backdoor (T1548.001)"
         else
-            add_finding "Review" "suid" "$oddn SUID binaries outside standard paths" \
+            RULE_ID=LNX-SUID-ODD-GROUP add_finding "Review" "suid" "$oddn SUID binaries outside standard paths" \
                 "$(printf '%s' "$odd" | tr '\n' ' ')| An unusual SUID location can indicate a privilege-escalation backdoor (T1548.001); several under one directory is more often a product that installs there. Verify each against the package manager."
         fi
     fi
@@ -2255,9 +2267,9 @@ m_sshkeys() {
         if [ -r "$ak" ]; then
             echo "[$ak] ($(wc -l < "$ak" 2>/dev/null) keys, modified $(iso_mtime "$ak"))" >> "$REPORT"
             cat "$ak" >> "$REPORT" 2>/dev/null
-            [ "$h" = "/root" ] && add_finding "Review" "sshkeys" "root has authorized_keys ($(wc -l < "$ak" 2>/dev/null) entries)" "Verify these keys are expected - unexpected key = remote backdoor (T1098.004)"
+            [ "$h" = "/root" ] && RULE_ID=LNX-SSH-ROOT-KEYS add_finding "Review" "sshkeys" "root has authorized_keys ($(wc -l < "$ak" 2>/dev/null) entries)" "Verify these keys are expected - unexpected key = remote backdoor (T1098.004)"
             if rdb_header "$ak"; then
-                add_finding "High" "sshkeys" "authorized_keys was written by Redis (it starts with a Redis database header)" "$ak (modified $(iso_mtime "$ak")) | an unauthenticated Redis was told to save its database as this file (CONFIG SET dir / dbfilename, then SAVE) so that a key planted in it opens SSH; check the Redis log and who can reach its port" "T1098.004"
+                RULE_ID=LNX-SSH-REDIS add_finding "High" "sshkeys" "authorized_keys was written by Redis (it starts with a Redis database header)" "$ak (modified $(iso_mtime "$ak")) | an unauthenticated Redis was told to save its database as this file (CONFIG SET dir / dbfilename, then SAVE) so that a key planted in it opens SSH; check the Redis log and who can reach its port" "T1098.004"
             fi
         fi
     done
@@ -2272,22 +2284,22 @@ m_bashhistory() {
             if [ -r "$hf" ]; then
                 echo "[$hf]" >> "$REPORT"; cat "$hf" >> "$REPORT" 2>/dev/null; echo "" >> "$REPORT"
                 grep -hiE 'wget|curl|nc |ncat|/dev/tcp/|base64|chmod \+x|chattr|history -c|useradd|passwd ' "$hf" 2>/dev/null | while read -r line; do
-                    add_finding "Review" "bashhistory" "Notable history command in ${hf##*/}" "$line"
+                    RULE_ID=LNX-HIST-NOTABLE add_finding "Review" "bashhistory" "Notable history command in ${hf##*/}" "$line"
                 done
                 # A program that exports the passwords a browser saved.
                 grep -hiE 'hack-browser-data' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
                     if ctl="$(cred_tool_label "$line")"; then
-                        add_finding "High" "bashhistory" "Credential dump command line: $ctl in ${hf##*/}" "$line" "T1555.003"
+                        RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "bashhistory" "Credential dump command line: $ctl in ${hf##*/}" "$line" "T1555.003"
                     fi
                 done
                 # A URL written in hex or base64 needs no download word to be a lead.
                 grep -hE '(^|[^A-Za-z0-9+/])aHR0c(HM6Ly|DovL)|(^|[^0-9A-Fa-f])68747470(73)?3[aA]2[fF]2[fF]' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
-                    add_finding "Review" "bashhistory" "History line carries a $(encoded_url_label "$line") in ${hf##*/}" "$line" "T1027 T1140"
+                    RULE_ID=LNX-TEXT-URL-ENCODED add_finding "Review" "bashhistory" "History line carries a $(encoded_url_label "$line") in ${hf##*/}" "$line" "T1027 T1140"
                 done
                 # A URL whose host is a bare public IP address: first such line only.
                 grep -hiE '(https?|ftp)://(\[|[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})' "$hf" 2>/dev/null | head -n 50 | while read -r line; do
                     if bip="$(bare_ip_url "$line")"; then
-                        add_finding "Review" "bashhistory" "History line carries a URL to a bare public IP address ($bip) in ${hf##*/}" "$line" "T1105"
+                        RULE_ID=LNX-TEXT-URL-PUBLIC-IP add_finding "Review" "bashhistory" "History line carries a URL to a bare public IP address ($bip) in ${hf##*/}" "$line" "T1105"
                         break
                     fi
                 done
@@ -2377,7 +2389,7 @@ m_kernelmods() {
     tl="$(taint_letters "$tv")"
     [ -n "$tl" ] && report "    taint flags: $tl"
     case "$tl" in
-        *F*) add_finding "High" "kernelmods" "Kernel is tainted: a module was force-loaded (taint flags $tl)" \
+        *F*) RULE_ID=LNX-KMOD-TAINT-FORCED add_finding "High" "kernelmods" "Kernel is tainted: a module was force-loaded (taint flags $tl)" \
              "/proc/sys/kernel/tainted = $tv | A forced load skips the version check; it is how an incompatible or tampered module is pushed in. Find which module and who loaded it." "T1547.006" ;;
     esac
     # Per module: the flags /proc/modules shows in parentheses. Out-of-tree (O)
@@ -2404,20 +2416,20 @@ m_kernelmods() {
     if [ -n "$kforced" ]; then
         kfn=$(printf '%s\n' "$kforced" | grep -c '.')
         if [ "$kfn" -eq 1 ]; then
-            add_finding "High" "kernelmods" "Kernel module was force-loaded: $kforced" \
+            RULE_ID=LNX-KMOD-FORCED add_finding "High" "kernelmods" "Kernel module was force-loaded: $kforced" \
                 "/proc/modules flags | Find who loaded it and from where." "T1547.006"
         else
-            add_finding "High" "kernelmods" "$kfn kernel modules were force-loaded" \
+            RULE_ID=LNX-KMOD-FORCED-GROUP add_finding "High" "kernelmods" "$kfn kernel modules were force-loaded" \
                 "$(printf '%s' "$kforced" | tr '\n' ' ')| /proc/modules flags | Find who loaded them and from where. Each module is listed in report section 14." "T1547.006"
         fi
     fi
     if [ -n "$kodd" ]; then
         kon=$(printf '%s\n' "$kodd" | grep -c '.')
         if [ "$kon" -eq 1 ]; then
-            add_finding "Review" "kernelmods" "Kernel module is out-of-tree or unsigned: $kodd" \
+            RULE_ID=LNX-KMOD-UNSIGNED add_finding "Review" "kernelmods" "Kernel module is out-of-tree or unsigned: $kodd" \
                 "/proc/modules flags (O = out-of-tree, E = unsigned) | Vendor drivers built with DKMS look like this; a module nobody installed does too. Check which package owns it." "T1547.006"
         else
-            add_finding "Review" "kernelmods" "$kon kernel modules are out-of-tree or unsigned" \
+            RULE_ID=LNX-KMOD-UNSIGNED-GROUP add_finding "Review" "kernelmods" "$kon kernel modules are out-of-tree or unsigned" \
                 "$(printf '%s' "$kodd" | tr '\n' ' ')| /proc/modules flags (O = out-of-tree, E = unsigned) | One driver package installs several modules at once, and vendor drivers built with DKMS all look like this; a module nobody installed does too. Check which package owns them. Each module is listed in report section 14." "T1547.006"
         fi
     fi
@@ -2432,7 +2444,7 @@ m_kernelmods() {
         while IFS= read -r kmiss; do
             [ -n "$kmiss" ] || continue
             report "    $kmiss"
-            add_finding "Review" "kernelmods" "Loaded kernel module has no file under $kdir: $kmiss" \
+            RULE_ID=LNX-KMOD-FILE-MISSING add_finding "Review" "kernelmods" "Loaded kernel module has no file under $kdir: $kmiss" \
                 "The module is loaded but no $kmiss.ko is installed for this kernel. insmod from another folder (a temp folder is the usual rootkit shape) or a removed package does this. Check modinfo and the package manager." "T1014 T1547.006"
         done <<< "$(modules_without_file /proc/modules <(printf '%s\n' "$klist"))"
     else
@@ -2451,7 +2463,7 @@ m_indicators() {
     local f
     find /etc /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin -xdev -type f -perm -0002 2>/dev/null | while read -r f; do
         echo "[!] world-writable: $f" >> "$REPORT"
-        add_finding "Review" "indicators" "World-writable system file: $f" "System binaries/config should not be world-writable"
+        RULE_ID=LNX-FILE-WORLD-WRITABLE add_finding "Review" "indicators" "World-writable system file: $f" "System binaries/config should not be world-writable"
     done
     echo "-- sudoers NOPASSWD --" >> "$REPORT"
     local sdf sdn=0 sdl
@@ -2461,7 +2473,7 @@ m_indicators() {
             sdn=$((sdn + 1))
             grep -E 'NOPASSWD' "$sdf" 2>/dev/null | grep -vE '^[[:space:]]*#' | while read -r sdl; do
                 echo "[$sdf] $sdl" >> "$REPORT"
-                add_finding "Review" "users" "sudoers grants NOPASSWD in ${sdf##*/}" "$sdf: $sdl | many images (Kali, cloud, live systems) and some packages ship such a rule; check who added it and when, or allowlist the file with packageOwned" "T1548.003"
+                RULE_ID=LNX-SUDO-NOPASSWD add_finding "Review" "users" "sudoers grants NOPASSWD in ${sdf##*/}" "$sdf: $sdl | many images (Kali, cloud, live systems) and some packages ship such a rule; check who added it and when, or allowlist the file with packageOwned" "T1548.003"
             done
         fi
     done
@@ -2473,7 +2485,7 @@ m_indicators() {
         [ -f "$sdf" ] && [ -r "$sdf" ] || continue
         grep -E 'timestamp_timeout[[:space:]]*=[[:space:]]*-[0-9]|![[:space:]]*tty_tickets' "$sdf" 2>/dev/null | grep -vE '^[[:space:]]*#' | head -n 5 | while read -r sdl; do
             echo "[$sdf] $sdl" >> "$REPORT"
-            add_finding "Review" "users" "sudoers keeps sudo credentials cached in ${sdf##*/}" "$sdf: $sdl | timestamp_timeout -1 never expires the cached password and !tty_tickets shares it across terminals, so anything running as that user can use sudo without a password; neither is a distribution default" "T1548.003"
+            RULE_ID=LNX-SUDO-CACHED add_finding "Review" "users" "sudoers keeps sudo credentials cached in ${sdf##*/}" "$sdf: $sdl | timestamp_timeout -1 never expires the cached password and !tty_tickets shares it across terminals, so anything running as that user can use sudo without a password; neither is a distribution default" "T1548.003"
         done
     done
     [ "$sdn" -eq 0 ] && add_note "sudoers was NOT readable (needs root): NOPASSWD rules were not checked"
@@ -2513,7 +2525,7 @@ m_indicators() {
         # only ever see message+detail, so an aggregate that named no file could
         # not be matched by a path glob, a hash or package ownership.
         shown="$(printf '%s' "$tfirst" | grep -c '^/')"
-        add_finding "Review" "indicators" "${tc} executable file(s) in /tmp,/dev/shm,/var/tmp" \
+        RULE_ID=LNX-FILE-TEMP-EXECUTABLES add_finding "Review" "indicators" "${tc} executable file(s) in /tmp,/dev/shm,/var/tmp" \
             "First ${shown} of ${tc}: $(printf '%s' "$tfirst" | tr '\n' ' ')| see report section 13 for all - legitimate installers also appear; validate"
     fi
     echo "-- recently modified files in /etc (7 days) --" >> "$REPORT"
@@ -2588,11 +2600,11 @@ m_indicators() {
             ahits=$((ahits + 1))
             printf '    %-8s %-28s %s\n' "$asev" "$amatch" "$af" >> "$REPORT"
             case "$awhat" in
-                pickle) add_finding "High" "indicators" "ML model file runs code when loaded (pickle calls $amatch): $af" \
+                pickle) RULE_ID=LNX-ML-PICKLE add_finding "High" "indicators" "ML model file runs code when loaded (pickle calls $amatch): $af" \
                         "Loading this file with pickle, torch.load or joblib runs $amatch. Do not load it; hash it and compare with the publisher's copy, and check whether it was loaded (process and history findings)." "T1195 T1059.006" ;;
-                internals) add_finding "High" "indicators" "ML model chat template reaches Python internals ($amatch): $af" \
+                internals) RULE_ID=LNX-ML-TEMPLATE-INTERNALS add_finding "High" "indicators" "ML model chat template reaches Python internals ($amatch): $af" \
                         "A chat template is rendered on every prompt; one that reaches Python internals is how a model file runs code in a server with an unsandboxed renderer (the bug class of CVE-2024-34359). Keep the file, do not serve the model." "T1195" ;;
-                *) add_finding "Review" "indicators" "ML model chat template carries command or instruction text ($amatch): $af" \
+                *) RULE_ID=LNX-ML-TEMPLATE-TEXT add_finding "Review" "indicators" "ML model chat template carries command or instruction text ($amatch): $af" \
                         "Text in a template reaches the model with every prompt; a command, a loader or an instruction override there steers an agent that can run tools. Read the template before serving the model." "T1195" ;;
             esac
         done <<< "$(printf '%s\n' "$acand" | head -n 200)"
@@ -2723,7 +2735,7 @@ m_timeline() {
 m_containers() {
     section "17 Containers & cloud context"
     if [ "$ENV_CONTAINER" = "true" ]; then
-        add_finding "Review" "context" "TATAR is running INSIDE a container ($ENV_RUNTIME)" "Collected artifacts reflect the container, not necessarily the host - correlate with host-level triage (T1610)"
+        RULE_ID=LNX-ENV-CONTAINER add_finding "Review" "context" "TATAR is running INSIDE a container ($ENV_RUNTIME)" "Collected artifacts reflect the container, not necessarily the host - correlate with host-level triage (T1610)"
     fi
     if have docker; then
         echo "-- docker ps -a --" >> "$REPORT"; docker ps -a --no-trunc >> "$REPORT" 2>/dev/null
@@ -2811,8 +2823,15 @@ write_summary() {
     # F2 columns: id \t sev \t cat \t msg \t det \t tech \t conf \t suppressed \t reason
     local F2; F2="$(mktmp)"
     local sup_count=0
-    local AL_PATHS AL_HASHES AL_PKGOWN
+    local AL_PATHS AL_HASHES AL_PKGOWN AL_RULES
     AL_PATHS="$(al_extract_items paths)"
+    # rules[]: ruleIds whose findings are all known-good here (see add_finding).
+    AL_RULES="$(al_extract_items rules)"
+    local -A arid=()
+    local _ra _rb
+    if [ -n "${RULES_MAP:-}" ] && [ -s "$RULES_MAP" ]; then
+        while IFS="$TAB" read -r _ra _rb; do [ -n "$_ra" ] && arid[$_ra]="$_rb"; done < "$RULES_MAP"
+    fi
     AL_HASHES="$(al_extract_items hashes | tr 'A-F' 'a-f')"
     # Package ownership is trusted only when the allowlist says so. Owned by a
     # dpkg/rpm package says where a file came from, not that it is unchanged:
@@ -2881,6 +2900,13 @@ $paths
 EOF
                 fi
                 if [ "$all_ok" = 1 ]; then supp=true; reason="$first_reason"; fi
+                # A ruleId on the list hides every finding that check raised.
+                # Coarser than a path, so it is checked last and named in the
+                # reason; an IOC hit still re-activates the finding below.
+                if [ "$supp" = false ] && [ -n "$AL_RULES" ] && [ -n "${arid[$fid]:-}" ] \
+                        && grep -qxF -- "${arid[$fid]}" <<< "$AL_RULES"; then
+                    supp=true; reason="allowlist rule: ${arid[$fid]}"
+                fi
             fi
             [ "$supp" = true ] && sup_count=$((sup_count+1))
             # Augmented record, 15 columns. 8-10 (suppressed | suppressReason |
@@ -2972,6 +2998,7 @@ EOF
                 [ -n "$val" ] || continue
                 if [ -n "$ln" ]; then
                     next_find_seq
+                    [ -n "${RULES_MAP:-}" ] && printf 'TTR-F-%03d\tLNX-IOC-MATCH\n' "$FIND_SEQ" >> "$RULES_MAP"
                     bmsg="IOC observed in collected evidence: $val"
                     bdet="$(printf '%s' "$ln" | tr '\t\035\037' '   ' | cut -c1-160)"
                     bpaths="$(al_paths_of "$bmsg" "$bdet" | tr '\n' "$GSEP" | sed "s/${GSEP}*\$//")"
@@ -3268,7 +3295,7 @@ EOCOV2
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
         printf '  "version": "%s",\n' "$VERSION"
-        printf '  "schemaVersion": "1.10",\n'
+        printf '  "schemaVersion": "1.11",\n'
         printf '  "attackVersion": "%s",\n' "$ATTACK_VERSION"
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
@@ -3354,7 +3381,7 @@ EOMS
     {
         printf '{\n'
         printf '  "tool": "%s",\n' "$(json_escape "$TOOL")"
-        printf '  "schemaVersion": "1.10",\n'
+        printf '  "schemaVersion": "1.11",\n'
         printf '  "attackVersion": "%s",\n' "$ATTACK_VERSION"
         printf '  "platform": "linux",\n'
         printf '  "host": "%s",\n' "$(json_escape "$hn")"
@@ -3435,6 +3462,14 @@ _emit_findings_json() {  # $1 = F2 path
     local fmod fts fpaths fcr find_ facls pathsjson fpr fch evj evsec evfile
     evfile="$(basename "$REPORT")"
     [ -s "$f2" ] || return 0
+    # ruleId from its sidecar (see add_finding).
+    local -A frid=()
+    local _ia _ib
+    if [ -n "${RULES_MAP:-}" ] && [ -s "$RULES_MAP" ]; then
+        while IFS=$'\t' read -r _ia _ib; do
+            [ -n "$_ia" ] && frid[$_ia]="$_ib"
+        done < "$RULES_MAP"
+    fi
     # relatedIds from the correlation sidecar (see correlate_findings).
     local -A frel=()
     local _ra _rb relj
@@ -3473,8 +3508,8 @@ EOF
             evj="[{\"file\":\"$(json_escape "$evfile")\",\"section\":\"$(json_escape "$evsec")\"}]"
         else evj="[]"; fi
         relj="[${frel[$fid]:-}]"
-        printf '{"id":"%s","severity":"%s","category":"%s","technique":%s,"message":"%s","detail":"%s","confidence":%s,"confidenceReason":"%s","suppressed":%s,"suppressReason":"%s","iocMatch":%s,"iocIndicator":"%s","module":"%s","artifactClass":"%s","usuallyNormal":%s,"collected_at":"%s","paths":%s,"fingerprint":"%s","contentHash":"%s","evidence":%s,"recommendation":"%s","relatedIds":%s}' \
-            "$(json_escape "$fid")" "$(json_escape "$fs")" "$(json_escape "$fc")" "$techjson" \
+        printf '{"id":"%s","ruleId":"%s","severity":"%s","category":"%s","technique":%s,"message":"%s","detail":"%s","confidence":%s,"confidenceReason":"%s","suppressed":%s,"suppressReason":"%s","iocMatch":%s,"iocIndicator":"%s","module":"%s","artifactClass":"%s","usuallyNormal":%s,"collected_at":"%s","paths":%s,"fingerprint":"%s","contentHash":"%s","evidence":%s,"recommendation":"%s","relatedIds":%s}' \
+            "$(json_escape "$fid")" "$(json_escape "${frid[$fid]:-}")" "$(json_escape "$fs")" "$(json_escape "$fc")" "$techjson" \
             "$(json_escape "$fm")" "$(json_escape "$fd")" "$fconf" "$(json_escape "$fcr")" \
             "${fsup:-false}" "$(json_escape "$freason")" "$fioc" "$(json_escape "$find_")" \
             "$(json_escape "$fmod")" "$(json_escape "${facls:-unknown}")" "$(map_usually_normal "$fs" "$fm")" "$(json_escape "$fts")" "$pathsjson" "$fpr" "$fch" "$evj" "$(json_escape "$(recommendation_for "$fc")")" "$relj"
@@ -3656,7 +3691,7 @@ if ! mkdir "$OUTDIR" 2>/dev/null; then
 fi
 REPORT="$OUTDIR/TATAR_Report_${HOSTN}_${STAMP}.txt"
 EXECLOG="$OUTDIR/tatar.log"
-FINDINGS_FILE="$(mktmp)"; STATS_FILE="$(mktmp)"; LIMITS_FILE="$(mktmp)"
+FINDINGS_FILE="$(mktmp)"; RULES_MAP="$(mktmp)"; STATS_FILE="$(mktmp)"; LIMITS_FILE="$(mktmp)"
 
 execlog "INFO" "$TOOL_DISPLAY v$VERSION starting on $HOSTN as $(id -un) (root=$IS_ROOT, silent=$SILENT)"
 execlog "INFO" "CaseId='$CASE_ID' Examiner='$EXAMINER' OutDir=$OUTDIR"
@@ -3873,7 +3908,7 @@ FCOUNT="$(sed -n 's/^  "findingsCount": \([0-9][0-9]*\),.*/\1/p' "$OUTDIR/findin
 [ -n "$FCOUNT" ] || FCOUNT=$( [ -s "$FINDINGS_FILE" ] && wc -l < "$FINDINGS_FILE" || echo 0 )
 execlog "INFO" "Run complete. Findings: $FCOUNT | Errors: $ERROR_COUNT | Exit code: $EXIT_CODE"
 
-rm -f "$FINDINGS_FILE" "$STATS_FILE" 2>/dev/null
+rm -f "$FINDINGS_FILE" "$RULES_MAP" "$STATS_FILE" 2>/dev/null
 
 c_out " =============================================================================="
 ATTN="$(sed -n 's/^  "attentionCount": \([0-9][0-9]*\),.*/\1/p' "$OUTDIR/summary.json" 2>/dev/null | head -n1)"

@@ -75,7 +75,7 @@ FIND_SEQ=0; CURRENT_MODULE="process"
 
 EVIL_MSG="$(printf 'evil\037forged-sev\037forged-cat')"
 EVIL_DET="$(printf 'detail\035/injected/path\035/second')"
-add_finding Review process "$EVIL_MSG" "$EVIL_DET" >/dev/null 2>&1
+RULE_ID=LNX-PROC-SUSPICIOUS-PATH add_finding Review process "$EVIL_MSG" "$EVIL_DET" >/dev/null 2>&1
 
 COLS="$(awk -F"$FSEP" '{print NF}' "$FINDINGS_FILE")"
 # 10 since artifactClass was added: id sev cat msg det tech conf module

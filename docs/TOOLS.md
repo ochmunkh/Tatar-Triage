@@ -28,6 +28,9 @@ The result is four groups: new, resolved, changed (same fingerprint, different
 `--fail-on-new` exits 2 when something is new, so a scheduled scan can alert.
 Scans from collectors older than 1.9.0 carry no fingerprint and are refused
 with a clear message rather than compared by guesswork.
+Each line shows the finding's `ruleId` (schema 1.11), and `--json` adds `byRule`:
+for each ruleId, how many findings are new and how many resolved, so a check
+that got noisier between two scans is named.
 
 ## Unified timeline
 
@@ -74,8 +77,8 @@ the good ones and adds a `verdict` column (the worst verdict wins).
 One ECS-style JSON object per finding, one per line (NDJSON). `@timestamp` is the
 finding's `collected_at`; a time that is not UTC is never guessed (the scan time is
 used, and if that is not UTC either the finding is skipped and counted). `event.*`
-carries id, dataset and severity (High 70, Review 40), `threat.*` the ATT&CK
-technique ids, `file.path` the paths the finding names, and `tatar.*` everything
+carries id, dataset and severity (High 70, Review 40), `rule.id` the finding's
+`ruleId` (schema 1.11), `threat.*` the ATT&CK technique ids, `file.path` the paths the finding names, and `tatar.*` everything
 else: fingerprint, contentHash, confidence, artifact class, detail, recommendation,
 evidence and, with `--reviews`, the verdict. `--bulk INDEX` writes the Elasticsearch
 bulk format with the fingerprint and host as `_id`, so importing the same scan twice

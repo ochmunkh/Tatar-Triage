@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.19.0] — 2026-12-31
+
+Stable rule ids, a precision gate measured on clean hosts, and a collector that no longer floods the PowerShell log it reads. Schema 1.11 only adds a field.
+
+### Fixed
+- **Windows: a run no longer pushes script-block evidence out of the PowerShell log.** `Get-NetTCPConnection`, `Get-NetFirewallRule`, `Get-NetFirewallProfile`, `Get-ScheduledTask`, `Get-SmbShare`, `Get-SmbMapping`, `Get-SmbSession`, `Get-Volume`, `Get-Disk`, `Get-MpComputerStatus` and `Get-MpPreference` are CDXML modules, and importing one makes PowerShell write every function it generates to `Microsoft-Windows-PowerShell/Operational` as event 4104. Measured on Windows 11: one `-All` run wrote 404 events (about 5.6 MB) into the default 15 MB circular log, so the script-block history an investigator needs, including events 4104 that Tatar itself reads, was overwritten. The same classes are now read with `Get-CimInstance` and their enum values mapped to the names the cmdlets printed: 41 events per run (Tatar.ps1's own text, which PowerShell logs on its own), and the report reads as before. A full run on the same desktop also went from 104 to 38 seconds.
+- **Unreadable folders are named, up to three.** Both editions named only the first folder a walk could not open; they now name up to three, so one stray folder reads differently from a whole profile. The Mark-of-the-Web walk, which still skipped unreadable folders in silence, counts and names them like the other walks.
+
+### Added
+- **AV-10 (docs/AV-SAFETY.md): no CDXML module is imported.** `check_av_safety.py` fails the build on an `Import-Module` or a CDXML cmdlet in the collector.
+- **Precision gate (`.github/scripts/check_precision.py`, in CI):** compares a run on a known-clean host with `tests/fixtures/precision-baseline.json`, per ruleId. A High the baseline does not allow, a rule the baseline does not list, or a rule over its ceiling fails and is named. Recorded: Windows Sandbox (4 findings, no High) and an Ubuntu VM (none). CI runs it on its own full runs and prints the counts until those runners are recorded. The baseline stores ruleIds and counts only.
+- **`ruleId` on every finding (schema 1.11).** A stable id of the check that raised the finding, independent of its wording: `WIN-PROC-PARENT-CHILD`, `LNX-PROC-MEMFD`, `WIN-TEXT-STAGER`. Text-indicator findings take their id from the indicator kind, not from where the text was read. The field is optional in the schema, so 1.10 output still validates and a 1.10 reader ignores it.
+- **`schema/rules.json`:** every ruleId either collector can emit (75 Windows, 43 Linux) with its edition, category, usual severity and a short title.
+- **`.github/scripts/check_rule_ids.py`** (in CI): every `Add-Finding` / `add_finding` call passes a ruleId, and the collectors and `schema/rules.json` list the same ids, both ways.
+- **Allowlist `rules[]`:** ruleIds whose findings are all known-good on an estate. Checked after paths, publishers and hashes; the reason names the rule (`allowlist rule: <id>`), and an IOC hit still re-activates the finding.
+- **`tatar-diff.py`** shows the ruleId on each line and adds `byRule` (new and resolved per ruleId) to `--json`; **`tatar-siem.py`** writes it as ECS `rule.id` and `tatar.ruleId`; **the viewer** shows it in a finding's details and searches it.
+
+### Changed
+- A full `-All` run on a CI runner is part of the Windows job, for the precision gate.
+- A finding without a well-formed ruleId is refused and counted as an error, like an unknown severity.
+- Both contract harnesses assert that every finding carries a ruleId listed for its edition.
+
 ## [1.18.1] — 2026-12-29
 
 Three corrections to 1.18.0 from an outside review, no new detection.

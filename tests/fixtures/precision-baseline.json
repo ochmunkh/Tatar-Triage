@@ -1,0 +1,20 @@
+{
+  "_comment": "Per ruleId: how often each rule may fire on a known-clean host (.github/scripts/check_precision.py). Only ruleIds, severities and counts are stored - no message, path or host name. Re-record a host after a deliberate change with --record; a rule missing from a host's 'max' is a rule that is expected to stay silent there.",
+  "hosts": {
+    "vm-linux": {
+      "note": "Ubuntu desktop VM, standard user, --all",
+      "version": "1.18.1",
+      "allowHigh": [],
+      "max": {}
+    },
+    "sandbox-windows": {
+      "note": "Windows Sandbox, fresh image, no network, Administrator, -All",
+      "version": "1.18.1",
+      "allowHigh": [],
+      "max": {
+        "WIN-EVT-ADMIN-GROUP-ADD": 5,
+        "WIN-USER-EXTRA-ADMINS": 3
+      }
+    }
+  }
+}

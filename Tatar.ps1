@@ -14,7 +14,7 @@
       * -IOCFile <json>   - offline IOC feed (hashes/ips/domains/filenames); a hit
         overrides the allowlist and escalates to High / 0.95.
       * findings v2 fields (id, confidence, suppressed, suppressReason, iocMatch,
-        artifactClass, recommendation, relatedIds, usuallyNormal), schemaVersion 1.10.
+        artifactClass, recommendation, relatedIds, usuallyNormal, ruleId), schemaVersion 1.11.
 
     v1.1 additions:
       * summary.txt / summary.json - analyst-first triage summary with an
@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.18.1'
+$script:ToolVersion = '1.19.0'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -1175,10 +1175,60 @@ function Get-FilesFast {
         if ($null -ne $unread) {
             while ($unread -is [Management.Automation.MethodInvocationException] -and $unread.InnerException) { $unread = $unread.InnerException }
             if ($unread -is [UnauthorizedAccessException] -or $unread -is [Security.SecurityException]) { $script:FilesWalkDenied++ } else { $script:FilesWalkFailed++ }
+            # Up to three folders are named, so the reader sees whether it is one
+            # stray folder or a whole profile, without a list that runs on.
             if (-not $script:FilesWalkUnreadableExample) { $script:FilesWalkUnreadableExample = $d.FullName }
+            elseif (($script:FilesWalkUnreadableExample -split '; ').Count -lt 3) { $script:FilesWalkUnreadableExample += '; ' + $d.FullName }
         }
     }
     , $out
+}
+# CIM instead of the CDXML modules. Get-NetTCPConnection, Get-NetFirewallRule,
+# Get-Volume, Get-SmbShare, Get-ScheduledTask, Get-MpPreference and the rest are
+# CDXML modules: the first call imports one, and PowerShell writes every
+# function the module generates to Microsoft-Windows-PowerShell/Operational as
+# event 4104. Measured on Windows 11: one -All run wrote 386 such events
+# (about 5 MB) into the default 15 MB circular log, pushing out the script-block
+# history an investigator needs - evidence the collector exists to protect.
+# The same classes are read here with Get-CimInstance, which imports nothing.
+# Enum values are turned into the names those cmdlets print (the tables are
+# copied from the modules' .cdxml files), so the report reads as before.
+$script:CimEnum = @{
+    TcpState      = @{ 1 = 'Closed'; 2 = 'Listen'; 3 = 'SynSent'; 4 = 'SynReceived'; 5 = 'Established'; 6 = 'FinWait1'; 7 = 'FinWait2'; 8 = 'CloseWait'; 9 = 'Closing'; 10 = 'LastAck'; 11 = 'TimeWait'; 12 = 'DeleteTCB'; 100 = 'Bound' }
+    TaskState     = @{ 0 = 'Unknown'; 1 = 'Disabled'; 2 = 'Queued'; 3 = 'Ready'; 4 = 'Running' }
+    GpoBoolean    = @{ 0 = 'False'; 1 = 'True'; 2 = 'NotConfigured' }
+    FwAction      = @{ 0 = 'NotConfigured'; 2 = 'Allow'; 4 = 'Block' }
+    FwEnabled     = @{ 1 = 'True'; 2 = 'False' }
+    FwDirection   = @{ 1 = 'Inbound'; 2 = 'Outbound' }
+    Health        = @{ 0 = 'Healthy'; 1 = 'Warning'; 2 = 'Unhealthy' }
+    DriveType     = @{ 0 = 'Unknown'; 1 = 'InvalidRootPath'; 2 = 'Removable'; 3 = 'Fixed'; 4 = 'Remote'; 5 = 'CDROM'; 6 = 'RAMDisk' }
+    BusType       = @{ 0 = 'Unknown'; 1 = 'SCSI'; 2 = 'ATAPI'; 3 = 'ATA'; 4 = 'IEEE1394'; 5 = 'SSA'; 6 = 'FibreChannel'; 7 = 'USB'; 8 = 'RAID'; 9 = 'iSCSI'; 10 = 'SAS'; 11 = 'SATA'; 12 = 'SD'; 13 = 'MMC'; 14 = 'Virtual'; 15 = 'FileBackedVirtual'; 16 = 'Spaces'; 17 = 'NVMe'; 18 = 'SCM'; 19 = 'UFS' }
+    PartStyle     = @{ 0 = 'Unknown'; 1 = 'MBR'; 2 = 'GPT' }
+    SmbMapping    = @{ 0 = 'OK'; 1 = 'Paused'; 2 = 'Disconnected'; 3 = 'NetworkError'; 4 = 'Connecting'; 5 = 'Reconnecting'; 6 = 'Unavailable' }
+}
+function Get-CimEnumName {
+    # The name a CDXML cmdlet would print for an enum value; the number itself
+    # when the table does not know it (a newer Windows may add values).
+    param([string]$Enum, $Value)
+    if ($null -eq $Value -or "$Value" -eq '') { return '' }
+    $t = $script:CimEnum[$Enum]; $n = 0
+    if ($t -and [int]::TryParse("$Value", [ref]$n) -and $t.ContainsKey($n)) { return $t[$n] }
+    "$Value"
+}
+function Get-FwProfileName {
+    # NetSecurity.Profile is a flags value: 0 Any, 1 Domain, 2 Private, 4 Public.
+    param($Value)
+    $v = 0; if (-not [int]::TryParse("$Value", [ref]$v)) { return "$Value" }
+    if ($v -eq 0) { return 'Any' }
+    if ($v -eq 65535) { return 'NotApplicable' }
+    (@(foreach ($p in @(@(1, 'Domain'), @(2, 'Private'), @(4, 'Public'))) { if ($v -band $p[0]) { $p[1] } }) -join ', ')
+}
+function Get-CimList {
+    # Instances of one CIM class, or nothing. -Stop rethrows, for callers that
+    # fall back to another source when the class cannot be read.
+    param([string]$Namespace, [string]$Class, [switch]$Stop)
+    if ($Stop) { return @(Get-CimInstance -Namespace $Namespace -ClassName $Class -ErrorAction Stop) }
+    @(Get-CimInstance -Namespace $Namespace -ClassName $Class -ErrorAction SilentlyContinue)
 }
 function Get-DriverImagePath {
     # A driver's ImagePath as a file path. Win32_SystemDriver resolves most of
@@ -1365,7 +1415,7 @@ function Get-FindingTime {
 }
 function Add-Finding {
     # P3: aggregated suspicious findings. LEADS for analyst review, NOT verdicts.
-    param([string]$Severity = 'Review', [string]$Category, [string]$Message, [string]$Detail = '', [string[]]$Technique, [string]$ArtifactClass)
+    param([string]$Severity = 'Review', [string]$Category, [string]$Message, [string]$Detail = '', [string[]]$Technique, [string]$ArtifactClass, [string]$RuleId)
     # Host-supplied text (file names, command lines) can carry terminal escapes or bidi controls; neutralise before it reaches any report.
     $Message = Remove-ControlChar $Message; $Detail = Remove-ControlChar $Detail
     if (-not $Technique -or $Technique.Count -eq 0) { $Technique = Get-Technique -Category $Category -Message $Message }
@@ -1376,6 +1426,14 @@ function Add-Finding {
     # noticed. Refuse the finding rather than emit one the contract does not
     # allow - but as a counted error, not a throw: a throw ended the whole
     # calling module, so one bad call silently dropped every check after it.
+    # ruleId names the check that raised the finding, independent of its wording:
+    # allowlists, diffs and the precision gate key on it, so a message edit can
+    # no longer break them. Every call site passes one (check_rule_ids.py), and
+    # a missing or malformed id is refused like an unknown severity.
+    if ($RuleId -cnotmatch '^WIN-[A-Z0-9]+(-[A-Z0-9]+)*$') {
+        Add-Err ("Add-Finding: missing or malformed ruleId '{0}' for '{1}' - finding not recorded" -f $RuleId, $Message)
+        return
+    }
     if ($script:ArtifactClasses -notcontains $ArtifactClass) {
         Add-Err ("Add-Finding: unknown artifactClass '{0}' for '{1}' - finding not recorded (add the class to `$script:ArtifactClasses)" -f $ArtifactClass, $Message)
         return
@@ -1401,6 +1459,7 @@ function Add-Finding {
     $fpaths = @(Get-PathCandidate "$Message $Detail")
     $script:Findings.Add([pscustomobject]@{
         id               = ('TTR-F-{0:D3}' -f $script:FindingSeq)
+        ruleId           = $RuleId
         severity         = $Severity
         category         = $Category
         technique        = @($Technique)
@@ -1459,7 +1518,7 @@ OPTIONS:
   -Silent              No console output (for WinRM/scheduled runs). Alias: -Quiet
   -DryRun              Show output dir, module order, gated ops and feed verdicts,
                        then exit 0 without creating or writing anything. Alias: -Preview
-  -Allowlist <json>    Suppress known-good findings (paths[], publishers[], hashes[])
+  -Allowlist <json>    Suppress known-good findings (paths[], publishers[], hashes[], rules[])
   -IOCFile <json>      Match findings/evidence vs IOCs (hashes[],ips[],domains[],filenames[])
   -FailOn High         Exit 3 when an active High finding was raised (for RMM / SOAR callers)
   -NormalPriority      Keep normal CPU priority (default: BelowNormal, so the host is not starved)
@@ -2239,7 +2298,8 @@ function Collect-Network {
         $extRows = New-Object 'System.Collections.Generic.HashSet[string]'
         $extAddr = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         try {
-            foreach ($c in (Get-NetTCPConnection -ErrorAction Stop)) {
+            foreach ($c0 in (Get-CimList 'root/StandardCimv2' 'MSFT_NetTCPConnection' -Stop)) {
+                $c = [pscustomobject]@{ LocalAddress = $c0.LocalAddress; LocalPort = $c0.LocalPort; RemoteAddress = $c0.RemoteAddress; RemotePort = $c0.RemotePort; State = (Get-CimEnumName 'TcpState' $c0.State); OwningProcess = $c0.OwningProcess }
                 if     ($c.State -eq 'Listen')      { $listenCount++ }
                 elseif ($c.State -eq 'Established') { $estabCount++ }
                 $pn = if ($procMap.ContainsKey([int]$c.OwningProcess)) { $procMap[[int]$c.OwningProcess] } else { '' }
@@ -2266,7 +2326,7 @@ function Collect-Network {
             # and no statement that Get-NetTCPConnection had failed, let alone
             # why - and 'not elevated enough' and 'the cmdlet is genuinely
             # absent' mean different things for the evidence.
-            Add-Note ("Get-NetTCPConnection failed ({0}); fell back to netstat -ano." -f $_.Exception.Message)
+            Add-Note ("MSFT_NetTCPConnection could not be read ({0}); fell back to netstat -ano." -f $_.Exception.Message)
             # ListeningTcpPorts / EstablishedConnections are set INSIDE the try,
             # so on this path they are never set. They are left absent on
             # purpose rather than zeroed - 0 reads as 'no listening ports' when
@@ -2312,7 +2372,7 @@ function Collect-Network {
             $hSens = @($hx | ForEach-Object { Get-HostsSensitiveName $_ } | Select-Object -Unique)
             $hSensRedir = @($hRedir | Where-Object { @(Get-HostsSensitiveName $_).Count -gt 0 })
             $hSensTxt = if ($hSens.Count) { "{0} of them name a government, bank or e-signature service ({1}): an ad blocker has no reason to touch these; a blocked one stops that service's checks, a redirected one puts another server behind the real name. " -f $hSens.Count, ((@($hSens) | Select-Object -First 5) -join ', ') } else { '' }
-            Add-Finding -Severity $(if ($hSensRedir.Count) { 'High' } else { 'Review' }) -Category 'network' `
+            Add-Finding -RuleId 'WIN-NET-HOSTS-CUSTOM' -Severity $(if ($hSensRedir.Count) { 'High' } else { 'Review' }) -Category 'network' `
                 -Message ("hosts file has {0} custom entries ({1} redirect to a routable address, {2} only block a name)" -f $hx.Count, $hRedir.Count, $hBlock.Count) `
                 -Detail ($hSensTxt + "First {0} of {1}, redirects first: {2} | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review hosts.txt in the output folder." -f $hfirst.Count, $hx.Count, ($hfirst -join ' ; '))
         }
@@ -2338,6 +2398,21 @@ $script:CredDumpRules = @(
     @{ All = @('\bsharpchrome(\.exe)?\b'); Label = 'Saved browser passwords and cookies exported with SharpChrome' },
     @{ All = @('\bwebbrowserpassview(\.exe)?\b', '\s/s(text|html|verhtml|xml|comma|tab|tabular|keepass)\b'); Label = 'Saved browser passwords exported with WebBrowserPassView' }
 )
+
+# The ruleId of a text-indicator finding. The rule is the kind of indicator, not
+# the place it was read (command line, history, 4104, 4688): the source is in
+# module and artifactClass already.
+function Get-TextRuleId {
+    param($Indicator)
+    switch ([string]$Indicator.Kind) {
+        'credential dump'       { return 'WIN-TEXT-CREDDUMP' }
+        'compressed script'     { return 'WIN-TEXT-STAGER' }
+        'URL written in hex'    { return 'WIN-TEXT-URL-ENCODED' }
+        'URL written in base64' { return 'WIN-TEXT-URL-ENCODED' }
+        'bare public IP'        { return 'WIN-TEXT-URL-PUBLIC-IP' }
+        default                 { return 'WIN-TEXT-OTHER' }
+    }
+}
 
 function Get-TextIndicator {
     # The strongest indicator in one piece of collected text, or nothing: a
@@ -2469,7 +2544,7 @@ function Collect-Process {
                 if ($ti) {
                     ("[!] PID {0} (parent {1}) {2}: {3}`n    Cmd : {4}" -f $p.ProcessId,$p.ParentProcessId,$p.Name,$ti.Label,$p.CommandLine) | Out-FileNoBom $script:ReportFile -Append
                     $cl = [string]$p.CommandLine; if ($cl.Length -gt 200) { $cl = $cl.Substring(0,200) + '...' }
-                    Add-Finding -Severity $ti.Severity -Category 'process' -Message (Format-TextIndicatorMessage $ti ("{0} (PID {1})" -f $p.Name, $p.ProcessId)) -Detail $cl
+                    Add-Finding -RuleId (Get-TextRuleId $ti) -Severity $ti.Severity -Category 'process' -Message (Format-TextIndicatorMessage $ti ("{0} (PID {1})" -f $p.Name, $p.ProcessId)) -Detail $cl
                     continue
                 }
                 foreach ($s in $sus) {
@@ -2483,7 +2558,7 @@ function Collect-Process {
                     if ($subject -imatch $s) {
                         ("[!] PID {0} (parent {1}) {2}`n    Path: {3}`n    Cmd : {4}" -f $p.ProcessId,$p.ParentProcessId,$p.Name,$p.ExecutablePath,$p.CommandLine) | Out-FileNoBom $script:ReportFile -Append
                         $cl = [string]$p.CommandLine; if ($cl.Length -gt 200) { $cl = $cl.Substring(0,200) + '...' }
-                        Add-Finding -Category 'process' -Message ("Suspicious command-line pattern '{0}' in {1} (PID {2})" -f (Get-ObfPatternLabel $s), $p.Name, $p.ProcessId) -Detail $cl
+                        Add-Finding -RuleId 'WIN-PROC-CMDLINE-PATTERN' -Category 'process' -Message ("Suspicious command-line pattern '{0}' in {1} (PID {2})" -f (Get-ObfPatternLabel $s), $p.Name, $p.ProcessId) -Detail $cl
                         break
                     }
                 }
@@ -2507,7 +2582,7 @@ function Collect-Process {
             if ($par) {
                 $pn = ($par.Name -replace '\.exe$',''); $cn = ($xp.Name -replace '\.exe$','')
                 if (($parProc -contains $pn.ToLower()) -and ($shProc -contains $cn.ToLower())) {
-                    Add-Finding -Severity 'High' -Category 'process' -Message ("Suspicious parent-child: {0} -> {1} (PID {2})" -f $par.Name, $xp.Name, $xp.ProcessId) -Detail ("Office/script host spawning a shell = common macro/phishing execution chain. Cmd: " + ([string]$xp.CommandLine))
+                    Add-Finding -RuleId 'WIN-PROC-PARENT-CHILD' -Severity 'High' -Category 'process' -Message ("Suspicious parent-child: {0} -> {1} (PID {2})" -f $par.Name, $xp.Name, $xp.ProcessId) -Detail ("Office/script host spawning a shell = common macro/phishing execution chain. Cmd: " + ([string]$xp.CommandLine))
                 }
             }
         }
@@ -2547,7 +2622,7 @@ function Collect-Sessions {
                         # Security log has to be measured on Windows (SE-1), so
                         # until then the limit is stated instead of implied.
                         Add-Note ("RecentFailedLogons is capped at {0} by -MaxEvents; the true 4625 count is {0} or higher." -f $evtCap)
-                        Add-Finding -Category 'sessions' -Message ("High volume of failed logons (4625): {0}+ in recent Security log" -f $evtCap) -Detail 'See report section 04; possible brute force - review source accounts/IPs'
+                        Add-Finding -RuleId 'WIN-SESS-FAILED-LOGON-VOLUME' -Category 'sessions' -Message ("High volume of failed logons (4625): {0}+ in recent Security log" -f $evtCap) -Detail 'See report section 04; possible brute force - review source accounts/IPs'
                     }
                 }
             } catch {
@@ -2639,7 +2714,7 @@ function Collect-Users {
                 } else {
                     ('A password was set ({0}); PasswordRequired false is a policy setting that ALLOWS an empty password, not proof of one. Worth tightening (net user {1} /passwordreq:yes), not an emergency - see report section 07' -f (Get-IsoUtc ([datetime]$pls)), $u.Name)
                 }
-                Add-Finding -Severity $sev -Category 'users' -Message ("Enabled local account with NO password required: {0}" -f $u.Name) -Detail $det
+                Add-Finding -RuleId 'WIN-USER-NO-PASSWORD' -Severity $sev -Category 'users' -Message ("Enabled local account with NO password required: {0}" -f $u.Name) -Detail $det
             }
         } catch { Add-Note "Win32_UserAccount query failed: $_" }
         try {
@@ -2654,7 +2729,7 @@ function Collect-Users {
             $extraAdmins = @(Get-LocalGroupMember -SID ([Security.Principal.SecurityIdentifier]'S-1-5-32-544') -ErrorAction Stop |
                              Where-Object { $_.SID -and ($_.SID.Value -notmatch '-500$') })
             if ($extraAdmins.Count -gt 0) {
-                Add-Finding -Severity 'Review' -Category 'users' -Message ("{0} local Administrators member(s) besides the built-in account" -f $extraAdmins.Count) -Detail (("Members: " + (($extraAdmins | ForEach-Object { $_.Name }) -join ', ')))
+                Add-Finding -RuleId 'WIN-USER-EXTRA-ADMINS' -Severity 'Review' -Category 'users' -Message ("{0} local Administrators member(s) besides the built-in account" -f $extraAdmins.Count) -Detail (("Members: " + (($extraAdmins | ForEach-Object { $_.Name }) -join ', ')))
             }
         } catch { Add-Note "Get-LocalGroupMember Administrators failed: $_" }
     } catch { Add-Err "Users failed: $_" }
@@ -2745,14 +2820,14 @@ function Add-AutostartFindings {
             # Downloading or inlining code at every start is High.
             $enc = ($risk -eq 'runs an encoded PowerShell command')
             $why = if ($enc) { 'Malware registers encoded PowerShell to hide what it runs; some management agents do the same, so decode it and find which product made the entry.' } else { 'Ordinary software autostarts a program file; it does not download or inline its code at every start.' }
-            Add-Finding -Severity $(if ($enc) { 'Review' } else { 'High' }) -Category 'persistence' -ArtifactClass $e.Kind -Technique $tech `
+            Add-Finding -RuleId 'WIN-AUTOSTART-RISKY-COMMAND' -Severity $(if ($enc) { 'Review' } else { 'High' }) -Category 'persistence' -ArtifactClass $e.Kind -Technique $tech `
                 -Message ("{0} '{1}' {2}" -f $e.What, $e.Name, $risk) `
                 -Detail ("{0} -> {1} . {2}{3} Find out who created the entry and when." -f $e.Location, $cmd, $why, $also)
             continue
         }
         $n++
         if ($n -gt 10) { continue }
-        Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass $e.Kind -Technique $tech `
+        Add-Finding -RuleId 'WIN-AUTOSTART-UNUSUAL-LOCATION' -Severity 'Review' -Category 'persistence' -ArtifactClass $e.Kind -Technique $tech `
             -Message ("{0} '{1}' starts a program from {2}" -f $e.What, $e.Name, $where) `
             -Detail ("{0} -> {1} . Software that autostarts from here is not installed the way ordinary software is; check who put it there." -f $e.Location, $cmd)
     }
@@ -2802,11 +2877,11 @@ function Collect-Persistence {
         # task can create one there - the place an intruder's task is least
         # likely to be read. Both judges below fire only on shapes Windows' own
         # tasks do not have, so judging them costs no noise.
-        $allTasks  = @(Get-ScheduledTask -ErrorAction SilentlyContinue)
+        $allTasks  = @(Get-CimList 'Root/Microsoft/Windows/TaskScheduler' 'MSFT_ScheduledTask')
         $autoTasks = @($allTasks | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })
         $msTasks   = @($allTasks | Where-Object { $_.TaskPath -like '\Microsoft\*' })
         $autoTasks |
-            Select-Object TaskName, TaskPath, State, @{ Name = 'Action'; Expression = {
+            Select-Object TaskName, TaskPath, @{ Name = 'State'; Expression = { Get-CimEnumName 'TaskState' $_.State } }, @{ Name = 'Action'; Expression = {
                 (@(foreach ($a in @($_.Actions)) {
                     if     ($a.Execute) { ("{0} {1}" -f $a.Execute, $a.Arguments).Trim() }
                     elseif ($a.ClassId) { "COM:$($a.ClassId)" }
@@ -2876,11 +2951,11 @@ function Collect-Persistence {
                     $secTxt = (" SECURITY TOOLING IS AMONG THE TARGETS: {0}. Treat that as the point of this entry, not a side effect." -f ($secHit -join ', '))
                 }
                 if ($kind -eq 'block') {
-                    Add-Finding -Severity 'High' -Category 'persistence' `
+                    Add-Finding -RuleId 'WIN-IFEO-BLOCK' -Severity 'High' -Category 'persistence' `
                         -Message ("IFEO blocks {0} program(s) from running" -f $names.Count) `
                         -Detail  ("Images: {0} . Debugger value(s): {1} . The value is a stub that cannot run the program, so the program never starts - this impairs defences (T1685) rather than launching anything. Each image is listed individually in the ASEP section of the report.{2}" -f $shown, $valTxt, $secTxt)
                 } else {
-                    Add-Finding -Severity 'High' -Category 'persistence' `
+                    Add-Finding -RuleId 'WIN-IFEO-DEBUGGER' -Severity 'High' -Category 'persistence' `
                         -Message ("IFEO Debugger hijack on {0} program(s)" -f $names.Count) `
                         -Detail  ("Images: {0} . Debugger value(s): {1} . The named binary runs instead of the program (T1546.012). Each image is listed individually in the ASEP section of the report.{2}" -f $shown, $valTxt, $secTxt)
                 }
@@ -2902,34 +2977,34 @@ function Collect-Persistence {
                     $armed = (($gf -band 0x200) -ne 0) -and (($rm -band 1) -ne 0)
                     Add-Report ("[IFEO] {0} SilentProcessExit MonitorProcess = {1} (GlobalFlag 0x{2:X}, ReportingMode {3}, {4})" -f $img, $mon, $gf, $rm, $(if ($armed) { 'armed' } else { 'not armed' }))
                     if ($armed) {
-                        Add-Finding -Severity 'High' -Category 'persistence' -Message ("IFEO SilentProcessExit monitor on {0}" -f $img) -Detail ("MonitorProcess = $mon  (WER starts it every time $img exits or is killed; GlobalFlag 0x200 and ReportingMode 1 are set. A hung $img during this run points here too)")
+                        Add-Finding -RuleId 'WIN-IFEO-SILENT-EXIT' -Severity 'High' -Category 'persistence' -Message ("IFEO SilentProcessExit monitor on {0}" -f $img) -Detail ("MonitorProcess = $mon  (WER starts it every time $img exits or is killed; GlobalFlag 0x200 and ReportingMode 1 are set. A hung $img during this run points here too)")
                     } else {
-                        Add-Finding -Severity 'Review' -Category 'persistence' -Message ("IFEO SilentProcessExit monitor configured on {0}" -f $img) -Detail ("MonitorProcess = $mon  (not armed: GlobalFlag 0x" + ('{0:X}' -f $gf) + ", ReportingMode $rm; setting GlobalFlag 0x200 and ReportingMode 1 would make it run)")
+                        Add-Finding -RuleId 'WIN-IFEO-SILENT-EXIT-UNARMED' -Severity 'Review' -Category 'persistence' -Message ("IFEO SilentProcessExit monitor configured on {0}" -f $img) -Detail ("MonitorProcess = $mon  (not armed: GlobalFlag 0x" + ('{0:X}' -f $gf) + ", ReportingMode $rm; setting GlobalFlag 0x200 and ReportingMode 1 would make it run)")
                     }
                 }
             }
         }
         foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows','HKLM:\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Windows') {
             $appInit = (Get-ItemProperty $k -Name AppInit_DLLs -ErrorAction SilentlyContinue).AppInit_DLLs
-            if ($appInit) { Add-Report "[AppInit_DLLs] $k = $appInit"; Add-Finding -Category 'persistence' -Message 'AppInit_DLLs is set (DLL loaded into most user processes)' -Detail "$k AppInit_DLLs = $appInit" }
+            if ($appInit) { Add-Report "[AppInit_DLLs] $k = $appInit"; Add-Finding -RuleId 'WIN-APPINIT-DLLS' -Category 'persistence' -Message 'AppInit_DLLs is set (DLL loaded into most user processes)' -Detail "$k AppInit_DLLs = $appInit" }
         }
         $ac = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\AppCertDlls'
         if (Test-PathSafe $ac) {
             $acp = Get-ItemProperty $ac -ErrorAction SilentlyContinue
             $acn = @($acp.PSObject.Properties.Name | Where-Object { $_ -notmatch '^PS' })
-            if ($acn.Count -gt 0) { Add-Report '[AppCertDlls] present'; ($acp | Out-String) | Out-FileNoBom $script:ReportFile -Append; Add-Finding -Category 'persistence' -Message 'AppCertDlls registered (loads into CreateProcess callers)' -Detail 'HKLM\...\Session Manager\AppCertDlls' }
+            if ($acn.Count -gt 0) { Add-Report '[AppCertDlls] present'; ($acp | Out-String) | Out-FileNoBom $script:ReportFile -Append; Add-Finding -RuleId 'WIN-APPCERT-DLLS' -Category 'persistence' -Message 'AppCertDlls registered (loads into CreateProcess callers)' -Detail 'HKLM\...\Session Manager\AppCertDlls' }
         }
         $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
         if (Test-PathSafe $wl) {
             $wlp = Get-ItemProperty $wl -ErrorAction SilentlyContinue
             Add-Report ("[Winlogon] Shell='{0}'  Userinit='{1}'" -f $wlp.Shell, $wlp.Userinit)
-            if ($wlp.Shell -and $wlp.Shell -notmatch '^explorer\.exe,?\s*$') { Add-Finding -Severity 'High' -Category 'persistence' -Message 'Winlogon Shell is non-default' -Detail ("Shell = $($wlp.Shell) (expected explorer.exe)") }
+            if ($wlp.Shell -and $wlp.Shell -notmatch '^explorer\.exe,?\s*$') { Add-Finding -RuleId 'WIN-WINLOGON-SHELL' -Severity 'High' -Category 'persistence' -Message 'Winlogon Shell is non-default' -Detail ("Shell = $($wlp.Shell) (expected explorer.exe)") }
             # Built from the real SystemRoot: the default value is
             # '<SystemRoot>\system32\userinit.exe,', so pinning the drive to C:
             # raised a HIGH 'Userinit is non-default' on every host that boots
             # from another drive - a false positive on an untouched machine.
             $uiDefault = '(?i)^' + [regex]::Escape((Join-WinPath $script:SysRoot 'system32\userinit.exe')) + ',?\s*$'
-            if ($wlp.Userinit -and $wlp.Userinit -notmatch $uiDefault) { Add-Finding -Severity 'High' -Category 'persistence' -Message 'Winlogon Userinit is non-default' -Detail ("Userinit = $($wlp.Userinit)") }
+            if ($wlp.Userinit -and $wlp.Userinit -notmatch $uiDefault) { Add-Finding -RuleId 'WIN-WINLOGON-USERINIT' -Severity 'High' -Category 'persistence' -Message 'Winlogon Userinit is non-default' -Detail ("Userinit = $($wlp.Userinit)") }
         }
         $lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'
         if (Test-PathSafe $lsa) {
@@ -2965,7 +3040,7 @@ function Collect-PersistenceMore {
                 $v = [string]$wup.$vn
                 if (-not $v) { continue }
                 Add-Report ("[Winlogon HKCU] {0} = {1}" -f $vn, $v)
-                Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'winlogon' -Technique @('T1547.004') `
+                Add-Finding -RuleId 'WIN-WINLOGON-HKCU' -Severity 'High' -Category 'persistence' -ArtifactClass 'winlogon' -Technique @('T1547.004') `
                     -Message ("Winlogon {0} is set in the user's own hive (HKCU)" -f $vn) `
                     -Detail ("$wlu $vn = $v | Windows uses a per-user $vn instead of the machine one, so this runs at every logon of '$env:USERNAME'. A kiosk set up the old way can have an HKCU Shell; anything else is unexpected.")
             }
@@ -2993,7 +3068,7 @@ function Collect-PersistenceMore {
                 }
                 $sev = if ($verdict) { 'High' } else { 'Review' }
                 $why = if ($verdict) { "$verdict; " } else { 'validly signed; ' }
-                Add-Finding -Severity $sev -Category 'persistence' -ArtifactClass 'lsa-package' -Technique @('T1547.005') `
+                Add-Finding -RuleId 'WIN-LSA-PACKAGE' -Severity $sev -Category 'persistence' -ArtifactClass 'lsa-package' -Technique @('T1547.005') `
                     -Message ("LSA security package that is not a Windows one: {0}" -f $name) `
                     -Detail ("$lk Security Packages lists '$name' (${dll}: " + $why + "The Local Security Authority loads every listed package at boot, with access to logon secrets. Some security products add one; confirm the vendor.)")
             }
@@ -3007,7 +3082,7 @@ function Collect-PersistenceMore {
             $ulc = (Get-ItemProperty $wd -Name UseLogonCredential -ErrorAction SilentlyContinue).UseLogonCredential
             if ($null -ne $ulc) { Add-Report ("[WDigest] UseLogonCredential = {0}" -f $ulc) }
             if ((Get-IfeoNumber $ulc) -eq 1) {
-                Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'lsa-package' -Technique @('T1112', 'T1003.001') `
+                Add-Finding -RuleId 'WIN-WDIGEST' -Severity 'High' -Category 'persistence' -ArtifactClass 'lsa-package' -Technique @('T1112', 'T1003.001') `
                     -Message 'WDigest keeps logon passwords in memory (UseLogonCredential = 1)' `
                     -Detail "$wd UseLogonCredential = 1 | Off by default since Windows 8.1; turned on, the password of everyone who logs on afterwards can be read from the memory of the Local Security Authority. Usually set just before a credential dump. Find out who set it and when."
             }
@@ -3024,7 +3099,7 @@ function Collect-PersistenceMore {
             $cmd = [string]$cp.'(default)'
             $de = if (@($cp.PSObject.Properties.Name) -contains 'DelegateExecute') { ' (with an empty DelegateExecute value, the known form of this bypass)' } else { '' }
             Add-Report ("[HKCU Classes] {0}\shell\open\command = {1}{2}" -f $cls, $cmd, $de)
-            Add-Finding -Severity 'High' -Category 'privesc' -ArtifactClass 'protocol-handler' -Technique @('T1548.002') `
+            Add-Finding -RuleId 'WIN-UAC-HANDLER-HIJACK' -Severity 'High' -Category 'privesc' -ArtifactClass 'protocol-handler' -Technique @('T1548.002') `
                 -Message ("The {0} handler is overridden in the user's hive (UAC bypass)" -f $cls) `
                 -Detail ("$ck = '$cmd'$de | Programs that Windows starts elevated without a prompt open $cls through this key, so the command above runs as administrator. No installed program needs this key under HKCU.")
         }
@@ -3043,7 +3118,7 @@ function Collect-PersistenceMore {
                     $rxn++
                     Add-Report ("[RunOnceEx] {0} {1} = {2}" -f $sk.Name, $pn.Name, $val)
                     if ($rxn -gt 10) { continue }
-                    Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'run-key' -Technique @('T1547.001') `
+                    Add-Finding -RuleId 'WIN-RUNONCEEX' -Severity 'Review' -Category 'persistence' -ArtifactClass 'run-key' -Technique @('T1547.001') `
                         -Message ("RunOnceEx entry runs at the next logon: {0}" -f $val) `
                         -Detail ("{0} {1} = {2} | RunOnceEx is rarely used by current installers, and runonce.exe loads a DLL named under a Depend key into itself. Check who added it." -f $sk.Name, $pn.Name, $val)
                 }
@@ -3061,7 +3136,7 @@ function Collect-PersistenceMore {
         foreach ($pair in $sfs) {
             if (-not (Test-PathSafe $pair[0])) { continue }
             @(Get-ChildItem -LiteralPath $pair[0] -File -Force -ErrorAction SilentlyContinue | Where-Object { $scriptExt -contains $_.Extension.ToLower() }) | Select-Object -First 10 | ForEach-Object {
-                Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'startup-folder' -Technique @('T1547.001') `
+                Add-Finding -RuleId 'WIN-STARTUP-SCRIPT' -Severity 'Review' -Category 'persistence' -ArtifactClass 'startup-folder' -Technique @('T1547.001') `
                     -Message ("Script in the {0}: {1}" -f $pair[1], $_.Name) `
                     -Detail ("{0} (written {1}, {2} bytes) | Windows runs it at every logon. Programs put a shortcut (.lnk) here, not a script." -f $_.FullName, (Get-IsoUtc $_.LastWriteTimeUtc), $_.Length)
             }
@@ -3157,11 +3232,11 @@ function Collect-PersistenceExtra {
             foreach ($g in @(Group-ComHijack -Hijacks $comHijacks.ToArray())) {
                 $mw = (($g.Machine | ForEach-Object { if ($_) { $_ } else { '(empty)' } }) | Select-Object -Unique | Select-Object -First 3) -join ' ; '
                 if ($g.Count -eq 1) {
-                    Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
+                    Add-Finding -RuleId 'WIN-COM-HIJACK' -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
                         -Message ("COM CLSID registered per-user AND machine-wide: {0}" -f $g.Clsids[0]) `
                         -Detail ("{0} -> {1} . Machine-wide: {2} . A per-user registration shadows the machine one, so this DLL loads instead of the system's. It needs no Administrator to plant, which is why it is used. Both the 64- and 32-bit views of HKLM were checked." -f $g.Servers, $g.User, $mw)
                 } else {
-                    Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
+                    Add-Finding -RuleId 'WIN-COM-HIJACK-GROUP' -Severity 'High' -Category 'persistence' -ArtifactClass 'com-hijack' `
                         -Message ("COM: {0} CLSIDs registered per-user AND machine-wide point at one server: {1}" -f $g.Count, $g.User) `
                         -Detail ("{0} -> {1} . CLSIDs (first {2} of {3}): {4} . Machine-wide, for example: {5} . Each per-user registration shadows the machine one. An office suite or viewer that takes over another product's COM classes does this too; check who installed the server and whether its signature is valid. Both the 64- and 32-bit views of HKLM were checked." -f $g.Servers, $g.User, [Math]::Min(5, $g.Count), $g.Count, (($g.Clsids | Select-Object -First 5) -join ', '), $mw)
                 }
@@ -3192,7 +3267,7 @@ function Collect-PersistenceExtra {
                     # A bare file name means System32, which is not user-writable.
                     if ($leaf -notmatch '[\\/]') { continue }
                     if ($leaf -notmatch $script:UserWritablePattern) { continue }
-                    Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'netsh-helper' `
+                    Add-Finding -RuleId 'WIN-NETSH-HELPER' -Severity 'High' -Category 'persistence' -ArtifactClass 'netsh-helper' `
                         -Message ("netsh helper DLL in a user-writable location: {0}" -f $pr.Name) `
                         -Detail ("{0} - netsh.exe loads every helper registered here, so this DLL runs whenever netsh does, and it sits where a non-Administrator can replace it." -f $leaf)
                 }
@@ -3219,7 +3294,7 @@ function Collect-PersistenceExtra {
                 # Program Files needs Administrator to write, so it is not the
                 # hijack vector. A user-writable path is.
                 if ($dll -notmatch $script:UserWritablePattern) { continue }
-                Add-Finding -Severity 'High' -Category 'persistence' -ArtifactClass 'protocol-handler' `
+                Add-Finding -RuleId 'WIN-PROTOCOL-HANDLER-DLL' -Severity 'High' -Category 'persistence' -ArtifactClass 'protocol-handler' `
                     -Message ("Protocol {0} served by a DLL in a user-writable location: {1}" -f $proto.ToLower(), $h.PSChildName) `
                     -Detail ("{0} -> {1} . Every application that resolves this scheme loads that DLL, and it sits where a non-Administrator can replace it." -f $clsid, $dll)
             }
@@ -3237,7 +3312,7 @@ function Collect-PersistenceExtra {
             $notify = @($b.NotifyCmdLine | Where-Object { $_ })
             Add-Report ("[{0}] {1} state={2} notify='{3}'" -f $b.JobId, $b.DisplayName, $b.JobState, ($notify -join ' '))
             if ($notify.Count -gt 0) {
-                Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'unknown' -Technique 'T1197' `
+                Add-Finding -RuleId 'WIN-BITS-NOTIFY' -Severity 'Review' -Category 'persistence' -ArtifactClass 'unknown' -Technique 'T1197' `
                     -Message ("BITS job '{0}' runs a program when it finishes" -f $b.DisplayName) `
                     -Detail ("{0} . A background transfer that starts a program is not how ordinary software uses BITS." -f ($notify -join ' '))
             }
@@ -3260,7 +3335,7 @@ function Collect-PersistenceExtra {
             $body = ''
             try { if ($fi.Length -le 65536) { $body = [IO.File]::ReadAllText($pf) } } catch {}
             if ($body -match '(?i)DownloadString|DownloadFile|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|FromBase64String|-EncodedCommand|\bIEX\b|Invoke-Expression|Start-BitsTransfer') {
-                Add-Finding -Severity 'Review' -Category 'persistence' -ArtifactClass 'unknown' -Technique 'T1546.013' `
+                Add-Finding -RuleId 'WIN-PS-PROFILE' -Severity 'Review' -Category 'persistence' -ArtifactClass 'unknown' -Technique 'T1546.013' `
                     -Message ("PowerShell profile downloads or decodes code: {0}" -f $pf) `
                     -Detail 'The profile runs at the start of every PowerShell session and contains a download, decode or Invoke-Expression call. Read it and find out when it was written.'
             }
@@ -3290,7 +3365,7 @@ function Collect-Autoruns {
 function Collect-Shares {
     Add-Section '10 SMB shares'
     try {
-        Get-SmbShare -ErrorAction SilentlyContinue | Select-Object Name, Path, Description | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
+        Get-CimList 'root/Microsoft/Windows/SMB' 'MSFT_SmbShare' | Select-Object Name, Path, Description | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
         (Invoke-Bounded 'net.exe' 'share') | Out-FileNoBom $script:ReportFile -Append
     } catch { Add-Err "Shares failed: $_" }
 }
@@ -3306,13 +3381,13 @@ function Collect-DefenderState {
         if (-not $svc) { Add-Report 'The Windows Defender service is not present.'; return }
         if ($svc.Status -ne 'Running') { Add-Report ("The WinDefend service is {0}; another antivirus product may be the active one." -f $svc.Status); return }
         $st = $null; $mp = $null
-        try { $st = Get-MpComputerStatus -ErrorAction Stop } catch {}
-        try { $mp = Get-MpPreference -ErrorAction Stop } catch {}
+        try { $st = @(Get-CimList 'root/Microsoft/Windows/Defender' 'MSFT_MpComputerStatus' -Stop)[0] } catch {}
+        try { $mp = @(Get-CimList 'root/Microsoft/Windows/Defender' 'MSFT_MpPreference' -Stop)[0] } catch {}
         if ($st) {
             Add-Report ("AMRunningMode={0}  AntivirusEnabled={1}  RealTimeProtectionEnabled={2}  TamperProtected={3}" -f $st.AMRunningMode, $st.AntivirusEnabled, $st.RealTimeProtectionEnabled, $st.IsTamperProtected)
             $passive = ($st.AMRunningMode -and "$($st.AMRunningMode)" -ne 'Normal')
             if ($st.AntivirusEnabled -eq $true -and $st.RealTimeProtectionEnabled -eq $false -and -not $passive) {
-                Add-Finding -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1685' `
+                Add-Finding -RuleId 'WIN-DEFENDER-RTP-OFF' -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1685' `
                     -Message 'Microsoft Defender real-time protection is switched off' `
                     -Detail 'Defender is the active antivirus but does not scan files as they are used. Find out who turned it off and when (Microsoft-Windows-Windows Defender/Operational, event 5001).'
             }
@@ -3327,7 +3402,7 @@ function Collect-DefenderState {
                 foreach ($x in ($paths + $exts + $procs)) { Add-Report ("    {0}" -f $x) }
                 $hit = @($paths | Where-Object { Get-RiskyAutostartFolder ([string]$_ + '\') })
                 foreach ($x in ($hit | Select-Object -First 10)) {
-                    Add-Finding -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1685' `
+                    Add-Finding -RuleId 'WIN-DEFENDER-EXCLUSION' -Severity 'Review' -Category 'firewall' -ArtifactClass 'unknown' -Technique 'T1685' `
                         -Message ("Microsoft Defender excludes a user-writable folder: {0}" -f $x) `
                         -Detail 'Files in an excluded folder are not scanned. Find out who added the exclusion and what is in the folder.'
                 }
@@ -3346,18 +3421,18 @@ function Collect-Firewall {
         # which is why it is the fallback and not the primary source, but
         # localised text an analyst can read beats an empty section.
         try {
-            Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, Enabled, DefaultInboundAction, DefaultOutboundAction | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
-            Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object Enabled -eq 'True' | Select-Object DisplayName, Direction, Action, Profile | Out-String | Out-FileNoBom (Join-Path $script:OutDir 'firewall_rules.txt')
+            Get-CimList 'root/StandardCimv2' 'MSFT_NetFirewallProfile' -Stop | Select-Object Name, @{ Name = 'Enabled'; Expression = { Get-CimEnumName 'GpoBoolean' $_.Enabled } }, @{ Name = 'DefaultInboundAction'; Expression = { Get-CimEnumName 'FwAction' $_.DefaultInboundAction } }, @{ Name = 'DefaultOutboundAction'; Expression = { Get-CimEnumName 'FwAction' $_.DefaultOutboundAction } } | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
+            Get-CimList 'root/StandardCimv2' 'MSFT_NetFirewallRule' | Where-Object { (Get-CimEnumName 'FwEnabled' $_.Enabled) -eq 'True' } | Select-Object DisplayName, @{ Name = 'Direction'; Expression = { Get-CimEnumName 'FwDirection' $_.Direction } }, @{ Name = 'Action'; Expression = { Get-CimEnumName 'FwAction' $_.Action } }, @{ Name = 'Profile'; Expression = { Get-FwProfileName $_.Profiles } } | Format-Table -AutoSize | Out-String -Width 4096 | Out-FileNoBom (Join-Path $script:OutDir 'firewall_rules.txt')
             Add-Report 'Enabled firewall rules saved to firewall_rules.txt.'
         } catch {
-            Add-Note ("NetSecurity cmdlets unavailable ({0}); falling back to netsh." -f $_.Exception.Message)
+            Add-Note ("The firewall CIM classes could not be read ({0}); falling back to netsh." -f $_.Exception.Message)
             (Invoke-Bounded 'netsh.exe' 'advfirewall show allprofiles') | Out-FileNoBom $script:ReportFile -Append
             (Invoke-Bounded 'netsh.exe' 'advfirewall firewall show rule name=all' 60) | Out-FileNoBom (Join-Path $script:OutDir 'firewall_rules.txt')
-            Add-Report 'Firewall profiles and rules collected via netsh (localised text - NetSecurity was unavailable).'
+            Add-Report 'Firewall profiles and rules collected via netsh (localised text - the firewall CIM classes were unavailable).'
         }
         # Whether the firewall keeps a log at all decides if there will be anything to read later.
         try {
-            $fwl = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, LogAllowed, LogBlocked, LogFileName)
+            $fwl = @(Get-CimList 'root/StandardCimv2' 'MSFT_NetFirewallProfile' -Stop | Select-Object Name, @{ Name = 'LogAllowed'; Expression = { Get-CimEnumName 'GpoBoolean' $_.LogAllowed } }, @{ Name = 'LogBlocked'; Expression = { Get-CimEnumName 'GpoBoolean' $_.LogBlocked } }, LogFileName)
             Add-Report "`n-- Firewall logging --"
             ($fwl | Format-Table -AutoSize | Out-String -Width 400) | Out-FileNoBom $script:ReportFile -Append
         } catch {}
@@ -3379,18 +3454,18 @@ function Collect-Drivers {
         try { $sso = [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name SystemStartOptions -ErrorAction Stop).SystemStartOptions } catch { }
         Add-Report ("    SystemStartOptions: {0}" -f $(if ($sso) { $sso.Trim() } else { '(not readable)' }))
         if ($sso -match '(?i)\bTESTSIGNING\b') {
-            Add-Finding -Severity 'High' -Category 'drivers' -Message 'Driver signature enforcement weakened: test signing is on' `
+            Add-Finding -RuleId 'WIN-DRV-TEST-SIGNING' -Severity 'High' -Category 'drivers' -Message 'Driver signature enforcement weakened: test signing is on' `
                 -Detail ("SystemStartOptions: {0} | With test signing any self-signed driver loads. A developer machine may need it; elsewhere it is how a rootkit loads. Check who ran bcdedit and when." -f $sso.Trim())
         }
         if ($sso -match '(?i)\b(DISABLE_INTEGRITY_CHECKS|NOINTEGRITYCHECKS)\b') {
-            Add-Finding -Severity 'High' -Category 'drivers' -Message 'Driver signature enforcement weakened: integrity checks are off' `
+            Add-Finding -RuleId 'WIN-DRV-NO-INTEGRITY' -Severity 'High' -Category 'drivers' -Message 'Driver signature enforcement weakened: integrity checks are off' `
                 -Detail ("SystemStartOptions: {0} | Unsigned drivers load. Check who changed the boot options and when." -f $sso.Trim())
         }
         $blk = $null
         try { $blk = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Config' -Name VulnerableDriverBlocklistEnable -ErrorAction Stop).VulnerableDriverBlocklistEnable } catch { }
         Add-Report ("    VulnerableDriverBlocklistEnable: {0}" -f $(if ($null -eq $blk) { '(not set: the Windows default applies)' } else { $blk }))
         if ($null -ne $blk -and [int]$blk -eq 0) {
-            Add-Finding -Category 'drivers' -Message 'Microsoft vulnerable driver blocklist is turned off' `
+            Add-Finding -RuleId 'WIN-DRV-BLOCKLIST-OFF' -Category 'drivers' -Message 'Microsoft vulnerable driver blocklist is turned off' `
                 -Detail 'CI\Config VulnerableDriverBlocklistEnable = 0 | The blocklist stops known-vulnerable signed drivers from loading; turning it off is a step in bringing your own vulnerable driver. Check who changed it and when.'
         }
 
@@ -3411,7 +3486,7 @@ function Collect-Drivers {
                 if ($x.State -eq 'Running') {
                     $dMissing++
                     Add-Report ("    missing file  {0}  {1}" -f $x.Name, $p)
-                    Add-Finding -Category 'drivers' -Message ("Running kernel driver whose file is not on disk: {0}" -f $x.Name) `
+                    Add-Finding -RuleId 'WIN-DRV-FILE-MISSING' -Category 'drivers' -Message ("Running kernel driver whose file is not on disk: {0}" -f $x.Name) `
                         -Detail ("{0} | state {1}, start {2} | A driver can delete its own file once loaded; so can an installer that updated it. Check the service key, the install log and when the file went." -f $p, $x.State, $x.StartMode)
                 }
                 continue
@@ -3420,7 +3495,7 @@ function Collect-Drivers {
             $risk = Get-DriverLocationRisk $p
             if ($risk) {
                 Add-Report ("    {0,-13} {1}  {2}" -f $risk, $x.Name, $p)
-                Add-Finding -Severity $(if ($risk -eq 'user-writable') { 'High' } else { 'Review' }) -Category 'drivers' `
+                Add-Finding -RuleId 'WIN-DRV-USER-PATH' -Severity $(if ($risk -eq 'user-writable') { 'High' } else { 'Review' }) -Category 'drivers' `
                     -Message ("Kernel driver loads from a {0} folder: {1}" -f $(if ($risk -eq 'user-writable') { 'user-writable' } else { 'shared ProgramData' }), $x.Name) `
                     -Detail ("{0} | state {1}, start {2} | Loading a driver needs administrator rights, so whoever put it here had them. Hash it and compare with a known-vulnerable driver list (LOLDrivers)." -f $p, $x.State, $x.StartMode)
             }
@@ -3432,7 +3507,7 @@ function Collect-Drivers {
             if (-not $v) { continue }
             $dBad++
             Add-Report ("    {0,-13} {1}  {2}" -f $v, $x.Name, $p)
-            Add-Finding -Severity $(if ($x.State -eq 'Running' -and $v -in @('unsigned','signature does not match the file')) { 'High' } else { 'Review' }) -Category 'drivers' `
+            Add-Finding -RuleId 'WIN-DRV-UNSIGNED' -Severity $(if ($x.State -eq 'Running' -and $v -in @('unsigned','signature does not match the file')) { 'High' } else { 'Review' }) -Category 'drivers' `
                 -Message ("Kernel driver without a valid signature ({0}): {1}" -f $v, $x.Name) `
                 -Detail ("{0} | state {1}, start {2}, Authenticode {3}{4} | 64-bit Windows loads an unsigned driver only with test signing or a bypass of signature enforcement." -f $p, $x.State, $x.StartMode, $sg.Status, $(if ($subj) { "; signer $subj" } else { '' }))
         }
@@ -3519,7 +3594,7 @@ function Collect-PSHistory {
                 if (-not $ti -or $hseen.ContainsKey($ti.Label)) { continue }
                 $hseen[$ti.Label] = $true
                 $cl = [string]$hl[$i]; if ($cl.Length -gt 200) { $cl = $cl.Substring(0,200) + '...' }
-                Add-Finding -Severity $ti.Severity -Category 'process' -ArtifactClass 'process-commandline' `
+                Add-Finding -RuleId (Get-TextRuleId $ti) -Severity $ti.Severity -Category 'process' -ArtifactClass 'process-commandline' `
                     -Message (Format-TextIndicatorMessage $ti ("PowerShell history, line {0}" -f ($i + 1))) `
                     -Detail ("{0} | {1}" -f $hp, $cl)
             }
@@ -3720,13 +3795,13 @@ function Collect-ObfScan {
             $h = @($g.Group)
             $first = $h[0]
             if ($h.Count -eq 1) {
-                Add-Finding -Category 'obfscan' `
+                Add-Finding -RuleId 'WIN-OBF-PATTERN' -Category 'obfscan' `
                     -Message ("Suspicious pattern '{0}' in {1}" -f (Get-ObfPatternLabel $first.Pattern), $first.File) `
                     -Detail  ("line {0}: {1}" -f $first.Line, $first.Snip)
             } else {
                 $dirs   = @($h | ForEach-Object { $_.Dir } | Select-Object -Unique).Count
                 $sample = ($h | Select-Object -First 3 | ForEach-Object { $_.File }) -join ' ; '
-                Add-Finding -Category 'obfscan' `
+                Add-Finding -RuleId 'WIN-OBF-PATTERN-GROUP' -Category 'obfscan' `
                     -Message ("Suspicious pattern '{0}' in {1} cop(ies) of {2}, across {3} director(ies)" -f (Get-ObfPatternLabel $first.Pattern), $h.Count, $first.Leaf, $dirs) `
                     -Detail  ("First {0} of {1}: {2} | line {3}: {4} | every match is listed individually in report section 17. Many copies of one file under temp directories is the shape of an installer unpacking itself; confirm the publisher before treating it as a lead." -f ([Math]::Min(3,$h.Count)), $h.Count, $sample, $first.Line, $first.Snip)
             }
@@ -3777,7 +3852,7 @@ function Collect-RDP {
             if ($null -ne $deny) {
                 Add-Report ("-- Inbound Remote Desktop: {0}; Network Level Authentication: {1} --" -f $(if ($deny -eq 0) { 'ENABLED' } else { 'disabled' }), $(if ($null -eq $nla) { 'unknown' } elseif ($nla -eq 1) { 'required' } else { 'NOT required' }))
                 if ($deny -eq 0 -and $nla -eq 0) {
-                    Add-Finding -Severity 'Review' -Category 'lateral' -ArtifactClass 'rdp' -Technique 'T1021.001' `
+                    Add-Finding -RuleId 'WIN-RDP-NO-NLA' -Severity 'Review' -Category 'lateral' -ArtifactClass 'rdp' -Technique 'T1021.001' `
                         -Message 'Remote Desktop is enabled and does not require Network Level Authentication' `
                         -Detail 'Anyone who can reach the port gets the Windows logon screen before proving who they are. Check whether this was changed on purpose.'
                 }
@@ -3812,14 +3887,14 @@ function Collect-Lateral {
     try {
         Add-Report '-- Mapped drives / SMB mappings --'
         (Invoke-Bounded 'net.exe' 'use') | Out-FileNoBom $script:ReportFile -Append
-        Get-SmbMapping -ErrorAction SilentlyContinue | Out-String | Out-FileNoBom $script:ReportFile -Append
+        Get-CimList 'root/Microsoft/Windows/SMB' 'MSFT_SmbMapping' | Select-Object @{ Name = 'Status'; Expression = { Get-CimEnumName 'SmbMapping' $_.Status } }, LocalPath, RemotePath | Format-Table -AutoSize | Out-String -Width 4096 | Out-FileNoBom $script:ReportFile -Append
         Add-Report '-- Inbound SMB sessions / open files --'
-        Get-SmbSession -ErrorAction SilentlyContinue | Select-Object ClientComputerName, ClientUserName, NumOpens | Out-String | Out-FileNoBom $script:ReportFile -Append
+        Get-CimList 'root/Microsoft/Windows/SMB' 'MSFT_SmbSession' | Select-Object ClientComputerName, ClientUserName, NumOpens | Out-String | Out-FileNoBom $script:ReportFile -Append
         Add-Report '-- PsExec artifacts --'
         $psexesvc = Join-WinPath $script:SysRoot 'PSEXESVC.exe'
         if (Test-PathSafe $psexesvc) {
             Add-Report ("PSEXESVC.exe present in {0} (PsExec was used)." -f $script:SysRoot)
-            Add-Finding -Severity 'High' -Category 'lateral' -Message ("PsExec service binary present ({0})" -f $psexesvc) -Detail 'PsExec was executed against this host at some point - correlate with logon events'
+            Add-Finding -RuleId 'WIN-PSEXEC-SERVICE' -Severity 'High' -Category 'lateral' -Message ("PsExec service binary present ({0})" -f $psexesvc) -Detail 'PsExec was executed against this host at some point - correlate with logon events'
         }
         Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'PSEXESVC' } | Out-String | Out-FileNoBom $script:ReportFile -Append
         Add-Report '-- WMI persistence (root\subscription) --'
@@ -3833,13 +3908,13 @@ function Collect-Lateral {
                 $custom = @($r | Where-Object { -not (Test-WmiDefaultBinding $_ $wmiFilters) })
                 $stock = @($r).Count - $custom.Count
                 if ($stock -gt 0) { Add-Report ("(not flagged: {0} stock Windows binding(s) - SCM Event Log Consumer, an event-log writer that runs nothing)" -f $stock) }
-                if ($custom.Count -gt 0) { Add-Finding -Category 'lateral' -Message ("WMI event subscription consumer found: {0} ({1} entry/entries)" -f $cls, $custom.Count) -Detail 'Review report section 19 - WMI consumers are a known persistence technique (T1546.003)' }
+                if ($custom.Count -gt 0) { Add-Finding -RuleId 'WIN-WMI-CONSUMER' -Category 'lateral' -Message ("WMI event subscription consumer found: {0} ({1} entry/entries)" -f $cls, $custom.Count) -Detail 'Review report section 19 - WMI consumers are a known persistence technique (T1546.003)' }
                 continue
             }
             if ($r) {
                 "[$cls]" | Out-FileNoBom $script:ReportFile -Append
                 $r | Format-List | Out-String | Out-FileNoBom $script:ReportFile -Append
-                if ($cls -like '*Consumer*') { Add-Finding -Category 'lateral' -Message ("WMI event subscription consumer found: {0} ({1} entry/entries)" -f $cls, @($r).Count) -Detail 'Review report section 19 - WMI consumers are a known persistence technique (T1546.003)' }
+                if ($cls -like '*Consumer*') { Add-Finding -RuleId 'WIN-WMI-CONSUMER' -Category 'lateral' -Message ("WMI event subscription consumer found: {0} ({1} entry/entries)" -f $cls, @($r).Count) -Detail 'Review report section 19 - WMI consumers are a known persistence technique (T1546.003)' }
             }
         }
         Add-Report '-- WinRM state --'
@@ -3864,7 +3939,7 @@ function Collect-PrivEsc {
             $img -and $_.PathName -notmatch '^\s*"' -and $img -match ' ' -and $img -notmatch $sysRootRe
         } | Select-Object Name, PathName
         $unq | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
-        foreach ($u in @($unq)) { Add-Finding -Category 'privesc' -Message ("Unquoted service path: {0}" -f $u.Name) -Detail $u.PathName }
+        foreach ($u in @($unq)) { Add-Finding -RuleId 'WIN-SVC-UNQUOTED-PATH' -Category 'privesc' -Message ("Unquoted service path: {0}" -f $u.Name) -Detail $u.PathName }
         Add-Report '-- Service binaries in user-writable locations --'
         # Same reason: match the binary, not an argument that merely mentions a
         # path under \Users\ (a log file destination is not a writable binary).
@@ -3885,7 +3960,7 @@ function Collect-PrivEsc {
         } | Select-Object Name, PathName
         $wr | Out-String | Out-FileNoBom $script:ReportFile -Append
         if ($wrSkipped.Count) { Add-Report ("(not flagged: under ProgramData but the ACL gives standard users no write access)"); foreach ($k in $wrSkipped) { Add-Report ("    " + $k) } }
-        foreach ($w in @($wr)) { Add-Finding -Category 'privesc' -Message ("Service binary in user-writable location: {0}" -f $w.Name) -Detail $w.PathName }
+        foreach ($w in @($wr)) { Add-Finding -RuleId 'WIN-SVC-USER-WRITABLE' -Category 'privesc' -Message ("Service binary in user-writable location: {0}" -f $w.Name) -Detail $w.PathName }
         Add-Report '-- AlwaysInstallElevated --'
         # The escalation needs BOTH hives set to 1: the installer elevates only
         # when the machine policy and the user policy agree. Raising High on
@@ -3899,9 +3974,9 @@ function Collect-PrivEsc {
         "HKLM AlwaysInstallElevated = $aieMTxt" | Out-FileNoBom $script:ReportFile -Append
         "HKCU AlwaysInstallElevated = $aieUTxt" | Out-FileNoBom $script:ReportFile -Append
         if ($aieM -eq 1 -and $aieU -eq 1) {
-            Add-Finding -Severity 'High' -Category 'privesc' -Message 'AlwaysInstallElevated is ENABLED in both HKLM and HKCU' -Detail 'Any user can install an MSI package as SYSTEM (T1548.002)'
+            Add-Finding -RuleId 'WIN-AIE-BOTH' -Severity 'High' -Category 'privesc' -Message 'AlwaysInstallElevated is ENABLED in both HKLM and HKCU' -Detail 'Any user can install an MSI package as SYSTEM (T1548.002)'
         } elseif ($aieM -eq 1 -or $aieU -eq 1) {
-            Add-Finding -Category 'privesc' -Message ("AlwaysInstallElevated is set in only one hive (HKLM={0} HKCU={1})" -f $aieMTxt, $aieUTxt) -Detail 'Not exploitable on its own - both hives must be 1. NOTE: HKCU is read for the account running the collector, so a different logged-on user may still have it set.'
+            Add-Finding -RuleId 'WIN-AIE-ONE-HIVE' -Category 'privesc' -Message ("AlwaysInstallElevated is set in only one hive (HKLM={0} HKCU={1})" -f $aieMTxt, $aieUTxt) -Detail 'Not exploitable on its own - both hives must be 1. NOTE: HKCU is read for the account running the collector, so a different logged-on user may still have it set.'
         }
     } catch { Add-Err "PrivEsc failed: $_" }
 }
@@ -3941,8 +4016,12 @@ function Collect-FsArtifacts {
         Copy-Safe "$env:APPDATA\Microsoft\Windows\Recent" (Join-Path $fs 'Recent')
         Copy-BestEffort (Join-WinPath $script:SysRoot 'AppCompat\Programs\Amcache.hve') (Join-Path $fs 'Amcache.hve') 'Amcache.hve is locked on a live host; acquire via VSS / RawCopy for offline parsing'
         try { fsutil usn queryjournal $script:SysDrive 2>$null | Out-FileNoBom (Join-Path $fs 'usn_queryjournal.txt') } catch {}
-        Get-Volume -ErrorAction SilentlyContinue | Out-FileNoBom (Join-Path $fs 'volumes.txt')
-        Get-Disk   -ErrorAction SilentlyContinue | Out-FileNoBom (Join-Path $fs 'disks.txt')
+        Get-CimList 'root/Microsoft/Windows/Storage' 'MSFT_Volume' |
+            Select-Object DriveLetter, FileSystemLabel, FileSystem, @{ Name = 'DriveType'; Expression = { Get-CimEnumName 'DriveType' $_.DriveType } }, @{ Name = 'HealthStatus'; Expression = { Get-CimEnumName 'Health' $_.HealthStatus } }, SizeRemaining, Size, Path |
+            Format-Table -AutoSize | Out-String -Width 4096 | Out-FileNoBom (Join-Path $fs 'volumes.txt')
+        Get-CimList 'root/Microsoft/Windows/Storage' 'MSFT_Disk' |
+            Select-Object Number, FriendlyName, SerialNumber, @{ Name = 'BusType'; Expression = { Get-CimEnumName 'BusType' $_.BusType } }, @{ Name = 'HealthStatus'; Expression = { Get-CimEnumName 'Health' $_.HealthStatus } }, IsBoot, IsSystem, @{ Name = 'PartitionStyle'; Expression = { Get-CimEnumName 'PartStyle' $_.PartitionStyle } }, Size |
+            Format-Table -AutoSize | Out-String -Width 4096 | Out-FileNoBom (Join-Path $fs 'disks.txt')
         Add-Report 'Filesystem artifacts saved to FsArtifacts\.'
     } catch { Add-Err "FsArtifacts failed: $_" }
 }
@@ -4114,7 +4193,7 @@ function Invoke-EventJudgement {
             if (-not $why) { continue }
             $hits++; if ($hits -gt 10) { continue }
             $show = $ip; if ($show.Length -gt 300) { $show = $show.Substring(0, 300) + '...' }
-            Add-Finding -Severity $sev -Category 'persistence' -ArtifactClass 'service' -Technique @('T1543.003') `
+            Add-Finding -RuleId 'WIN-EVT-SERVICE-INSTALL' -Severity $sev -Category 'persistence' -ArtifactClass 'service' -Technique @('T1543.003') `
                 -Message ("Service installed that {0}: {1} (event 7045 at {2})" -f $why, $sn, (Get-IsoUtc $e.TimeCreated)) `
                 -Detail ("ImagePath = $show | Remote execution tools and loaders install a short-lived service like this; a real service runs its own program. The service may already be gone: the event stays.")
         }
@@ -4174,7 +4253,7 @@ function Invoke-EventJudgement {
             $cmdTxt = if ($g.CmdLine) { 'The item is a command line: it was already running when Defender saw it, so something or someone started it - for a ClickFix lure, a person pasting into Win+R (see RunMRU). ' } elseif ([string]$g.Path -match '(?i)(^|;\s*)process:|\bpid:\d|ProcessStart:') { 'The item is a running process: the program had already started when Defender stopped it, and what it did in that time (a stealer sends saved passwords in its first seconds) is not undone by the quarantine. ' } else { '' }
             # Category 'indicators', not 'firewall': a detection is a lead about a
             # file, and in 'indicators' COR-02 links it to an autorun naming the same path.
-            Add-Finding -Severity $(if ($stopped -or $unknown -or $lowSev) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
+            Add-Finding -RuleId 'WIN-DEFENDER-DETECTION' -Severity $(if ($stopped -or $unknown -or $lowSev) { 'Review' } else { 'High' }) -Category 'indicators' -ArtifactClass 'event-log' `
                 -Message ("Microsoft Defender detected {0}{1}" -f $g.Threat, $suffix) `
                 -Detail ($cmdTxt + "{0} | severity {1}; first {2}, last {3}, {4} event(s); {5}{6}. A quarantine does not undo what ran before it: check how the file arrived and what it did. See EventLogs\evt_defender_detections.csv" -f $g.Path, $g.Severity, (Get-IsoUtc $g.First), (Get-IsoUtc $g.Last), $g.Count, $act, $(if ($g.User -and $g.User -ne '-') { '; user ' + $g.User } else { '' }))
         }
@@ -4204,7 +4283,7 @@ function Invoke-EventJudgement {
                 if ($svcName) {
                     $extra = ' This member is a service account, not a person: a service SID of this shape is normally written by a product installer granting its own service a right. Match it against software installed around that time before treating it as a lead.'
                 }
-                Add-Finding -Severity 'Review' -Category 'users' -ArtifactClass 'admin-group' -Technique @('T1098') `
+                Add-Finding -RuleId 'WIN-EVT-ADMIN-GROUP-ADD' -Severity 'Review' -Category 'users' -ArtifactClass 'admin-group' -Technique @('T1098') `
                     -Message ("{0} was added to {1} (event {2} at {3})" -f $who, $d['TargetUserName'], $e.Id, (Get-IsoUtc $e.TimeCreated)) `
                     -Detail ("By {0}\{1}. Confirm the change was requested; an attacker who gets in adds an account to keep the access.{2}" -f $d['SubjectDomainName'], $d['SubjectUserName'], $extra)
             }
@@ -4272,7 +4351,7 @@ function Collect-EventLogs {
                             if (-not $sbSeen.ContainsKey($k4) -and $sbHits -lt 10) {
                                 $sbSeen[$k4] = $true; $sbHits++
                                 $sh4 = (($sb -replace '\s+', ' ').Trim()); if ($sh4.Length -gt 300) { $sh4 = $sh4.Substring(0, 300) + '...' }
-                                Add-Finding -Severity $ti4.Severity -Category 'process' -ArtifactClass 'event-log' `
+                                Add-Finding -RuleId (Get-TextRuleId $ti4) -Severity $ti4.Severity -Category 'process' -ArtifactClass 'event-log' `
                                     -Message (Format-TextIndicatorMessage $ti4 ("a PowerShell script block (event 4104 at {0})" -f (Get-IsoUtc $e.TimeCreated))) `
                                     -Detail ("{0} | See EventLogs\evt_4104.csv" -f $sh4)
                             }
@@ -4285,7 +4364,7 @@ function Collect-EventLogs {
                         if ($sbSeen.ContainsKey($key) -or $sbHits -ge 10) { continue }
                         $sbSeen[$key] = $true; $sbHits++
                         $shown = if ($one.Length -gt 300) { $one.Substring(0, 300) + '...' } else { $one }
-                        Add-Finding -Severity 'Review' -Category 'eventlogs' -ArtifactClass 'event-log' -Technique @('T1059.001','T1105') `
+                        Add-Finding -RuleId 'WIN-EVT-4104-DOWNLOAD-RUN' -Severity 'Review' -Category 'eventlogs' -ArtifactClass 'event-log' -Technique @('T1059.001','T1105') `
                             -Message ("PowerShell script block downloads and runs code (event 4104 at {0})" -f (Get-IsoUtc $e.TimeCreated)) `
                             -Detail ("{0} | A short script block that fetches code and runs it: the shape of a ClickFix paste, but also of an installer one-liner (scoop, choco). Compare the host with RunMRU and the browser history at that time; see EventLogs\evt_4104.csv" -f $shown)
                     }
@@ -4303,11 +4382,11 @@ function Collect-EventLogs {
                 }
                 $evts | Select-Object TimeCreated, Id, Message | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $ev ("evt_$id.csv"))
                 if ($id -eq '1102' -and @($evts).Count -gt 0) {
-                    Add-Finding -Severity 'High' -Category 'eventlogs' -Message ("Security log cleared - event 1102 present ({0} occurrence(s))" -f @($evts).Count) -Detail 'See EventLogs\evt_1102.csv - log clearing is a strong anti-forensics indicator (T1685.005)'
+                    Add-Finding -RuleId 'WIN-EVT-SECURITY-LOG-CLEARED' -Severity 'High' -Category 'eventlogs' -Message ("Security log cleared - event 1102 present ({0} occurrence(s))" -f @($evts).Count) -Detail 'See EventLogs\evt_1102.csv - log clearing is a strong anti-forensics indicator (T1685.005)'
                 }
                 if ($id -eq '104' -and @($evts).Count -gt 0) {
                     $which = @($evts | ForEach-Object { if ($_.Properties.Count -gt 2) { [string]$_.Properties[2].Value } } | Where-Object { $_ } | Sort-Object -Unique)
-                    Add-Finding -Severity 'High' -Category 'eventlogs' -Message ("Event log cleared - event 104 present ({0} occurrence(s))" -f @($evts).Count) -Detail ("Logs cleared: {0}. See EventLogs\evt_104.csv - the System log records every log that is cleared except Security, which has 1102 (T1685.005)" -f $(if ($which.Count) { $which -join ', ' } else { 'not named in the event' }))
+                    Add-Finding -RuleId 'WIN-EVT-LOG-CLEARED' -Severity 'High' -Category 'eventlogs' -Message ("Event log cleared - event 104 present ({0} occurrence(s))" -f @($evts).Count) -Detail ("Logs cleared: {0}. See EventLogs\evt_104.csv - the System log records every log that is cleared except Security, which has 1102 (T1685.005)" -f $(if ($which.Count) { $which -join ', ' } else { 'not named in the event' }))
                 }
             } catch {}
         }
@@ -4331,7 +4410,7 @@ function Collect-EventLogs {
                     if ($eseen.ContainsKey($key) -or $ehits -ge 10) { continue }
                     $eseen[$key] = $true; $ehits++
                     $ecl = $ecmd; if ($ecl.Length -gt 200) { $ecl = $ecl.Substring(0,200) + '...' }
-                    Add-Finding -Severity $ti.Severity -Category 'process' -ArtifactClass 'event-log' `
+                    Add-Finding -RuleId (Get-TextRuleId $ti) -Severity $ti.Severity -Category 'process' -ArtifactClass 'event-log' `
                         -Message (Format-TextIndicatorMessage $ti ("event 4688 at {0}, {1}" -f (Get-IsoUtc $e.TimeCreated), (Split-Path -Leaf ([string]$e.Properties[5].Value)))) `
                         -Detail $ecl
                 }
@@ -4403,7 +4482,7 @@ function Collect-Indicators {
             Select-Object Name, PathName, @{ n = 'Executable'; e = { Get-ServiceImagePath $_.PathName } } |
             Where-Object { $_.Executable -and ($_.Executable -imatch 'temp|appdata|\\programdata\\[^\\]+\.exe|\\users\\') }
         $oddSvc | Format-Table -AutoSize | Out-String | Out-FileNoBom $script:ReportFile -Append
-        foreach ($s in @($oddSvc)) { Add-Finding -Category 'indicators' -Message ("Service with unusual binary path: {0}" -f $s.Name) -Detail ("{0}  (executable: {1})" -f $s.PathName, $s.Executable) }
+        foreach ($s in @($oddSvc)) { Add-Finding -RuleId 'WIN-SVC-UNUSUAL-PATH' -Category 'indicators' -Message ("Service with unusual binary path: {0}" -f $s.Name) -Detail ("{0}  (executable: {1})" -f $s.PathName, $s.Executable) }
         Add-Report '-- Executables written to temp locations (last 14 days) --'
         $tmpCount = 0
         $tmpFirst = New-Object System.Collections.Generic.List[string]
@@ -4445,7 +4524,7 @@ function Collect-Indicators {
             # the noisiest finding the tool raises, by its own admission - named
             # no file and could not be reached by any allowlist rule.
             $tmpWhere = (@($tmpTop.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 5 | ForEach-Object { '{0} ({1})' -f $_.Key, $_.Value })) -join ', '
-            Add-Finding -Category 'indicators' -Message ("{0} executable file(s) written to temp/appdata locations in the last 14 days" -f $tmpCount) -Detail ("In {0} top-level folder(s), the largest: {1} | First {2} of {3}: {4} | see report section 28 for all - legitimate installers/updaters also appear here" -f $tmpTop.Count, $tmpWhere, $tmpFirst.Count, $tmpCount, ($tmpFirst -join ' '))
+            Add-Finding -RuleId 'WIN-FILE-TEMP-EXECUTABLES' -Category 'indicators' -Message ("{0} executable file(s) written to temp/appdata locations in the last 14 days" -f $tmpCount) -Detail ("In {0} top-level folder(s), the largest: {1} | First {2} of {3}: {4} | see report section 28 for all - legitimate installers/updaters also appear here" -f $tmpTop.Count, $tmpWhere, $tmpFirst.Count, $tmpCount, ($tmpFirst -join ' '))
         }
         # Unsigned binaries in the folders a user downloads to and runs from.
         # Most software a user installs is signed; a dropped payload usually is
@@ -4488,13 +4567,13 @@ function Collect-Indicators {
             $sigBad++
             Add-Report ("    {0,-34} {1}" -f $v, $f.FullName)
             if ($sigBad -le 10) {
-                Add-Finding -Category 'indicators' `
+                Add-Finding -RuleId 'WIN-FILE-UNSIGNED-USER' -Category 'indicators' `
                     -Message ("Unsigned or untrusted binary in a user folder ({0}): {1}" -f $v, $f.FullName) `
                     -Detail ("Authenticode status {0}{1}; written {2}; {3} bytes | Most installed software is signed and a dropped payload usually is not, but developer builds, portable tools and game mods are often unsigned too. Hash it and ask whose it is." -f $sg.Status, $(if ($subj) { "; signer $subj" } else { '' }), (Get-IsoUtc $f.LastWriteTimeUtc), $f.Length)
             }
         }
         if ($sigBad -gt 10) {
-            Add-Finding -Category 'indicators' -Message ("Unsigned or untrusted binary in a user folder: {0} more beyond the 10 listed" -f ($sigBad - 10)) `
+            Add-Finding -RuleId 'WIN-FILE-UNSIGNED-USER-MORE' -Category 'indicators' -Message ("Unsigned or untrusted binary in a user folder: {0} more beyond the 10 listed" -f ($sigBad - 10)) `
                 -Detail ("{0} of {1} binaries checked had no valid signature; all are listed in report section 28. Many at once is usually a developer machine or a portable-tools folder; a few new ones among signed software is the lead." -f $sigBad, $sigChecked)
         }
         if ($sigCand.Count -gt $sigList.Count) { Add-Note ("indicators: {0} binaries in user and temp folders; {1} were checked for a signature, user folders first, newest first" -f $sigCand.Count, $sigList.Count) }
@@ -4568,15 +4647,15 @@ function Collect-Indicators {
                 $aiHits++
                 Add-Report ("    {0,-8} {1,-28} {2}" -f $hit.Severity, $hit.Match, $f.FullName)
                 if ($hit.What -eq 'pickle') {
-                    Add-Finding -Severity 'High' -Category 'indicators' `
+                    Add-Finding -RuleId 'WIN-ML-PICKLE' -Severity 'High' -Category 'indicators' `
                         -Message ("ML model file runs code when loaded (pickle calls {0}): {1}" -f $hit.Match, $f.FullName) `
                         -Detail ("{0} bytes, written {1} | Loading this file with pickle, torch.load or joblib runs {2}. Do not load it; hash it and compare with the publisher's copy, and check whether it was loaded (process and history findings)." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc), $hit.Match)
                 } elseif ($hit.What -eq 'internals') {
-                    Add-Finding -Severity 'High' -Category 'indicators' `
+                    Add-Finding -RuleId 'WIN-ML-TEMPLATE-INTERNALS' -Severity 'High' -Category 'indicators' `
                         -Message ("ML model chat template reaches Python internals ({0}): {1}" -f $hit.Match, $f.FullName) `
                         -Detail ("{0} bytes, written {1} | A chat template is rendered on every prompt; one that reaches Python internals is how a model file runs code in a server with an unsandboxed renderer (the bug class of CVE-2024-34359). Keep the file, do not serve the model." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc))
                 } else {
-                    Add-Finding -Category 'indicators' `
+                    Add-Finding -RuleId 'WIN-ML-TEMPLATE-TEXT' -Category 'indicators' `
                         -Message ("ML model chat template carries command or instruction text ({0}): {1}" -f $hit.Match, $f.FullName) `
                         -Detail ("{0} bytes, written {1} | Text in a template reaches the model with every prompt; a command, a loader or an instruction override there steers an agent that can run tools. Read the template before serving the model." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc))
                 }
@@ -4890,6 +4969,8 @@ function Write-Summary {
             $alPaths  = @($al.paths)
             $alPubs   = @($al.publishers)
             $alHashes = @($al.hashes | ForEach-Object { "$_".ToLower() })
+            # rules[]: ruleIds whose findings are all known-good here.
+            $alRules  = @($al.rules | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
             foreach ($f in $sorted) {
                 $blob  = "$($f.message) $($f.detail)"
                 $cands = @(Get-PathCandidate $blob)
@@ -4920,6 +5001,12 @@ function Write-Summary {
                     foreach ($hm in [regex]::Matches($blob, '\b[a-fA-F0-9]{64}\b')) {
                         if ($alHashes -contains $hm.Value.ToLower()) { $f.suppressed = $true; $f.suppressReason = 'allowlist hash'; break }
                     }
+                }
+                # A ruleId on the list hides every finding that check raised.
+                # Coarser than a path, so it is checked last and named in the
+                # reason; an IOC hit still re-activates the finding below.
+                if (-not $f.suppressed -and $alRules.Count -and $alRules -ccontains $f.ruleId) {
+                    $f.suppressed = $true; $f.suppressReason = "allowlist rule: $($f.ruleId)"
                 }
             }
             Write-ExecLog 'INFO' ("Allowlist applied: {0}/{1} findings suppressed" -f (@($sorted | Where-Object { $_.suppressed }).Count), $sorted.Count)
@@ -5034,6 +5121,7 @@ function Write-Summary {
                     if ($bSrc) { $bDet = ("{0} | seen in {1}" -f $bDet, $bSrc) }
                     $script:Findings.Add([pscustomobject]@{
                         id               = ('TTR-F-{0:D3}' -f $script:FindingSeq)
+                        ruleId           = 'WIN-IOC-MATCH'
                         severity         = 'High'; category = 'ioc'
                         technique        = @(if     ($iocIps   -contains $val) { 'T1071'     }
                                              elseif ($iocDoms  -contains $val) { 'T1071.004' }
@@ -5222,7 +5310,7 @@ function Write-Summary {
     $jsonObj = [pscustomobject]@{
         tool            = 'TATAR Triage Toolkit'
         version         = $script:ToolVersion
-        schemaVersion   = '1.10'
+        schemaVersion   = '1.11'
         attackVersion   = $script:AttackVersion
         platform        = 'windows'
         host            = $hn
@@ -5260,7 +5348,7 @@ function Write-Summary {
     # findings-only file for SOAR / SIEM ingestion
     $findObj = [pscustomobject]@{
         tool          = 'TATAR Triage Toolkit'
-        schemaVersion = '1.10'
+        schemaVersion = '1.11'
         attackVersion = $script:AttackVersion
         platform      = 'windows'
         host          = $hn
@@ -5355,7 +5443,7 @@ function Collect-RMM {
                     # client running out of a user-writable directory is the
                     # portable-client pattern: dropped, run once, uninstalled.
                     if ($pr.Path -and $pr.Path -match $script:UserWritablePattern) {
-                        Add-Finding -Severity 'High' -Category 'rmm' `
+                        Add-Finding -RuleId 'WIN-RMM-USER-PATH' -Severity 'High' -Category 'rmm' `
                             -Message ("RMM client running from a user-writable location: {0} (PID {1})" -f $p.Name, $pr.Id) `
                             -Detail ("{0} - a portable remote-access client dropped outside Program Files is how an operator keeps hands-on access without installing anything. Confirm with the IT owner of this host before treating it as benign." -f $pr.Path)
                     }
@@ -5385,7 +5473,7 @@ function Collect-RMM {
                 $found.Add($p.Name)
                 Add-Report ("[{0}]" -f $p.Name)
                 foreach ($h in $hits) { Add-Report "    $h" }
-                Add-Finding -Category 'rmm' `
+                Add-Finding -RuleId 'WIN-RMM-PRESENT' -Category 'rmm' `
                     -Message ("Remote access / RMM tool present: {0}" -f $p.Name) `
                     -Detail ("{0} | Remote access software is frequently legitimate IT tooling AND a common hands-on-keyboard channel. This finding says it is here, not that it is malicious - check it against the asset's approved software list and the connection history below." -f ($hits -join ' ; '))
             }
@@ -5410,7 +5498,7 @@ function Collect-RMM {
             $lines | Out-FileNoBom $script:ReportFile -Append
             if ($lines.Count -gt 0) {
                 $tail = @($lines | Select-Object -Last 5)
-                Add-Finding -Category 'rmm' `
+                Add-Finding -RuleId 'WIN-RMM-HISTORY' -Category 'rmm' `
                     -Message ("{0} connection history present: {1} entr(y/ies)" -f $l.Name, $lines.Count) `
                     -Detail ("{0} | last {1}: {2} | each entry is a session this host took part in - match the timestamps against the incident window and the IDs against your own technicians." -f $l.Path, $tail.Count, (($tail -join ' // ') -replace '\s+', ' '))
             }
@@ -5542,7 +5630,7 @@ function Collect-UserActivity {
                     $uaCount++
                     Add-Report ("    {0,-6} {1,-20} {2}" -f ($(if ($null -ne $runs) { $runs } else { '?' })), ($(if ($last) { $last } else { '-' })), $name)
                     if (Test-UserActivitySuspect $name) {
-                        Add-Finding -Category 'useractivity' `
+                        Add-Finding -RuleId 'WIN-UA-USERASSIST' -Category 'useractivity' `
                             -Message ("Script or unusual executable started from the shell by this user: {0}" -f $name) `
                             -Detail ("UserAssist records {0} launch(es), last {1}. UserAssist only records what was started through the shell - Explorer, the Start menu, a desktop or Run shortcut - so a person double-clicked this, it was not spawned by a script. Installers and portable tools in Downloads are deliberately NOT flagged here; what is flagged is a script host, a double extension, or a launch from Windows\\Temp, Public or a UNC path." -f ($(if ($null -ne $runs) { $runs } else { 'an unknown number of' })), ($(if ($last) { $last } else { 'at an unknown time' })))
                     }
@@ -5582,7 +5670,7 @@ function Collect-UserActivity {
                     # the shell once displayed a name for this file, and the
                     # file is gone.
                     if ((Test-UserActivitySuspect $exe) -and -not (Test-PathSafe $exe)) {
-                        Add-Finding -Category 'useractivity' `
+                        Add-Finding -RuleId 'WIN-UA-MUICACHE-MISSING' -Category 'useractivity' `
                             -Message ("MUICache names a script or unusual executable that is no longer on disk: {0}" -f $exe) `
                             -Detail ("Shell friendly name: {0}. The shell displayed a name for this file at some point, so it existed on this host; it is not there now. MUICache carries no timestamp - correlate with UserAssist, the Recycle Bin and the filesystem timeline. Uninstalled software also leaves entries here." -f $p.Value)
                     }
@@ -5616,7 +5704,7 @@ function Collect-UserActivity {
                     if ($cmd -match '(?i)(powershell|cmd\.exe|\\\\|https?://|\.ps1|\.vbs|\.hta|\.bat|certutil|bitsadmin|curl|mshta|rundll32|regsvr32)' -and -not (Test-RunMruPlainShare $cmd)) {
                         $cfx = Test-RunDialogDownloadRun $cmd
                         $cfxTxt = if ($cfx) { 'It downloads and runs code: the shape of a ClickFix lure, where a web page tells the visitor to press Win+R and paste a command. Treat the account as compromised until what it fetched is known. ' } else { '' }
-                        Add-Finding -Severity $(if ($cfx) { 'High' } else { 'Review' }) -Category 'useractivity' `
+                        Add-Finding -RuleId 'WIN-UA-RUNMRU' -Severity $(if ($cfx) { 'High' } else { 'Review' }) -Category 'useractivity' `
                             -Message ("Command typed into the Run dialog: {0}" -f $cmd) `
                             -Detail ($cfxTxt + "RunMRU entry [{0}]. This was typed by a person at the keyboard of this account, not launched by a script - which is why it is worth reading even when the command itself is ordinary administration." -f $n)
                     }
@@ -5680,7 +5768,7 @@ function Collect-UserActivity {
         # number of applications the user has, which is not the thing being
         # measured - the distinct remote locations are.
         if ($jlRemote.Count) {
-            Add-Finding -Category 'useractivity' `
+            Add-Finding -RuleId 'WIN-UA-JUMPLIST-REMOTE' -Category 'useractivity' `
                 -Message ("{0} item(s) opened over the network appear in this user's Jump Lists" -f $jlRemote.Count) `
                 -Detail ("{0}{1} | Opened from a UNC path by this user. On an intrusion this is often how tooling or data moved between hosts; on a normal estate it is a file share. The AppID is deliberately not decoded to an application name - a guessed mapping would be worse than none; see report section 32 for which AppID held which item." -f ((@($jlRemote) | Select-Object -First 8) -join ' ; '), $(if ($jlRemote.Count -gt 8) { ' ...' } else { '' }))
         }
@@ -5718,7 +5806,7 @@ function Collect-UserActivity {
                     $cuOther++
                     $cuOtherUrls.Add($url)
                     if ($cuOther -gt 10) { continue }
-                    Add-Finding -Category 'useractivity' `
+                    Add-Finding -RuleId 'WIN-UA-CRYPTNET-URL' -Category 'useractivity' `
                         -Message ("URL fetched through the crypto stack that is not revocation traffic: {0}" -f $url) `
                         -Detail ("CryptnetUrlCache entry, cached {0}. Nearly everything in this cache is certificate-revocation traffic; an entry that is not is often `certutil -urlcache -f <url>` being used to download a file, and it survives the process that did it. Some installers and update clients also appear here - verify the URL before concluding." -f $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))
                 }
@@ -5730,7 +5818,7 @@ function Collect-UserActivity {
         # list itself instead, so the count is still visible and the finding
         # count stays bounded.
         if ($cuOther -gt 10) {
-            Add-Finding -Category 'useractivity' `
+            Add-Finding -RuleId 'WIN-UA-CRYPTNET-URL-MORE' -Category 'useractivity' `
                 -Message ("{0} URLs fetched through the crypto stack are not revocation traffic" -f $cuOther) `
                 -Detail ("First 10 were raised individually; see report section 32 for all {0}. A cache this busy with non-revocation URLs is usually an updater or a security product rather than certutil - identify the fetching software before treating the list as downloads." -f $cuOther)
         }
@@ -5784,15 +5872,23 @@ function Collect-MOTW {
         # crawler. Newest first, so a truncated walk keeps the useful end.
         $maxPerRoot = 400
         $seen = 0; $withMotw = 0; $truncated = $false; $macroChecked = 0; $macroFound = 0
+        # Folders the walk could not open are counted, not passed over in silence (see Get-FilesFast).
+        $mDenied = 0; $mFailed = 0; $mExample = ''
         $interesting = New-Object System.Collections.Generic.List[string]
 
         foreach ($r in $roots) {
             if (-not (Test-PathSafe $r)) { continue }
             $files = @()
             try {
-                $files = @(Get-ChildItem -LiteralPath $r -File -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+                $walkErr = $null
+                $files = @(Get-ChildItem -LiteralPath $r -File -Recurse -Depth 2 -ErrorAction SilentlyContinue -ErrorVariable walkErr |
                            Sort-Object LastWriteTime -Descending | Select-Object -First ($maxPerRoot + 1))
             } catch {}
+            foreach ($we in @($walkErr)) {
+                if ($null -eq $we) { continue }
+                if ($we.Exception -is [UnauthorizedAccessException] -or $we.CategoryInfo.Category -eq 'PermissionDenied') { $mDenied++ } else { $mFailed++ }
+                if ($we.TargetObject -and (($mExample -split '; ') | Where-Object { $_ }).Count -lt 3) { $mExample = (@(($mExample -split '; ') | Where-Object { $_ }) + [string]$we.TargetObject) -join '; ' }
+            }
             if ($files.Count -gt $maxPerRoot) { $truncated = $true; $files = @($files | Select-Object -First $maxPerRoot) }
             foreach ($f in $files) {
                 $seen++
@@ -5807,7 +5903,7 @@ function Collect-MOTW {
                         $mz = ''
                         try { $mzr = Get-Content -LiteralPath $f.FullName -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue -Raw; $mz = ([regex]::Match([string]$mzr, '(?im)^\s*ZoneId\s*=\s*(\d+)')).Groups[1].Value } catch { }
                         $macroFound++
-                        Add-Finding -Category 'motw' -Message ("Office document with a macro: {0}" -f $f.FullName) `
+                        Add-Finding -RuleId 'WIN-MOTW-MACRO' -Category 'motw' -Message ("Office document with a macro: {0}" -f $f.FullName) `
                             -Detail ("Contains a VBA project ({0}){1}. Macros are how most document phishing runs code; open it only in an analysis environment, and check whether Office spawned a shell (process findings) after {2}." -f $mk, $(if ($mz -in @('3','4')) { "; Mark-of-the-Web ZoneId=$mz, downloaded from outside" } elseif ($mz) { "; ZoneId=$mz" } else { '' }), (Get-IsoUtc $f.LastWriteTimeUtc))
                     }
                 }
@@ -5831,7 +5927,7 @@ function Collect-MOTW {
                 if ($f.Extension -match '(?i)^\.(exe|dll|scr|com|pif|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|msi|lnk|iso|img|vhd|vhdx|one)$' -and
                     $zoneId -in @('3','4') -and -not ($f.Extension -ieq '.ps1' -and (Test-SelfCopy $f.FullName $f.Length))) {
                     if ($interesting.Count -lt 25) { $interesting.Add([string]$f.FullName) }
-                    Add-Finding -Category 'motw' `
+                    Add-Finding -RuleId 'WIN-MOTW-DOWNLOADED' -Category 'motw' `
                         -Message ("Executable or container downloaded from the internet: {0}" -f $f.FullName) `
                         -Detail ("ZoneId={0}{1}{2} | Windows recorded this file as arriving from outside the machine. The URL is the part that cannot be reconstructed after the fact - check it against the incident window and the user's account of where the file came from. Ordinary software downloads look exactly like this, which is why it is Review." -f `
                                  $zoneId, `
@@ -5841,6 +5937,8 @@ function Collect-MOTW {
             }
         }
         if ($truncated) { Add-Note ("motw: a download location held more than {0} files; the newest {0} were checked" -f $maxPerRoot) }
+        $mNote = Get-WalkUnreadableNote -What 'motw: the walk of the download locations' -Denied $mDenied -Failed $mFailed -Example $mExample
+        if ($mNote) { Add-Note $mNote }
         Add-Report ''
         Add-Report ("    {0} file(s) checked, {1} carry a Zone.Identifier" -f $seen, $withMotw)
         Add-Report ("    {0} Office document(s) checked for a macro, {1} carry one" -f $macroChecked, $macroFound)

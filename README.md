@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.18.1-blue" alt="v1.18.1">
+  <img src="https://img.shields.io/badge/version-1.19.0-blue" alt="v1.19.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -54,7 +54,7 @@ Have your own indicators? Put SHA-256 hashes, IPs, domains and file names in a J
 
 ## Your first triage
 
-Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its id, module, ATT&CK technique, the evidence behind it and a next step, and the summary ends with what the run could not check. This is a real 1.18.0 run from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
+Run it, then open `summary.txt` in the evidence folder. Findings come first, strongest first, each with its id, module, ATT&CK technique, the evidence behind it and a next step, and the summary ends with what the run could not check. This is a real 1.19.0 run from the Windows Sandbox lab in [VALIDATION.md](docs/VALIDATION.md), where the stand-ins were planted on purpose:
 
 <p align="center">
   <img src="docs/sample_summary.png" alt="Triage summary" width="760">
@@ -68,7 +68,7 @@ Then open `summary.json` in the offline [`viewer`](tools/viewer.html) for a next
 
 ## What you get
 
-- **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.10`). The summary puts first what needs attention, groups what a clean machine usually shows anyway (kept, never hidden), lists findings with a timestamp in UTC order, and ends with what could not be checked and why, so an empty section is never mistaken for a clean host ([Output](docs/OUTPUT.md)).
+- **33 modules** on Windows and 18 on Linux, run in RFC 3227 order of volatility, behind one output contract (`schemaVersion 1.11`). The summary puts first what needs attention, groups what a clean machine usually shows anyway (kept, never hidden), lists findings with a timestamp in UTC order, and ends with what could not be checked and why, so an empty section is never mistaken for a clean host ([Output](docs/OUTPUT.md)).
 - **Minutes, not hours.** A full run took 10 seconds to a minute on the Linux systems tested and 25 seconds to 3.5 minutes on Windows, the longest on a developer workstation with large project folders; `-Quick` takes seconds ([Tested on](docs/TESTED.md)).
 - **Read-only first.** Heavy or destructive actions (memory dump, hive save, full EVTX) are off unless you switch them on. It never extracts or decrypts passwords.
 - **Standard user, offline, no AV evasion.** No network calls, no obfuscation, no AV/AMSI bypass, each held by a CI gate. Actions an EDR can notice (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) are off unless you ask. The gates prove what the script does, not how every security product will judge it. [What it does and does not do on a live host](docs/AV-SAFETY.md).
@@ -98,12 +98,13 @@ Measured on 1.17.4 unless a row names another version. These are lab and test-ma
 
 | Measure | Result |
 |---|---|
-| Automated tests on every commit | 90 test scripts. Windows contract 238, Linux contract 50; security tests 66 (Linux) and 53 (Windows); all passing |
-| Planted stand-ins, Windows Sandbox | Of the original 50: 45 raised a finding, 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline. The 3 added for the 1.17.4 fixes (W50–W52) gave the expected result. Re-run on 1.17.9 to 1.18.0, up to 60 stand-ins: the same misses, no regression |
+| Automated tests on every commit | 91 test scripts. Windows contract 243, Linux contract 50; security tests 66 (Linux) and 53 (Windows); all passing |
+| Planted stand-ins, Windows Sandbox | Of the original 50: 45 raised a finding, 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline. The 3 added for the 1.17.4 fixes (W50–W52) gave the expected result. Re-run on 1.17.9 to 1.19.0, up to 60 stand-ins: the same misses, no regression |
 | Atomic Red Team, Windows, 60 tests (1.17.0) | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
 | Atomic Red Team, Linux, 30 tests (1.17.0) | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |
 | Public attack event logs, EVTX-ATTACK-SAMPLES (1.17.9) | 278 files: 192 are Sysmon, which Tatar does not read; of the 86 it reads, 28 raised a finding. The 2 gaps found (a service installed as a bare `cmd.exe`, script blocks not read for text indicators) were fixed |
 | Hosts with nothing planted (1.17.2) | 7 systems: no High finding, 17 Review, each traced to something ordinary ([what a clean machine shows](docs/EXPECTED.md)) |
+| Precision gate on clean hosts (1.19.0) | Every finding carries a `ruleId`; a run on a clean Windows Sandbox raised 4 findings from 2 rules and no High, a clean Ubuntu VM none. CI fails when a rule raises a High, fires without a recorded baseline, or fires more often than its ceiling ([Validation](docs/VALIDATION.md#precision-gate-1190)) |
 | Real systems | 11: Windows 11, Windows Server 2019 and a Windows developer workstation; Ubuntu, Debian, Kali, Rocky, CentOS, openSUSE, Artix and Manjaro ([Tested on](docs/TESTED.md)); 10 false positives or gaps found, all fixed by 1.17.4 |
 
 ## Analysis tools

@@ -26,6 +26,7 @@ Every AV claim has a check that fails the build when it breaks. The tests run on
 ## What it does not promise
 
 - **It is visible to an EDR.** A default run reads process, network and account state and runs a few built-in utilities. What an EDR may notice is listed in [AV-SAFETY.md](AV-SAFETY.md).
+- **It leaves its own trace in the PowerShell log.** PowerShell logs a script it considers suspicious on its own, so each Windows run adds about 40 events 4104 (0.5 MB, the text of Tatar.ps1) to `Microsoft-Windows-PowerShell/Operational`. It imports no CDXML module, which would add hundreds more (AV-10). On a host where that log matters, export it before the run.
 - **It does not encrypt the evidence.** It hashes and compresses; encryption is the examiner's job ([EVIDENCE.md](EVIDENCE.md)).
 - **It does not check the clock.** It records the time zone and says the host clock was not compared with an outside source.
 - **A finding is a lead, not a verdict,** and a clean result does not prove a clean host. Read the "not collected" part of `tatar.log`.

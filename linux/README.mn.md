@@ -3,7 +3,7 @@
 [English](README.md) · **Монгол**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.18.1-blue" alt="v1.18.1">
+  <img src="https://img.shields.io/badge/version-1.19.0-blue" alt="v1.19.0">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -103,7 +103,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 Хоёр нэмэлт JSON оролт, хоёулаа офлайн. Жишээ файлууд repository-ийн үндсэн хавтсанд байна: [`allowlist.sample.json`](../allowlist.sample.json) ба [`ioc.sample.json`](../ioc.sample.json).
 
-**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (үйлдвэрлэгчид итгэсэн) явагдана. Энэ түлхүүрийг тохируулаагүй бол унтраалттай: эзэмшил нь файл хаанаас ирснийг хэлдэг болохоос өөрчлөгдөөгүйг баталдаггүй тул асаасан үед сольсон пакетийн binary ч дарагдана. Зөвхөн Windows-д хамаарах `publishers[]` түлхүүрийг Linux дээр үл тооно; тиймээс нэг allowlist файл хоёр хувилбарт хоёуланд нь тохирно.
+**`--allowlist <json>`** нь мэдэгдэж байгаа цэвэр finding-ийг `suppressed` гэж тэмдэглэнэ — тэдгээр нь `suppressReason`-тойгоо `summary.json` / `findings.json`-д аудитын төлөө үлдэх ба зөвхөн үндсэн жагсаалтаас гарна. Тулгалт нь `paths[]` (glob, жишээ нь `/usr/lib/*`), `hashes[]` (binary-ийн SHA-256), эсвэл `"packageOwned": true` үед finding-ийн binary-г `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` эзэмшдэг эсэхээр (үйлдвэрлэгчид итгэсэн) явагдана. Энэ түлхүүрийг тохируулаагүй бол унтраалттай: эзэмшил нь файл хаанаас ирснийг хэлдэг болохоос өөрчлөгдөөгүйг баталдаггүй тул асаасан үед сольсон пакетийн binary ч дарагдана. `rules[]` нь энэ орчинд бүх finding нь хэвийн гэж мэдэгдсэн шалгалтуудын ruleId-г (`schema/rules.json`-ийг үз) жагсаана. Энэ нь замаас бүдүүн тул хамгийн сүүлд шалгагдах бөгөөд шалтгаанд дүрмийн нэр бичигдэнэ (`allowlist rule: LNX-SUDO-NOPASSWD`). IOC таарвал дарагдсан finding дахин идэвхжинэ. Зөвхөн Windows-д хамаарах `publishers[]` түлхүүрийг Linux дээр үл тооно; тиймээс нэг allowlist файл хоёр хувилбарт хоёуланд нь тохирно.
 
 **`--ioc <json>`** бол мэдэгдэж буй хортой зүйлсийн feed: `hashes[]` (зөвхөн SHA-256), `ips[]`, `domains[]`, `filenames[]`. *Pass A* нь одоо байгаа finding-уудыг `iocMatch`-аар тэмдэглэнэ; IOC таарвал **allowlist-ийг давж**, нууцалсан finding дахин идэвхжиж `High` / confidence `0.95` болно. *Pass B* нь цуглуулсан нотолгооны хаанаас ч (процесс, socket, хэш тооцсон binary, timeline) олдсон IOC-д зориулж шинэ finding үүсгэх ба Pass A-тай давхцуулахгүй, technique-ийг indicator-ийн төрлөөр тавина — IP → `T1071`, domain → `T1071.004`, filename → `T1204.002`, hash → `T1588.001`.
 
@@ -111,7 +111,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 
 Finding нь өөрийн нэрлэсэн **бүх** зам цэвэр гэж батлагдсан үед л suppressed болно. Өмнө нь ганц token-оор дүгнэдэг байсан тул `/tmp` доторх файлуудын тухай нэгтгэсэн finding далдлагдаж байсан, учир нь `dpkg -S /tmp` нь `base-files` гэж хариулдаг. Одоо хавтас пакетийн эзэмшлийн дүрмийг хэзээ ч хангахгүй.
 
-Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.10`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id. 1.17.3-аас эхлэн `summary.json`, `findings.json` нь technique ID-ууд тулгуурласан MITRE ATT&CK хувилбарыг `attackVersion`-д бичнэ.
+Finding-ууд `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, мөн schema 1.3-аас хойш нотолгооны талбарууд `confidenceReason`, `iocIndicator`, `module`, `collected_at`, `paths[]`-ийг авч явах ба summary-д `activeFindingsCount` / `suppressedCount` нэмэгдэнэ (`schemaVersion 1.11`, хуучинтайгаа нийцтэй — дараагийн нэмэлтүүд бүгд заавал биш талбар). 1.9-өөс эхлэн finding бүр `relatedIds[]`-тэй: корреляцийн дүрэм түүнтэй холбосон finding-уудын id. 1.17.3-аас эхлэн `summary.json`, `findings.json` нь technique ID-ууд тулгуурласан MITRE ATT&CK хувилбарыг `attackVersion`-д бичнэ. 1.11-ээс эхлэн finding бүр `ruleId`-тэй: түүнийг гаргасан шалгалтын тогтвортой id (`schema/rules.json`-д жагсаасан).
 
 ---
 ## Нотлох баримтын хамаарал

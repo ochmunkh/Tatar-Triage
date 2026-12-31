@@ -1,0 +1,832 @@
+{
+  "_comment": "Every ruleId a TATAR collector can emit. A ruleId names the check that raised a finding and stays the same when the message wording changes. .github/scripts/check_rule_ids.py fails the build when the collectors and this list disagree. severity is the usual one; varies means the check decides per finding.",
+  "schemaVersion": "1.11",
+  "rules": [
+    {
+      "id": "LNX-CRON-REDIS",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "High",
+      "title": "Cron file was written by Redis (it starts with a Redis database header)"
+    },
+    {
+      "id": "LNX-CRON-SUSPICIOUS",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "Suspicious cron command"
+    },
+    {
+      "id": "LNX-CRON-TEMP",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "Cron entry runs a program from a temporary directory"
+    },
+    {
+      "id": "LNX-ENV-CONTAINER",
+      "edition": "linux",
+      "category": "context",
+      "severity": "Review",
+      "title": "TATAR is running inside a container"
+    },
+    {
+      "id": "LNX-FILE-TEMP-EXECUTABLES",
+      "edition": "linux",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Executable files in /tmp, /dev/shm or /var/tmp"
+    },
+    {
+      "id": "LNX-FILE-WORLD-WRITABLE",
+      "edition": "linux",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "World-writable system file"
+    },
+    {
+      "id": "LNX-HIST-NOTABLE",
+      "edition": "linux",
+      "category": "bashhistory",
+      "severity": "Review",
+      "title": "Notable shell history command"
+    },
+    {
+      "id": "LNX-IOC-MATCH",
+      "edition": "linux",
+      "category": "ioc",
+      "severity": "High",
+      "title": "IOC observed in collected evidence"
+    },
+    {
+      "id": "LNX-KMOD-FILE-MISSING",
+      "edition": "linux",
+      "category": "kernelmods",
+      "severity": "Review",
+      "title": "Loaded kernel module has no file on disk"
+    },
+    {
+      "id": "LNX-KMOD-FORCED",
+      "edition": "linux",
+      "category": "kernelmods",
+      "severity": "High",
+      "title": "Kernel module was force-loaded"
+    },
+    {
+      "id": "LNX-KMOD-FORCED-GROUP",
+      "edition": "linux",
+      "category": "kernelmods",
+      "severity": "High",
+      "title": "Several kernel modules were force-loaded"
+    },
+    {
+      "id": "LNX-KMOD-TAINT-FORCED",
+      "edition": "linux",
+      "category": "kernelmods",
+      "severity": "High",
+      "title": "Kernel is tainted: a module was force-loaded"
+    },
+    {
+      "id": "LNX-KMOD-UNSIGNED",
+      "edition": "linux",
+      "category": "kernelmods",
+      "severity": "Review",
+      "title": "Kernel module is out-of-tree or unsigned"
+    },
+    {
+      "id": "LNX-KMOD-UNSIGNED-GROUP",
+      "edition": "linux",
+      "category": "kernelmods",
+      "severity": "Review",
+      "title": "Several kernel modules are out-of-tree or unsigned"
+    },
+    {
+      "id": "LNX-LD-PRELOAD",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "High",
+      "title": "/etc/ld.so.preload loads a library into every program"
+    },
+    {
+      "id": "LNX-ML-PICKLE",
+      "edition": "linux",
+      "category": "indicators",
+      "severity": "High",
+      "title": "ML model file runs code when loaded (pickle)"
+    },
+    {
+      "id": "LNX-ML-TEMPLATE-INTERNALS",
+      "edition": "linux",
+      "category": "indicators",
+      "severity": "High",
+      "title": "ML model chat template reaches Python internals"
+    },
+    {
+      "id": "LNX-ML-TEMPLATE-TEXT",
+      "edition": "linux",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "ML model chat template carries command or instruction text"
+    },
+    {
+      "id": "LNX-NET-HOSTS-CUSTOM",
+      "edition": "linux",
+      "category": "network",
+      "severity": "varies",
+      "title": "/etc/hosts has custom entries"
+    },
+    {
+      "id": "LNX-PROC-DELETED",
+      "edition": "linux",
+      "category": "process",
+      "severity": "High",
+      "title": "Running process from a deleted binary"
+    },
+    {
+      "id": "LNX-PROC-DELETED-REPLACED",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "Running process from a deleted binary that its package has since replaced"
+    },
+    {
+      "id": "LNX-PROC-KTHREAD-SPOOF",
+      "edition": "linux",
+      "category": "process",
+      "severity": "High",
+      "title": "Process named like a kernel thread is an ordinary program"
+    },
+    {
+      "id": "LNX-PROC-MEMFD",
+      "edition": "linux",
+      "category": "process",
+      "severity": "High",
+      "title": "Process runs from memory with no file on disk (memfd)"
+    },
+    {
+      "id": "LNX-PROC-MEMFD-RUNC",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "Process runs from memory (memfd) as runc does for a container start"
+    },
+    {
+      "id": "LNX-PROC-MEMFD-RUNTIME",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "Process runs from memory (memfd) under a container runtime"
+    },
+    {
+      "id": "LNX-PROC-REVERSE-SHELL",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "Process command line looks like a reverse shell or pipe-to-shell"
+    },
+    {
+      "id": "LNX-PROC-SUSPICIOUS-PATH",
+      "edition": "linux",
+      "category": "process",
+      "severity": "High",
+      "title": "Process executing from a suspicious path"
+    },
+    {
+      "id": "LNX-SESS-FAILED-LOGIN-VOLUME",
+      "edition": "linux",
+      "category": "sessions",
+      "severity": "Review",
+      "title": "High volume of failed logins in lastb"
+    },
+    {
+      "id": "LNX-SESS-SSH-GUESSING",
+      "edition": "linux",
+      "category": "sessions",
+      "severity": "Review",
+      "title": "Repeated failed SSH logons from one address"
+    },
+    {
+      "id": "LNX-SHELL-RC",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "Suspicious command in a shell startup file"
+    },
+    {
+      "id": "LNX-SSH-REDIS",
+      "edition": "linux",
+      "category": "sshkeys",
+      "severity": "High",
+      "title": "authorized_keys was written by Redis (it starts with a Redis database header)"
+    },
+    {
+      "id": "LNX-SSH-ROOT-KEYS",
+      "edition": "linux",
+      "category": "sshkeys",
+      "severity": "Review",
+      "title": "root has authorized_keys"
+    },
+    {
+      "id": "LNX-SUDO-CACHED",
+      "edition": "linux",
+      "category": "users",
+      "severity": "Review",
+      "title": "sudoers keeps sudo credentials cached"
+    },
+    {
+      "id": "LNX-SUDO-NOPASSWD",
+      "edition": "linux",
+      "category": "users",
+      "severity": "Review",
+      "title": "sudoers grants NOPASSWD"
+    },
+    {
+      "id": "LNX-SUID-ODD",
+      "edition": "linux",
+      "category": "suid",
+      "severity": "Review",
+      "title": "SUID binary outside standard paths"
+    },
+    {
+      "id": "LNX-SUID-ODD-GROUP",
+      "edition": "linux",
+      "category": "suid",
+      "severity": "Review",
+      "title": "Several SUID binaries outside standard paths"
+    },
+    {
+      "id": "LNX-SYSTEMD-TEMP",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "systemd unit starts a program from a temporary directory"
+    },
+    {
+      "id": "LNX-TEXT-CREDDUMP",
+      "edition": "linux",
+      "category": "process",
+      "severity": "High",
+      "title": "Credential dump or browser-password tool in a command line or shell history"
+    },
+    {
+      "id": "LNX-TEXT-URL-ENCODED",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "Command line or history line carries a URL written in hex or base64"
+    },
+    {
+      "id": "LNX-TEXT-URL-PUBLIC-IP",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "Command line or history line carries a URL to a bare public IP address"
+    },
+    {
+      "id": "LNX-USER-EMPTY-PASSWORD",
+      "edition": "linux",
+      "category": "users",
+      "severity": "High",
+      "title": "Account with an empty password"
+    },
+    {
+      "id": "LNX-USER-UID0",
+      "edition": "linux",
+      "category": "users",
+      "severity": "High",
+      "title": "Non-root account with UID 0"
+    },
+    {
+      "id": "LNX-XDG-AUTOSTART",
+      "edition": "linux",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "XDG autostart entry starts a risky command"
+    },
+    {
+      "id": "WIN-AIE-BOTH",
+      "edition": "windows",
+      "category": "privesc",
+      "severity": "High",
+      "title": "AlwaysInstallElevated is enabled in both HKLM and HKCU"
+    },
+    {
+      "id": "WIN-AIE-ONE-HIVE",
+      "edition": "windows",
+      "category": "privesc",
+      "severity": "Review",
+      "title": "AlwaysInstallElevated is set in only one hive"
+    },
+    {
+      "id": "WIN-APPCERT-DLLS",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "AppCertDlls registered (loads into CreateProcess callers)"
+    },
+    {
+      "id": "WIN-APPINIT-DLLS",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "AppInit_DLLs is set (DLL loaded into most user processes)"
+    },
+    {
+      "id": "WIN-AUTOSTART-RISKY-COMMAND",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "varies",
+      "title": "Autostart entry (Run key, scheduled task) whose command is risky"
+    },
+    {
+      "id": "WIN-AUTOSTART-UNUSUAL-LOCATION",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "Autostart entry starts a program from an unusual location"
+    },
+    {
+      "id": "WIN-BITS-NOTIFY",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "BITS job runs a program when it finishes"
+    },
+    {
+      "id": "WIN-COM-HIJACK",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "CLSID registered per-user and machine-wide (COM hijack)"
+    },
+    {
+      "id": "WIN-COM-HIJACK-GROUP",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "Several CLSIDs registered per-user and machine-wide point at one server"
+    },
+    {
+      "id": "WIN-DEFENDER-DETECTION",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "varies",
+      "title": "Microsoft Defender detected a threat"
+    },
+    {
+      "id": "WIN-DEFENDER-EXCLUSION",
+      "edition": "windows",
+      "category": "firewall",
+      "severity": "Review",
+      "title": "Microsoft Defender excludes a user-writable folder"
+    },
+    {
+      "id": "WIN-DEFENDER-RTP-OFF",
+      "edition": "windows",
+      "category": "firewall",
+      "severity": "Review",
+      "title": "Microsoft Defender real-time protection is switched off"
+    },
+    {
+      "id": "WIN-DRV-BLOCKLIST-OFF",
+      "edition": "windows",
+      "category": "drivers",
+      "severity": "Review",
+      "title": "Microsoft vulnerable driver blocklist is turned off"
+    },
+    {
+      "id": "WIN-DRV-FILE-MISSING",
+      "edition": "windows",
+      "category": "drivers",
+      "severity": "Review",
+      "title": "Running kernel driver whose file is not on disk"
+    },
+    {
+      "id": "WIN-DRV-NO-INTEGRITY",
+      "edition": "windows",
+      "category": "drivers",
+      "severity": "High",
+      "title": "Driver signature enforcement weakened: integrity checks are off"
+    },
+    {
+      "id": "WIN-DRV-TEST-SIGNING",
+      "edition": "windows",
+      "category": "drivers",
+      "severity": "High",
+      "title": "Driver signature enforcement weakened: test signing is on"
+    },
+    {
+      "id": "WIN-DRV-UNSIGNED",
+      "edition": "windows",
+      "category": "drivers",
+      "severity": "varies",
+      "title": "Kernel driver without a valid signature"
+    },
+    {
+      "id": "WIN-DRV-USER-PATH",
+      "edition": "windows",
+      "category": "drivers",
+      "severity": "varies",
+      "title": "Kernel driver loads from a user-writable or shared ProgramData folder"
+    },
+    {
+      "id": "WIN-EVT-4104-DOWNLOAD-RUN",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "Review",
+      "title": "PowerShell script block downloads and runs code (event 4104)"
+    },
+    {
+      "id": "WIN-EVT-ADMIN-GROUP-ADD",
+      "edition": "windows",
+      "category": "users",
+      "severity": "Review",
+      "title": "Account added to a privileged group (event 4728/4732/4756)"
+    },
+    {
+      "id": "WIN-EVT-LOG-CLEARED",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "High",
+      "title": "Event log cleared - event 104 present"
+    },
+    {
+      "id": "WIN-EVT-SECURITY-LOG-CLEARED",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "High",
+      "title": "Security log cleared - event 1102 present"
+    },
+    {
+      "id": "WIN-EVT-SERVICE-INSTALL",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "varies",
+      "title": "Unusual service installed (event 7045)"
+    },
+    {
+      "id": "WIN-FILE-TEMP-EXECUTABLES",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Executable files written to temp or AppData in the last 14 days"
+    },
+    {
+      "id": "WIN-FILE-UNSIGNED-USER",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Unsigned or untrusted binary in a user folder"
+    },
+    {
+      "id": "WIN-FILE-UNSIGNED-USER-MORE",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "More unsigned or untrusted binaries in user folders beyond the 10 listed"
+    },
+    {
+      "id": "WIN-IFEO-BLOCK",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "IFEO blocks programs from running"
+    },
+    {
+      "id": "WIN-IFEO-DEBUGGER",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "IFEO Debugger hijack"
+    },
+    {
+      "id": "WIN-IFEO-SILENT-EXIT",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "IFEO SilentProcessExit monitor armed"
+    },
+    {
+      "id": "WIN-IFEO-SILENT-EXIT-UNARMED",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "IFEO SilentProcessExit monitor configured but not armed"
+    },
+    {
+      "id": "WIN-IOC-MATCH",
+      "edition": "windows",
+      "category": "ioc",
+      "severity": "High",
+      "title": "IOC observed in collected evidence"
+    },
+    {
+      "id": "WIN-LSA-PACKAGE",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "varies",
+      "title": "LSA security package that is not a Windows one"
+    },
+    {
+      "id": "WIN-ML-PICKLE",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "High",
+      "title": "ML model file runs code when loaded (pickle)"
+    },
+    {
+      "id": "WIN-ML-TEMPLATE-INTERNALS",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "High",
+      "title": "ML model chat template reaches Python internals"
+    },
+    {
+      "id": "WIN-ML-TEMPLATE-TEXT",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "ML model chat template carries command or instruction text"
+    },
+    {
+      "id": "WIN-MOTW-DOWNLOADED",
+      "edition": "windows",
+      "category": "motw",
+      "severity": "Review",
+      "title": "Executable or container downloaded from the internet"
+    },
+    {
+      "id": "WIN-MOTW-MACRO",
+      "edition": "windows",
+      "category": "motw",
+      "severity": "Review",
+      "title": "Office document with a macro"
+    },
+    {
+      "id": "WIN-NET-HOSTS-CUSTOM",
+      "edition": "windows",
+      "category": "network",
+      "severity": "varies",
+      "title": "hosts file has custom entries"
+    },
+    {
+      "id": "WIN-NETSH-HELPER",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "netsh helper DLL in a user-writable location"
+    },
+    {
+      "id": "WIN-OBF-PATTERN",
+      "edition": "windows",
+      "category": "obfscan",
+      "severity": "Review",
+      "title": "Suspicious pattern in a script file"
+    },
+    {
+      "id": "WIN-OBF-PATTERN-GROUP",
+      "edition": "windows",
+      "category": "obfscan",
+      "severity": "Review",
+      "title": "Suspicious pattern in many copies of one file"
+    },
+    {
+      "id": "WIN-PROC-CMDLINE-PATTERN",
+      "edition": "windows",
+      "category": "process",
+      "severity": "Review",
+      "title": "Suspicious command-line pattern"
+    },
+    {
+      "id": "WIN-PROC-PARENT-CHILD",
+      "edition": "windows",
+      "category": "process",
+      "severity": "High",
+      "title": "Suspicious parent-child process pair"
+    },
+    {
+      "id": "WIN-PROTOCOL-HANDLER-DLL",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "Protocol served by a DLL in a user-writable location"
+    },
+    {
+      "id": "WIN-PS-PROFILE",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "PowerShell profile downloads or decodes code"
+    },
+    {
+      "id": "WIN-PSEXEC-SERVICE",
+      "edition": "windows",
+      "category": "lateral",
+      "severity": "High",
+      "title": "PsExec service binary present"
+    },
+    {
+      "id": "WIN-RDP-NO-NLA",
+      "edition": "windows",
+      "category": "lateral",
+      "severity": "Review",
+      "title": "Remote Desktop is enabled and does not require Network Level Authentication"
+    },
+    {
+      "id": "WIN-RMM-HISTORY",
+      "edition": "windows",
+      "category": "rmm",
+      "severity": "Review",
+      "title": "Remote access tool connection history present"
+    },
+    {
+      "id": "WIN-RMM-PRESENT",
+      "edition": "windows",
+      "category": "rmm",
+      "severity": "Review",
+      "title": "Remote access or RMM tool present"
+    },
+    {
+      "id": "WIN-RMM-USER-PATH",
+      "edition": "windows",
+      "category": "rmm",
+      "severity": "High",
+      "title": "RMM client running from a user-writable location"
+    },
+    {
+      "id": "WIN-RUNONCEEX",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "RunOnceEx entry runs at the next logon"
+    },
+    {
+      "id": "WIN-SESS-FAILED-LOGON-VOLUME",
+      "edition": "windows",
+      "category": "sessions",
+      "severity": "Review",
+      "title": "High volume of failed logons (4625)"
+    },
+    {
+      "id": "WIN-STARTUP-SCRIPT",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "Review",
+      "title": "Script in a Startup folder"
+    },
+    {
+      "id": "WIN-SVC-UNQUOTED-PATH",
+      "edition": "windows",
+      "category": "privesc",
+      "severity": "Review",
+      "title": "Unquoted service path"
+    },
+    {
+      "id": "WIN-SVC-UNUSUAL-PATH",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Service with an unusual binary path"
+    },
+    {
+      "id": "WIN-SVC-USER-WRITABLE",
+      "edition": "windows",
+      "category": "privesc",
+      "severity": "Review",
+      "title": "Service binary in a user-writable location"
+    },
+    {
+      "id": "WIN-TEXT-CREDDUMP",
+      "edition": "windows",
+      "category": "process",
+      "severity": "varies",
+      "title": "Credential dump or browser-password tool in a command line, history or event"
+    },
+    {
+      "id": "WIN-TEXT-OTHER",
+      "edition": "windows",
+      "category": "process",
+      "severity": "varies",
+      "title": "Other text indicator in a command line, history or event"
+    },
+    {
+      "id": "WIN-TEXT-STAGER",
+      "edition": "windows",
+      "category": "process",
+      "severity": "varies",
+      "title": "Encoded and compressed script run (base64, then Gzip or Deflate, then Invoke-Expression)"
+    },
+    {
+      "id": "WIN-TEXT-URL-ENCODED",
+      "edition": "windows",
+      "category": "process",
+      "severity": "varies",
+      "title": "URL written in hex or base64 in a command line, history or event"
+    },
+    {
+      "id": "WIN-TEXT-URL-PUBLIC-IP",
+      "edition": "windows",
+      "category": "process",
+      "severity": "varies",
+      "title": "URL to a bare public IP address in a command line, history or event"
+    },
+    {
+      "id": "WIN-UA-CRYPTNET-URL",
+      "edition": "windows",
+      "category": "useractivity",
+      "severity": "Review",
+      "title": "URL fetched through the crypto stack that is not revocation traffic"
+    },
+    {
+      "id": "WIN-UA-CRYPTNET-URL-MORE",
+      "edition": "windows",
+      "category": "useractivity",
+      "severity": "Review",
+      "title": "Many URLs fetched through the crypto stack are not revocation traffic"
+    },
+    {
+      "id": "WIN-UA-JUMPLIST-REMOTE",
+      "edition": "windows",
+      "category": "useractivity",
+      "severity": "Review",
+      "title": "Items opened over the network appear in the user's Jump Lists"
+    },
+    {
+      "id": "WIN-UA-MUICACHE-MISSING",
+      "edition": "windows",
+      "category": "useractivity",
+      "severity": "Review",
+      "title": "MUICache names a script or unusual executable that is no longer on disk"
+    },
+    {
+      "id": "WIN-UA-RUNMRU",
+      "edition": "windows",
+      "category": "useractivity",
+      "severity": "varies",
+      "title": "Command typed into the Run dialog"
+    },
+    {
+      "id": "WIN-UA-USERASSIST",
+      "edition": "windows",
+      "category": "useractivity",
+      "severity": "Review",
+      "title": "Script or unusual executable started from the shell by this user"
+    },
+    {
+      "id": "WIN-UAC-HANDLER-HIJACK",
+      "edition": "windows",
+      "category": "privesc",
+      "severity": "High",
+      "title": "File-type handler overridden in the user's hive (UAC bypass)"
+    },
+    {
+      "id": "WIN-USER-EXTRA-ADMINS",
+      "edition": "windows",
+      "category": "users",
+      "severity": "Review",
+      "title": "Local Administrators members besides the built-in account"
+    },
+    {
+      "id": "WIN-USER-NO-PASSWORD",
+      "edition": "windows",
+      "category": "users",
+      "severity": "varies",
+      "title": "Enabled local account with no password required"
+    },
+    {
+      "id": "WIN-WDIGEST",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "WDigest keeps logon passwords in memory (UseLogonCredential = 1)"
+    },
+    {
+      "id": "WIN-WINLOGON-HKCU",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "Winlogon value set in the user's own hive (HKCU)"
+    },
+    {
+      "id": "WIN-WINLOGON-SHELL",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "Winlogon Shell is non-default"
+    },
+    {
+      "id": "WIN-WINLOGON-USERINIT",
+      "edition": "windows",
+      "category": "persistence",
+      "severity": "High",
+      "title": "Winlogon Userinit is non-default"
+    },
+    {
+      "id": "WIN-WMI-CONSUMER",
+      "edition": "windows",
+      "category": "lateral",
+      "severity": "Review",
+      "title": "WMI event subscription consumer found"
+    }
+  ]
+}

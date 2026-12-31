@@ -396,6 +396,26 @@ run from a memory file, both found as High in a real run, and an XDG autostart e
 from `/tmp`, found as Review; a run without them raises none of the three. The Redis-header check
 is tested on files; a full run on a clean Linux VM, not root, raised no finding, as before.
 
+Re-run with 1.19.0 (ruleIds, CIM in place of the CDXML modules): the same 52 raised a finding, the
+same 4 reported only and the same 4 missed, with no error, and every finding carried a listed ruleId.
+
+## Precision gate (1.19.0)
+
+A rule is only as good as its silence on a machine nobody attacked. Since 1.19.0 every finding carries a `ruleId`, and `.github/scripts/check_precision.py` compares a run on a known-clean host with `tests/fixtures/precision-baseline.json`, rule by rule. Three things fail the build and name the rule:
+
+- a High finding that the host's baseline does not allow;
+- a ruleId that fires but is not in the host's baseline (a new or changed rule that is noisy on a clean machine);
+- a ruleId that fires more often than its recorded ceiling.
+
+Counts are per rule, so one rule that got noisier cannot hide behind another that got quieter while the total stays the same. A rule that fires less often passes: the gate measures noise, not coverage. The baseline holds only ruleIds, severities and counts, so a host can be recorded without putting a name, a path or a message in the repository.
+
+| Host | Run | Findings | High | Rules |
+|---|---|---|---|---|
+| Windows Sandbox, fresh image, no network | `-All`, Administrator | 4 | 0 | `WIN-EVT-ADMIN-GROUP-ADD` (3: the Sandbox account added to its groups at start), `WIN-USER-EXTRA-ADMINS` (1) |
+| Ubuntu desktop VM | `--all`, standard user | 0 | 0 | none |
+
+CI runs the gate on its own full runs (`ci-linux`, `ci-windows`). A runner without a recorded entry only prints its counts until it is recorded with `--record`, so the first CI run after this change supplies those two entries.
+
 ## False positives on hosts where nothing was planted (1.17.2)
 
 The same seven systems as in [Tested on](TESTED.md) without a stand-in, counted per rule. Every finding here was traced to something ordinary; none was a real intrusion. [What a clean machine shows](EXPECTED.md) says how to confirm and quiet each one.

@@ -3,7 +3,7 @@
 [English](OUTPUT.md) · [← README](../README.mn.md)
 
 <p align="center">
-  <img src="sample_summary.png" alt="Triage дүгнэлт (1.18.0, lab run)" width="780">
+  <img src="sample_summary.png" alt="Triage дүгнэлт (1.19.0, lab run)" width="780">
 </p>
 
 <p align="center">
@@ -30,6 +30,8 @@ Finding-ууд collector-уудаас өөрсдөөс нь гардаг: LOLBAS
 > **Чухал:** finding бол автомат pattern match — **review хийх сэжүүр, эцсийн дүгнэлт биш.** Хууль ёсны програм (updater, IT хэрэгсэл) байнга орж ирдэг; дүгнэлт гаргахаасаа өмнө сэжүүр бүрийг дэлгэрэнгүй тайлантай тулгаж баталгаажуул.
 
 `findings.json` дахь finding бүр `fingerprint` (16 hex тэмдэгт) болон `contentHash` агуулна. Fingerprint нь finding-ийн *юу болохыг* хэлнэ: module, artifact class, category, message (process ID эсвэл "12 files" гэх мэт тоо далдлагдана) болон нэрлэсэн замууд. Энэ нь scan хэзээ ажилласнаас хамаарахгүй тул нэг хост дээрх ижил finding scan бүрт ижил fingerprint-тэй байх бөгөөд `tatar-diff.py` үүгээр шинэ, хуучныг ялгана. `contentHash` нь severity, confidence, detail-ийг хамарна, тиймээс хэвээр үлдсэн ч улам дордсон finding *өөрчлөгдсөн* гэж харагдана. Одоо байгаа finding дээрх IOC feed таарц тэр finding-ийн fingerprint-ийг хэвээр үлдээж зөвхөн content hash-ийг өөрчилнө; evidence-д олдсон indicator нь indicator-ийг нэрлэсэн өөрийн finding болох тул indicator бүр өөрийн тогтвортой fingerprint-тэй.
+
+Schema 1.11-ээс эхлэн finding бүр `ruleId` талбартай: түүнийг гаргасан шалгалтын тогтвортой id. Жишээ нь `WIN-PROC-PARENT-CHILD`, `LNX-PROC-MEMFD`, `WIN-TEXT-STAGER`. Fingerprint нь нэг хост дээрх нэг finding-ийг тодорхойлдог бол ruleId нь шалгалтыг тодорхойлно. Иймд нэг шалгалтын гаргасан бүх finding message нь ямар ч үгээр бичигдсэн байсан, аль ч хост, аль ч хувилбарт ижил ruleId-тэй байна. Allowlist-ийн `rules`, `tatar-diff.py` болон нарийвчлалын gate нь message-ийн текст биш, энэ id-г ашиглана. Хоёр collector-ийн гаргаж болох бүх id [`schema/rules.json`](../schema/rules.json)-д edition, category, ердийн severity, богино тайлбартайгаа жагсаагдсан бөгөөд collector-ууд тэр жагсаалттай зөрвөл build унана. Нэг id-г өөр шалгалтад дахин ашиглахгүй: хасагдсан шалгалт id-гаа хамт авч явна.
 
 `summary.txt` нь **What could not be checked** хэсгээр төгснө; schema 1.10-аас `moduleStatus` бүрт `coverage` орно: `Collected`, `Partial`, `AccessDenied`, `NotAvailable`, `Skipped`, `Error`. `status` нь модуль дууссан эсэхийг, `coverage` нь цуглуулсан зүйл бүрэн дүр зураг мөн эсэхийг хэлнэ. Хоосон хэсэгт итгэхээсээ өмнө энэ хэсгийг унш: унасан (`Error`) эсвэл уншиж чадаагүй (`AccessDenied`) модуль нь хараад юм олоогүй модулийнхтай яг ижил хоосон гаралт өгдөг бөгөөд зөвхөн энэ хоёрыг ялгаж өгнө. Энэ үг нь тухайн модулийн `moduleLimitations` бичлэгүүдээс гаргаж авсан тул үнэний нэг эх сурвалжтай; танигдаагүй зүйл `Partial` болох бөгөөд энэ нь мөн хамрах хүрээ дутуу гэсэн үг.
 

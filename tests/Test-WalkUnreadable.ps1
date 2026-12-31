@@ -53,6 +53,12 @@ try {
     Check 'the readable folder is still walked' (@($r | Where-Object Name -eq 'a.ps1').Count -eq 1) (@($r).Count)
     Check 'the shut folder is counted as access denied' ($script:FilesWalkDenied -eq 1 -and $script:FilesWalkFailed -eq 0) ("denied={0} failed={1}" -f $script:FilesWalkDenied, $script:FilesWalkFailed)
     Check 'the shut folder is named as the example' ($script:FilesWalkUnreadableExample -eq $shut) $script:FilesWalkUnreadableExample
+    $more = @(2..4 | ForEach-Object { Join-Path $root ('shut' + $_) })
+    foreach ($m in $more) { New-Item -ItemType Directory -Path $m -Force | Out-Null; & icacls.exe $m /deny ("{0}:(RD)" -f $me) | Out-Null }
+    $r = Get-FilesFast -Path @($root) -Extension '.ps1'
+    $ex = @($script:FilesWalkUnreadableExample -split '; ')
+    Check 'four shut folders: all counted, three named' ($script:FilesWalkDenied -eq 4 -and $ex.Count -eq 3) ("denied={0} named={1}" -f $script:FilesWalkDenied, $ex.Count)
+    foreach ($m in $more) { & icacls.exe $m /remove:d $me | Out-Null }
     $r = Get-FilesFast -Path @($open) -Extension '.ps1'
     Check 'a later walk starts from zero' ($script:FilesWalkDenied -eq 0 -and -not $script:FilesWalkUnreadableExample) ("denied={0}" -f $script:FilesWalkDenied)
 } finally {

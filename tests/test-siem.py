@@ -87,5 +87,8 @@ out = os.path.join(d, "out.ndjson")
 r = run(p, "-o", out)
 check("-o writes a file and prints nothing", r.stdout == "" and len(open(out).read().splitlines()) == 3)
 check("a missing path is exit 1", run(os.path.join(d, "nope")).returncode == 1)
+p = scan("rid", [f("r" * 16, "TTR-F-001", ruleId="LNX-CRON-TEMP")])
+e = docs(run(p))[0]
+check("ruleId is rule.id and tatar.ruleId", e["rule"]["id"] == "LNX-CRON-TEMP" and e["tatar"]["ruleId"] == "LNX-CRON-TEMP", e.get("rule"))
 print("RESULT  passed: %d  failed: %d" % (ok, bad))
 sys.exit(1 if bad else 0)

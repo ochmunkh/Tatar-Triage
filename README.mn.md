@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.18.1-blue" alt="v1.18.1">
+  <img src="https://img.shields.io/badge/version-1.19.0-blue" alt="v1.19.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -58,7 +58,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Анхны triage
 
-Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хамгийн хүчтэйгээсээ эхлэн жагсагдана. Тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтай. Төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.mn.md](docs/VALIDATION.mn.md)-ийн Windows Sandbox lab дээрх 1.18.0-ийн бодит run, тэнд stand-in-уудыг зориуд суулгасан. Хэрэгслийн гаралт (summary, тайлан, viewer) англи хэлээр байдаг тул зураг ч англиар байна:
+Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хамгийн хүчтэйгээсээ эхлэн жагсагдана. Тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтай. Төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.mn.md](docs/VALIDATION.mn.md)-ийн Windows Sandbox lab дээрх 1.19.0-ийн бодит run, тэнд stand-in-уудыг зориуд суулгасан. Хэрэгслийн гаралт (summary, тайлан, viewer) англи хэлээр байдаг тул зураг ч англиар байна:
 
 <p align="center">
   <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">
@@ -72,7 +72,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Юу өгдөг вэ
 
-- **Windows 33 / Linux 18 модуль**, RFC 3227 volatility-ийн дарааллаар, нэг output contract (`schemaVersion 1.10`)-той. Summary нь анхаарах зүйлсийг эхэнд, цэвэр машинд ихэвчлэн гардаг зүйлсийг тусдаа бүлэгт (нуухгүй, хадгална), цагтай finding-уудыг UTC дарааллаар харуулж, юуг шалгаж чадаагүй, яагаад гэдгээр төгсдөг тул хоосон хэсгийг цэвэр хост гэж андуурахгүй ([Гаралт](docs/OUTPUT.mn.md)).
+- **Windows 33 / Linux 18 модуль**, RFC 3227 volatility-ийн дарааллаар, нэг output contract (`schemaVersion 1.11`)-той. Summary нь анхаарах зүйлсийг эхэнд, цэвэр машинд ихэвчлэн гардаг зүйлсийг тусдаа бүлэгт (нуухгүй, хадгална), цагтай finding-уудыг UTC дарааллаар харуулж, юуг шалгаж чадаагүй, яагаад гэдгээр төгсдөг тул хоосон хэсгийг цэвэр хост гэж андуурахгүй ([Гаралт](docs/OUTPUT.mn.md)).
 - **Цаг биш, минут.** Туршсан Linux систем дээр бүтэн ажиллуулалт 10 секундээс 1 минут, Windows дээр 25 секундээс 3.5 минут үргэлжилсэн, хамгийн удаан нь том төслийн хавтастай хөгжүүлэгчийн машин; `-Quick` хэдхэн секунд ([туршсан орчин](docs/TESTED.mn.md)).
 - **Read-only-first.** Хүнд, эсвэл хост дээр өөрчлөлт хийж болзошгүй үйлдлүүд (memory dump, hive save, бүтэн EVTX) анхдагчаар унтраалттай. Нууц үг задлахгүй, тайлахгүй.
 - **Энгийн хэрэглэгч, offline, AV-ийг тойрохгүй.** Сүлжээний дуудлага, обфускаци, AV/AMSI bypass үгүй, тус бүрийг CI gate шалгадаг. EDR-д мэдрэгдэж болох үйлдлүүд (`-CollectHives`, `-ExportEvtx`, `-MemoryDump`) таныг асуугаагүй цагт унтраалттай. Gate нь script юу хийдгийг баталдаг; аюулгүй байдлын бүтээгдэхүүн бүр үүнийг хэрхэн үнэлэхийг баталдаггүй. [Ажиллаж буй хост дээр юу хийдэг, юу хийдэггүй](docs/AV-SAFETY.md#монгол).
@@ -100,12 +100,13 @@ Tatar Triage нь бүрэн цуглуулагч эсвэл олон хосты
 
 | Хэмжилт | Үр дүн |
 |---|---|
-| Commit бүрт автомат тест | 90 тест script. Windows contract 238, Linux contract 50; аюулгүй байдлын тест 66 (Linux) ба 53 (Windows); бүгд амжилттай |
-| Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9-өөс 1.18.0 хүртэлх хувилбар дээр 60 хүртэл stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга |
+| Commit бүрт автомат тест | 91 тест script. Windows contract 243, Linux contract 50; аюулгүй байдлын тест 66 (Linux) ба 53 (Windows); бүгд амжилттай |
+| Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9-өөс 1.19.0 хүртэлх хувилбар дээр 60 хүртэл stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга |
 | Atomic Red Team, Windows, 60 тест (1.17.0) | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест (1.17.0) | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |
 | Нийтэд нээлттэй халдлагын event log, EVTX-ATTACK-SAMPLES (1.17.9) | 278 файл: 192 нь Sysmon, Tatar уншдаггүй; уншдаг 86-аас 28 нь finding гаргасан. Олдсон 2 цоорхой (зөвхөн `cmd.exe`-тэй service, script block-ийг текст тэмдгээр шалгаагүй) засагдсан |
 | Юу ч суулгаагүй хост (1.17.2) | 7 систем: High finding байхгүй, 17 Review, тус бүр ердийн зүйл ([цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md)) |
+| Цэвэр хост дээрх нарийвчлалын gate (1.19.0) | Finding бүр `ruleId`-тэй; цэвэр Windows Sandbox дээрх run 2 дүрмээс 4 finding гаргаж, High гаргаагүй, цэвэр Ubuntu VM нэгийг ч гаргаагүй. Дүрэм High гаргах, бүртгэлгүйгээр ажиллах эсвэл босгоосоо олон удаа ажиллахад CI унана ([Баталгаажуулалт](docs/VALIDATION.mn.md#нарийвчлалын-gate-1190)) |
 | Бодит систем | 11: Windows 11, Windows Server 2019, Windows хөгжүүлэгчийн машин; Ubuntu, Debian, Kali, Rocky, CentOS, openSUSE, Artix, Manjaro ([туршсан орчин](docs/TESTED.mn.md)); 10 хуурамч дохио эсвэл цоорхой олдож, бүгд 1.17.4-т засагдсан |
 
 ## Шинжилгээний хэрэгслүүд

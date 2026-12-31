@@ -24,8 +24,12 @@ type walk_unreadable_msg >/dev/null 2>&1; check "walk_unreadable_msg lifted from
 m="$(walk_unreadable_msg "w" "$T/none.err")"; r=1; [ -z "$m" ] && r=0; check "no error: no message" $r
 printf "find: '/home/other': Permission denied\nfind: '/home/x/.cache/y': Permission denied\n" > "$T/d.err"
 m="$(walk_unreadable_msg "the walk of X" "$T/d.err")"
-case "$m" in "the walk of X: 2 folder(s) could not be read (2 access denied), so files in them were not checked; first: /home/other") r=0;; *) r=1;; esac
-check "access denied: count, reason and first folder named" $r
+case "$m" in "the walk of X: 2 folder(s) could not be read (2 access denied), so files in them were not checked; first: /home/other; /home/x/.cache/y") r=0;; *) r=1;; esac
+check "access denied: count, reason and the first folders named" $r
+printf "find: '/1': Permission denied\nfind: '/2': Permission denied\nfind: '/3': Permission denied\nfind: '/4': Permission denied\n" > "$T/four.err"
+m="$(walk_unreadable_msg "w" "$T/four.err")"
+case "$m" in *"4 folder(s)"*"; first: /1; /2; /3") r=0;; *) r=1;; esac
+check "at most three folders are named" $r
 printf "find: '/a': Permission denied\nfind: '/b': Input/output error\nfind: '/c': No such file or directory\n" > "$T/m.err"
 m="$(walk_unreadable_msg "w" "$T/m.err")"
 case "$m" in *"2 folder(s) could not be read (1 access denied, 1 other error)"*) r=0;; *) r=1;; esac

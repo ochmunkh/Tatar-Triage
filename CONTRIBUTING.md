@@ -108,7 +108,20 @@ buy an exemption.
 
 Specifically never: `netsh wlan show profile key=clear` or anything else that
 extracts a secret; touching lsass; `Invoke-Expression` or encoded commands;
-downloading anything; an unbounded filesystem walk.
+downloading anything; an unbounded filesystem walk; a CDXML cmdlet such as
+`Get-NetTCPConnection` or `Get-Volume` (read the class with `Get-CimInstance`
+instead, AV-10).
+
+### Adding a finding
+
+Every finding names the check that raised it with a `ruleId`: `-RuleId 'WIN-AREA-NAME'`
+on `Add-Finding`, `RULE_ID=LNX-AREA-NAME add_finding ...` in the shell edition. Reuse
+an id only for the same check; a new check gets a new id, listed in
+`schema/rules.json` with its edition, category, usual severity and a short title.
+`check_rule_ids.py` fails the build when the code and the list disagree. A new
+rule that fires on a clean host also fails the precision gate
+(`check_precision.py`) until its count is recorded in
+`tests/fixtures/precision-baseline.json` on purpose.
 
 ## Ways to contribute
 
@@ -186,7 +199,16 @@ schema · chain of custody (hash/timestamp хадгална).
 **Шинэ модуль нэмэх:** дөрвийг урьдчилж зарлана — хугацаа (секунд), admin
 шаардах эсэх (шаардахгүй нь анхдагч), гаралтын хэмжээ (мета, түүхий өгөгдөл
 биш), AV-ийн эрсдэл. Аль нэгэнд унавал default-д орохгүй, унтраалттай switch-ийн
-ард. Ямар ч артефакт энэ хаалтыг давах эрх олж авахгүй.
+ард. Ямар ч артефакт энэ хаалтыг давах эрх олж авахгүй. `Get-NetTCPConnection`,
+`Get-Volume` зэрэг CDXML командыг ашиглахгүй, классыг `Get-CimInstance`-аар уншина (AV-10).
+
+**Шинэ finding нэмэх:** finding бүр түүнийг гаргасан шалгалтыг `ruleId`-аар нэрлэнэ:
+`Add-Finding`-д `-RuleId 'WIN-AREA-NAME'`, shell хувилбарт `RULE_ID=LNX-AREA-NAME add_finding ...`.
+Нэг id-г зөвхөн ижил шалгалтад дахин ашиглана. Шинэ шалгалт шинэ id авч,
+`schema/rules.json`-д edition, category, ердийн severity, богино тайлбартайгаа бүртгэгдэнэ.
+Код болон жагсаалт зөрвөл `check_rule_ids.py` build-ийг унагана. Цэвэр хост дээр ажилладаг
+шинэ дүрэм нь тоог нь `tests/fixtures/precision-baseline.json`-д санаатайгаар бүртгэх хүртэл
+нарийвчлалын gate-д (`check_precision.py`) унана.
 
 **Цуглуулсан байт бол өгөгдөл, бүтэц биш (12-р зарчим):** Linux-ийн findings
 pipeline нь хавтгай бичлэг — багана хооронд `0x1F`, массив баганын элемент

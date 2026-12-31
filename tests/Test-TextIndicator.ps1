@@ -30,7 +30,7 @@ function Get-Block { param([string]$Start, [char]$Open, [char]$Close)
     while ($i -lt $src.Length) { if ($src[$i] -eq $Open) { $d++ } elseif ($src[$i] -eq $Close) { $d--; if ($d -eq 0) { break } }; $i++ }
     $src.Substring($st, $i - $st + 1) }
 Invoke-Expression (Get-Block '$script:CredDumpRules = @(' '(' ')')
-foreach ($fn in 'function Test-PublicAddress', 'function Get-TextIndicator', 'function Format-TextIndicatorMessage', 'function Get-Technique', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
+foreach ($fn in 'function Test-PublicAddress', 'function Get-TextIndicator', 'function Get-TextRuleId', 'function Format-TextIndicatorMessage', 'function Get-Technique', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
 Write-Host ("Lifted the rule table, Test-PublicAddress, Get-TextIndicator, Format-TextIndicatorMessage, Get-Technique and Get-OfficeMacroMarker from {0}" -f (Split-Path $Collector -Leaf))
 Write-Host ''
 function Check { param([string]$L, [bool]$Ok, [string]$D = '')
@@ -70,6 +70,14 @@ Check 'OOXML without vbaProject.bin carries none'      ((Get-OfficeMacroMarker $
 Check 'OLE with the UTF-16 _VBA_PROJECT stream name'    ((Get-OfficeMacroMarker $oleWith) -eq '_VBA_PROJECT')
 Check 'the ASCII text _VBA_PROJECT is not a stream name' ((Get-OfficeMacroMarker $oleAscii) -eq '')
 Check 'an empty file carries none'                     ((Get-OfficeMacroMarker ([byte[]]@())) -eq '')
+
+# ruleId: one stable id per indicator kind, whatever the source the text came from
+Check 'credential dump -> WIN-TEXT-CREDDUMP'          ((Get-TextRuleId ([pscustomobject]@{ Kind = 'credential dump' })) -eq 'WIN-TEXT-CREDDUMP')
+Check 'compressed script -> WIN-TEXT-STAGER'          ((Get-TextRuleId ([pscustomobject]@{ Kind = 'compressed script' })) -eq 'WIN-TEXT-STAGER')
+Check 'hex URL -> WIN-TEXT-URL-ENCODED' ((Get-TextRuleId ([pscustomobject]@{ Kind = 'URL written in hex' })) -eq 'WIN-TEXT-URL-ENCODED')
+Check 'base64 URL -> WIN-TEXT-URL-ENCODED' ((Get-TextRuleId ([pscustomobject]@{ Kind = 'URL written in base64' })) -eq 'WIN-TEXT-URL-ENCODED')
+Check 'bare public IP URL -> WIN-TEXT-URL-PUBLIC-IP' ((Get-TextRuleId ([pscustomobject]@{ Kind = 'bare public IP' })) -eq 'WIN-TEXT-URL-PUBLIC-IP')
+Check 'an unknown kind -> WIN-TEXT-OTHER'              ((Get-TextRuleId ([pscustomobject]@{ Kind = 'new kind' })) -eq 'WIN-TEXT-OTHER')
 
 Write-Host ''
 Write-Host ("text indicators: {0} passed, {1} failed" -f $pass, $fail)

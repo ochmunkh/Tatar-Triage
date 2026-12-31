@@ -9,7 +9,7 @@ good={"tool":"TATAR Triage Toolkit","version":"1.7.0","schemaVersion":"1.7","pla
  "moduleStatus":[{"module":"network","status":"ok","seconds":1,"errors":0},{"module":"process","status":"failed","seconds":2,"errors":1}],
  "moduleLimitations":[{"module":"process","limitation":"not root"}],"activeFindingsCount":2,"suppressedCount":1,"findingsCount":3,
  "findings":[
- {"id":"TTR-F-001","severity":"High","category":"process","message":"p running from deleted file","detail":"pid 1","confidence":0.7,"confidenceReason":"r","recommendation":"hash it first","suppressed":False,"module":"process","artifactClass":"deleted-binary","technique":["T1059.001","javascript:alert(1)","T1036"],"paths":["/tmp/x"],"iocMatch":False},
+ {"id":"TTR-F-001","severity":"High","category":"process","message":"p running from deleted file","detail":"pid 1","confidence":0.7,"confidenceReason":"r","recommendation":"hash it first","ruleId":"LNX-PROC-DELETED","suppressed":False,"module":"process","artifactClass":"deleted-binary","technique":["T1059.001","javascript:alert(1)","T1036"],"paths":["/tmp/x"],"iocMatch":False},
  {"id":"TTR-F-002","severity":"Review","category":"network","message":"hosts has 1","confidence":0.4,"suppressed":False,"module":"network","artifactClass":"hosts-file","technique":[],"paths":[]},
  {"id":"TTR-F-003","severity":"Review","category":"network","message":"sup","confidence":0.4,"suppressed":True,"suppressReason":"allowlist","module":"network","artifactClass":"hosts-file"}]}
 hostile={"host":"<img src=x onerror=window.__pwn=1>","findings":[
@@ -115,6 +115,8 @@ with sync_playwright() as p:
     pg.locator('button.kpi.k-hi').click(); pg.wait_for_timeout(200)
     check('High card filters the list',pg.input_value('#fsev')=='High' and pg.locator('details.f').count()==1,pg.locator('details.f').count())
     pg.select_option('#fsev','')
+    check('the ruleId is shown','Rule: LNX-PROC-DELETED' in pg.text_content('body'))
+    pg.fill('#q','LNX-PROC-DELETED'); check('search covers the ruleId',pg.locator('details.f').count()==1,pg.locator('details.f').count()); pg.fill('#q','')
     pg.fill('#q','hash it first'); check('search covers the recommendation',pg.locator('details.f').count()==1,pg.locator('details.f').count()); pg.fill('#q','')
     # an earlier scan of the old schema (no fingerprints) is compared without breaking the page
     pg.set_input_files('#base',pg_good); pg.wait_for_selector('#diff:not(.hidden)')

@@ -73,7 +73,7 @@ function Assert-Contract {
     Check "$Label : summary.json parses"            ($null -ne $S)
     if ($null -eq $S) { return }
 
-    Check "$Label : schemaVersion is 1.10"          ($S.schemaVersion -eq '1.10') "got '$($S.schemaVersion)'"
+    Check "$Label : schemaVersion is 1.11"          ($S.schemaVersion -eq '1.11') "got '$($S.schemaVersion)'"
     # moduleStatus: one well-formed entry for every module that was asked for.
     $msNames = @($S.moduleStatus | ForEach-Object { [string]$_.module })
     $missingMs = @($S.modulesRun | Where-Object { $msNames -notcontains [string]$_ })
@@ -151,6 +151,11 @@ function Assert-Contract {
     Check "$Label : v2 fields on every finding"     ($missing.Count -eq 0) ($missing -join ',')
     $badRel = @($f | Where-Object { $_.PSObject.Properties.Name -notcontains 'relatedIds' -or @($_.relatedIds | Where-Object { $ids -notcontains $_ }).Count -gt 0 } | ForEach-Object { $_.id })
     Check "$Label : relatedIds on every finding name findings in this document" ($badRel.Count -eq 0) ($badRel -join ',')
+    # ruleId: the stable id of the check, listed in schema/rules.json for this edition.
+    $listed = @()
+    try { $listed = @((Get-Content (Join-Path (Split-Path $Schema -Parent) 'rules.json') -Raw | ConvertFrom-Json).rules | Where-Object { $_.edition -eq 'windows' } | ForEach-Object { $_.id }) } catch { }
+    $badRid = @($f | Where-Object { $listed -notcontains $_.ruleId } | ForEach-Object { "$($_.id):$($_.ruleId)" })
+    Check "$Label : every finding carries a ruleId listed for this edition" ($badRid.Count -eq 0) ($badRid -join ',')
 
     $badSev = @($f | Where-Object { $_.severity -notin 'High','Review' })
     Check "$Label : severity is High or Review"     ($badSev.Count -eq 0) (($badSev | ForEach-Object { $_.severity }) -join ',')

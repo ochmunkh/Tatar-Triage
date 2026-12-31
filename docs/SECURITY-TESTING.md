@@ -30,13 +30,13 @@ for a local collector are listed, and each is matched to a concrete test.
 
 A test that cannot run is reported as `SKIP`, never as `PASS`.
 
-## Result at v1.18 (local runs before the v1.18.0 release; the CI runner repeats them on every push)
+## Result at v1.19 (local runs before the v1.19.0 release; the CI runner repeats them on every push)
 
 | Suite | Result |
 |---|---|
 | `tests/test-security.sh` (Linux) | 66 passed, 0 failed |
 | `tests/Test-Security.ps1` (Windows) | 53 passed, 0 failed, 1 skipped with `-Quick` on a standard-user desktop; the CI runner runs it elevated, so the unprivileged checks skip there |
-| Functional suites | Windows contract 238/238, Linux contract 50/50, IOC boundary 32/32, public addresses 40/40 (Linux) and 42/42 (Windows), text indicators 28/28 (Linux) and 62/62 (Windows), all unit suites green |
+| Functional suites | Windows contract 243/243, Linux contract 50/50, IOC boundary 32/32, public addresses 40/40 (Linux) and 42/42 (Windows), text indicators 28/28 (Linux) and 68/68 (Windows), precision gate 13/13, all unit suites green |
 
 The heading names the current major.minor. `check_release_integrity.py` fails the build when it does not, so these numbers are re-recorded for every release line.
 ## Requirement to test map
@@ -72,7 +72,7 @@ about web applications the answer says so instead of claiming a test.
 | A03 Software Supply Chain Failures | No third-party dependencies; actions pinned to commit SHAs; Dependabot; least-privilege token; `SHA256SUMS.txt` and build-provenance attestation on each release. No software bill of materials is generated | RI-06, RI-09, release workflow |
 | A04 Cryptographic Failures | Hashes are SHA-256 only (MD5 and SHA-1 are not used or compared); nothing is sent, so there is no transport to protect. The tool does not encrypt the evidence folder; the examiner must (see README, Legal) | `docs/AV-SAFETY.md`, `docs/ARCHITECTURE.md` |
 | A05 Injection | Arguments, output paths, feed files and host-supplied text are data, never code; terminal escapes and bidi controls are neutralised before they reach a report | S1-S5 / W1-W4 |
-| A06 Insecure Design | Read-only by design; numbered claims AV-01 to AV-09 each have a check that fails the build; time and memory budgets | AV-SAFETY gate, S3, N1, N2 / W3 |
+| A06 Insecure Design | Read-only by design; numbered claims AV-01 to AV-10 each have a check that fails the build; time and memory budgets | AV-SAFETY gate, S3, N1, N2 / W3 |
 | A07 Authentication Failures | Not applicable: no login, session or stored credential. No password material is read (AV-02). No secret scanning is run on the repository | AV-02 |
 | A08 Software or Data Integrity Failures | Tampering with evidence or the manifest is detected and the script that ran is recorded by hash; there is no auto-update; release assets are hashed and attested, and from 1.17.11 carry their provenance bundle | S9 / W7, release workflow |
 | A09 Security Logging & Alerting Failures | The collector is not a monitor and raises no alerts. It records `tatar.log` and the chain of custody, and keeps host-supplied text from injecting into them. The evidence it gathers is sensitive by purpose | S1-S5 / W1-W4, README (Legal) |
@@ -198,7 +198,7 @@ The OWASP Top 10:2025 item names and background were compared with the text on o
 | Source | Control | What in this repository answers it |
 |---|---|---|
 | ISO/IEC 27001:2022 Annex A | 8.25 secure development life cycle, 8.28 secure coding | PSScriptAnalyzer and ShellCheck in CI, fuzz tests, review of every change through CI |
-| | 8.26 application security requirements | The numbered claims in `docs/AV-SAFETY.md` (AV-01 to AV-09), each with a check that fails the build |
+| | 8.26 application security requirements | The numbered claims in `docs/AV-SAFETY.md` (AV-01 to AV-10), each with a check that fails the build |
 | | 8.29 security testing in development | `tests/test-security.sh`, `tests/Test-Security.ps1`, the hostile-feed tests |
 | | 8.31 separation of environments | Detection tests that change a host run only with `TATAR_LAB=disposable` |
 | | 8.32 change management | CHANGELOG, RI-01, protected `main` |
@@ -217,7 +217,7 @@ The OWASP Top 10:2025 item names and background were compared with the text on o
 | CIS Controls v8.1 (cited by number and title only) | 1.1 asset inventory, 2.1 software inventory | The collectors record installed software, processes and network state as evidence; the repository does not keep an inventory |
 | | 8.4 standardize time synchronization | `chain_of_custody.txt` records the time zone and says the host clock was not verified; the tool neither synchronises nor checks the clock |
 | | 8.2 collect audit logs, 8.8 command-line audit logs | Event logs are collected as evidence (exported only with `-ExportEvtx`); the tool does not configure logging |
-| | 10.1 anti-malware | The tool is built to run beside anti-malware without tripping it (AV-01 to AV-09); it is not one |
+| | 10.1 anti-malware | The tool is built to run beside anti-malware without tripping it (AV-01 to AV-10); it is not one |
 | | 17 incident response management | The tool supplies evidence for incident handling; roles, reporting and exercises belong to the organisation |
 | RFC 3227 | Guidelines for evidence collection: order of volatility, do not alter the system | Modules run in order of volatility; collection is read-only (S8, W8) |
 | NIST SP 800-61 Rev. 3 | Incident response: detection and analysis of a suspected incident | The tool supplies first evidence and findings to analyse; the response process, roles and decisions belong to the organisation |

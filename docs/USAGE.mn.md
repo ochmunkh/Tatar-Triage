@@ -45,7 +45,7 @@ sudo ./tatar-linux.sh --all --dry-run   # төлөвлөгөө харах (юу 
 | `-MemoryDump` | `tools\winpmem.exe`-ээр санах ойн raw image авна (EDR сэрэмжлүүлэх боломжтой) |
 | `-Silent` / `-Quiet` | Консолын **бүх** гаралтыг дарна (banner, явц, төлөв). Файлууд — `tatar.log` ч мөн — хэвээр бичигдэнэ. WinRM / хуваарийн дагуу / автомат run-д зориулав |
 | `-DryRun` / `-Preview` | Тодорхойлсон гаралтын хавтас, модулиудыг ажиллах дарааллаар нь, аль gated үйлдэл асаалттайг, allowlist / IOC feed уншигдаж байгаа эсэхийг хэвлээд `0`-ээр гарна — **юу ч үүсгэхгүй, юу ч бичихгүй** |
-| `-Allowlist <json>` | Мэдэгдэж байгаа цэвэр finding-ийг зам, Authenticode нийтлэгч, эсвэл SHA-256-аар нууна. Suppressed finding аудитад үлдэнэ, устдаггүй |
+| `-Allowlist <json>` | Мэдэгдэж байгаа цэвэр finding-ийг зам, Authenticode нийтлэгч, SHA-256, эсвэл ruleId-аар (`rules[]`, шалгалтыг бүхэлд нь; `schema/rules.json`-ийг үз) нууна. Suppressed finding аудитад үлдэнэ, устдаггүй |
 | `-IOCFile <json>` | Finding болон цуглуулсан нотолгоог офлайн IOC feed-тэй тулгана (hashes = зөвхөн SHA-256, ips, domains, filenames). Таарвал allowlist-ийг **давж**, High зэрэглэл болгож өсгөнө |
 | `-FailOn High` / `--fail-on high` | Идэвхтэй (suppress хийгээгүй) High finding гарвал `3`-аар гарна; exit code-оор салаалдаг RMM / SOAR дуудагчид зориулав. Үүнгүйгээр доорх кодууд өөрчлөгдөхгүй |
 | `-NormalPriority` / `--normal-priority` | CPU-ийн (Linux дээр дискний ч) priority-г хэвийнээр нь үлдээнэ. Анхдагчаар цуглуулагч production хостын нөөцийг булаахгүйн тулд зөвхөн өөрийнхөө priority-г бууруулдаг; өөр юунд ч хүрэхгүй |

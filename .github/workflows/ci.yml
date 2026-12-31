@@ -66,6 +66,14 @@ jobs:
           fi
           echo "OK: every produced file is described in the artifact dictionary"
 
+      # A CI runner is a host nobody attacked, so what the full run above
+      # raised there is noise. check_precision.py compares it rule by rule with
+      # tests/fixtures/precision-baseline.json: a High, a rule the baseline does
+      # not list, or a rule over its ceiling fails and is named. Until this
+      # runner has a recorded entry it only prints the counts (--allow-unrecorded).
+      - name: Precision gate (clean runner, per ruleId)
+        run: python3 .github/scripts/check_precision.py --host ci-linux --allow-unrecorded /tmp/tt
+
       - name: Allowlist + IOC run (v1.2 engines) + schema validation
         run: |
           rc=0
@@ -221,7 +229,7 @@ jobs:
           bash tests/test-identity.sh
           bash tests/test-recommendation.sh
 
-      - name: Analysis tools (diff, timeline, aggregate, review, siem, navigator, loldrivers)
+      - name: Analysis tools (diff, timeline, aggregate, review, siem, navigator, loldrivers, precision gate)
         run: |
           python3 tests/test-diff.py
           python3 tests/test-timeline.py
@@ -230,6 +238,7 @@ jobs:
           python3 tests/test-siem.py
           python3 tests/test-navigator.py
           python3 tests/test-loldrivers.py
+          python3 tests/test-precision.py
 
       - name: Fuzz tests
         run: python3 tests/fuzz.py --iterations 1500 --feed-iterations 40
@@ -307,6 +316,18 @@ jobs:
             exit 1
           }
           'OK: every produced file is described in the artifact dictionary'
+
+      # The full run on a clean runner is the Windows half of the precision
+      # gate (see the Linux job): what it raises is noise, compared rule by rule
+      # with tests/fixtures/precision-baseline.json.
+      - name: Full run + precision gate (clean runner, per ruleId)
+        shell: pwsh
+        run: |
+          pwsh -File ./Tatar.ps1 -All -Silent -OutputPath "$env:TEMP\ttall"
+          "Collector exit code: $LASTEXITCODE"
+          if ($LASTEXITCODE -notin 0, 2) { throw "unexpected collector exit code $LASTEXITCODE" }
+          python .github/scripts/check_precision.py --host ci-windows --allow-unrecorded "$env:TEMP\ttall"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Allowlist + IOC run (allowlist / IOC engines)
         shell: pwsh
@@ -801,7 +822,7 @@ jobs:
       - name: Both editions are held to the same contract
         run: python3 .github/scripts/check_contract_parity.py .
 
-      # TATAR is run on live production endpoints on the strength of nine
+      # TATAR is run on live production endpoints on the strength of ten
       # claims in docs/AV-SAFETY.md -- no egress, no credential dumping, no
       # AMSI tampering, nothing EDR-sensitive on by default. Those are easy
       # promises to make in a document and easy to break in a commit; one
@@ -811,6 +832,13 @@ jobs:
       # undocumented check and an unenforced claim both fail here.
       - name: The AV-safety claims still hold
         run: python3 .github/scripts/check_av_safety.py .
+
+      # Every finding carries a ruleId that allowlists, diffs and the precision
+      # gate key on. An Add-Finding call without one, or an id the collectors
+      # emit that schema/rules.json does not list (or the reverse), fails here
+      # instead of reaching a release.
+      - name: Every finding has a listed ruleId
+        run: python3 .github/scripts/check_rule_ids.py .
 
       # tools/viewer.html is the one file that renders text taken from an
       # evidence folder. Its Content-Security-Policy hashes, the absence of any

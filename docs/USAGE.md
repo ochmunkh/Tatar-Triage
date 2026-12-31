@@ -69,7 +69,7 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 | `-MemoryDump` | Raw memory image via `tools\winpmem.exe` (may trigger EDR) |
 | `-Silent` / `-Quiet` | Suppress **all** console output (banner, progress, status). Files, including `tatar.log`, are still written. For WinRM / scheduled / automated runs |
 | `-DryRun` / `-Preview` | Print the resolved output directory, the module list in run order, which gated operations are armed and whether the allowlist / IOC feeds can be read — then exit `0` **without creating or writing anything** |
-| `-Allowlist <json>` | Suppress known-good findings by path glob, Authenticode publisher, or SHA-256. Suppressed findings are kept for audit, not deleted |
+| `-Allowlist <json>` | Suppress known-good findings by path glob, Authenticode publisher, SHA-256, or ruleId (`rules[]`, the whole check; see `schema/rules.json`). Suppressed findings are kept for audit, not deleted |
 | `-IOCFile <json>` | Match findings & collected evidence against an offline IOC feed (hashes = SHA-256 only, ips, domains, filenames). A hit **overrides** the allowlist and escalates to High |
 | `-FailOn High` / `--fail-on high` | Exit `3` when an active (not suppressed) High finding was raised, for an RMM / SOAR caller that branches on the exit code. Without it the codes below are unchanged |
 | `-NormalPriority` / `--normal-priority` | Keep normal CPU (and on Linux disk) priority. By default the collector lowers its own priority so a production host is not starved; nothing else is touched |

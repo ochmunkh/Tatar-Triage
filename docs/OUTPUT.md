@@ -3,7 +3,7 @@
 [Монгол](OUTPUT.mn.md) · [← README](../README.md)
 
 <p align="center">
-  <img src="sample_summary.png" alt="Triage summary (1.18.0, lab run)" width="780">
+  <img src="sample_summary.png" alt="Triage summary (1.19.0, lab run)" width="780">
 </p>
 
 <p align="center">
@@ -30,6 +30,8 @@ Findings come from the collectors themselves: LOLBAS-style command lines, obfusc
 > **Important:** findings are automated pattern matches — **leads for review, not verdicts**. Legitimate software (updaters, IT tooling) regularly appears; validate each lead against the full report before drawing conclusions.
 
 Each finding in `findings.json` also carries a `fingerprint` (16 hex characters) and a `contentHash`. The fingerprint says what the finding *is*: its module, artifact class, category, its message (a process ID or a count such as "12 files" is masked) and the paths it names. It does not depend on when the scan ran, so the same finding on the same host has the same fingerprint in every scan, and `tatar-diff.py` uses it to tell new from old. The `contentHash` covers severity, confidence and detail, so a finding that stays but gets worse shows as *changed*. An IOC feed hit on an existing finding keeps that finding's fingerprint and only changes its content hash; an indicator found in the evidence becomes a finding of its own whose message names the indicator, so each indicator has its own stable fingerprint.
+
+Since schema 1.11 every finding also carries `ruleId`, the stable id of the check that raised it: `WIN-PROC-PARENT-CHILD`, `LNX-PROC-MEMFD`, `WIN-TEXT-STAGER`. The fingerprint identifies one finding on one host; the ruleId identifies the check, so every finding a check raises shares it, on every host and in every version, however its message is worded. Allowlist `rules`, `tatar-diff.py` and the precision gate key on it instead of on message text. Every id either collector can emit is listed in [`schema/rules.json`](../schema/rules.json) with its edition, category, usual severity and a short title, and the build fails when the collectors and that list disagree. An id is never reused for a different check: a check that is removed takes its id with it.
 
 `summary.txt` ends with **What could not be checked**, and since schema 1.10 each `moduleStatus` entry carries `coverage`: `Collected`, `Partial`, `AccessDenied`, `NotAvailable`, `Skipped` or `Error`. `status` says whether a module finished; `coverage` says whether what it collected is the whole picture. This is the section to read before trusting an empty one: a module that crashed (`Error`) or could not read what it needed (`AccessDenied`) produces the same empty output as a module that looked and found nothing, and only this tells them apart. The word is derived from that module's entries in `moduleLimitations`, which carry the reason verbatim, so there is one source of truth; anything the derivation does not recognise falls to `Partial`, which still says the coverage is incomplete.
 

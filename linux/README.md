@@ -3,7 +3,7 @@
 **English** · [Монгол](README.mn.md)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.18.1-blue" alt="v1.18.1">
+  <img src="https://img.shields.io/badge/version-1.19.0-blue" alt="v1.19.0">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -101,7 +101,7 @@ Coverage: system/kernel info, network sockets & routing & DNS, process tree with
 
 Two optional JSON inputs, both offline. Sample files live in the repository root: [`allowlist.sample.json`](../allowlist.sample.json) and [`ioc.sample.json`](../ioc.sample.json).
 
-**`--allowlist <json>`** marks known-good findings as `suppressed` — they stay in `summary.json` / `findings.json` with a `suppressReason` for audit, but leave the headline list. Matching is by `paths[]` (glob, e.g. `/usr/lib/*`), `hashes[]` (SHA-256 of the binary) or, when `"packageOwned": true`, by `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` ownership of the finding's binary (vendor-trusted). That key is off unless set: ownership says where a file came from, not that it is unchanged, so with it on a replaced package binary is suppressed too. The Windows-only `publishers[]` key is ignored on Linux, so one allowlist file can serve both editions.
+**`--allowlist <json>`** marks known-good findings as `suppressed` — they stay in `summary.json` / `findings.json` with a `suppressReason` for audit, but leave the headline list. Matching is by `paths[]` (glob, e.g. `/usr/lib/*`), `hashes[]` (SHA-256 of the binary) or, when `"packageOwned": true`, by `dpkg -S` / `rpm -qf` / `pacman -Qo` / `apk info --who-owns` ownership of the finding's binary (vendor-trusted). That key is off unless set: ownership says where a file came from, not that it is unchanged, so with it on a replaced package binary is suppressed too. `rules[]` lists ruleIds (see `schema/rules.json`) whose findings are all known-good on this estate; it is coarser than a path, so it is checked last and the reason names the rule (`allowlist rule: LNX-SUDO-NOPASSWD`). An IOC hit still re-activates a suppressed finding. The Windows-only `publishers[]` key is ignored on Linux, so one allowlist file can serve both editions.
 
 **`--ioc <json>`** is a known-bad feed: `hashes[]` (SHA-256 only), `ips[]`, `domains[]`, `filenames[]`. Pass A annotates existing findings with `iocMatch`; an IOC hit **overrides the allowlist** — a suppressed finding is re-activated and escalated to `High` / confidence `0.95`. Pass B raises new findings for IOCs seen anywhere in the collected evidence (processes, sockets, hashed binaries, timeline), de-duplicated against Pass A and tagged by indicator type — `T1071` for an IP, `T1071.004` for a domain, `T1204.002` for a filename, `T1588.001` for a hash.
 
@@ -109,7 +109,7 @@ Both paths are checked **before collection starts**. A path that cannot be read 
 
 A finding is only suppressed when **every** path it names is known-good. Judging it by one token meant an aggregate about files in `/tmp` was hidden because `dpkg -S /tmp` answers `base-files`, and a directory now never satisfies the package-ownership rule.
 
-Findings carry `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, and since schema 1.3 the evidence fields `confidenceReason`, `iocIndicator`, `module`, `collected_at` and `paths[]`; summaries gain `activeFindingsCount` / `suppressedCount` (`schemaVersion 1.10`, backward compatible — later additions are optional properties). Since 1.9 a finding also carries `relatedIds[]`: the ids of the findings a correlation rule linked to it. Since 1.17.3 `summary.json` and `findings.json` carry `attackVersion`, the MITRE ATT&CK release the technique IDs follow.
+Findings carry `id`, `confidence`, `suppressed`, `suppressReason`, `iocMatch`, and since schema 1.3 the evidence fields `confidenceReason`, `iocIndicator`, `module`, `collected_at` and `paths[]`; summaries gain `activeFindingsCount` / `suppressedCount` (`schemaVersion 1.11`, backward compatible — later additions are optional properties). Since 1.9 a finding also carries `relatedIds[]`: the ids of the findings a correlation rule linked to it. Since 1.17.3 `summary.json` and `findings.json` carry `attackVersion`, the MITRE ATT&CK release the technique IDs follow. Since 1.11 every finding carries `ruleId`, the stable id of the check that raised it (listed in `schema/rules.json`).
 
 ---
 ## Evidence correlation

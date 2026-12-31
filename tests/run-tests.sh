@@ -69,11 +69,11 @@ except Exception as e:
     sys.exit(1)
 
 check("%s : summary.json parses" % label, True)
-check("%s : schemaVersion is 1.10" % label, s.get("schemaVersion") == "1.10", s.get("schemaVersion"))
+check("%s : schemaVersion is 1.11" % label, s.get("schemaVersion") == "1.11", s.get("schemaVersion"))
 ms = s.get("moduleStatus")
 check("%s : moduleStatus lists every module in modulesRun" % label, isinstance(ms, list) and set(s.get("modulesRun", [])) <= set(e.get("module") for e in ms), ms)
 check("%s : moduleStatus entries are well formed" % label, isinstance(ms, list) and all(e.get("status") in ("ok","warn","failed","skipped") and isinstance(e.get("seconds"), (int, float)) and isinstance(e.get("errors"), int) for e in ms), ms)
-import re
+import re, os
 check("%s : version is SemVer" % label, bool(re.match(r"^\d+\.\d+\.\d+$", str(s.get("version")))), s.get("version"))
 check("%s : platform is linux" % label, s.get("platform") == "linux", s.get("platform"))
 
@@ -131,6 +131,13 @@ if f:
     required = ("id", "severity", "category", "message", "confidence", "suppressed", "iocMatch")
     missing = ["%s:%s" % (x.get("id"), k) for x in f for k in required if k not in x]
     check("%s : v2 fields on every finding" % label, not missing, ",".join(missing))
+    # ruleId: the stable id of the check, listed in schema/rules.json for this edition.
+    try:
+        listed = {r["id"] for r in json.load(open(os.path.join(os.path.dirname(schema_path), "rules.json"), encoding="utf-8"))["rules"] if r.get("edition") == "linux"}
+    except Exception:
+        listed = set()
+    bad_rid = ["%s:%s" % (x.get("id"), x.get("ruleId")) for x in f if x.get("ruleId") not in listed]
+    check("%s : every finding carries a ruleId listed for this edition" % label, not bad_rid, ",".join(bad_rid))
     bad_rel = [str(x.get("id")) for x in f if not isinstance(x.get("relatedIds"), list) or any(r not in ids for r in x.get("relatedIds"))]
     check("%s : relatedIds on every finding name findings in this document" % label, not bad_rel, ",".join(bad_rel))
     bad_sev = [x.get("severity") for x in f if x.get("severity") not in ("High", "Review")]

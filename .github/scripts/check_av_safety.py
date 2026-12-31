@@ -415,6 +415,19 @@ def claim_av09(errors, ps, sh, ps_s, sh_s, raw_ps, raw_sh, root):
                 "guarded: %s" % (SH, want, got, line.strip()[:70]))
 
 
+def claim_av10(errors, ps, sh, ps_s, sh_s, raw_ps, raw_sh, root):
+    """The collector imports no CDXML module, so it does not flood event 4104."""
+    # Importing a CDXML module (NetTCPIP, NetSecurity, Storage, SmbShare,
+    # ScheduledTasks, Defender, DnsClient...) makes PowerShell log every
+    # function the module generates as event 4104: one run wrote 386 of them
+    # into a 15 MB circular log and pushed out the history an investigator
+    # needs. The classes are read with Get-CimInstance instead.
+    forbid(errors, "AV-10", "CDXML module import", ps,
+           r"\b(Import-Module|Get-Net[A-Z][A-Za-z]*|Get-Smb[A-Za-z]+|Get-Volume|Get-Partition|"
+           r"Get-Disk|Get-PhysicalDisk|Get-StorageSubSystem|Get-ScheduledTask[A-Za-z]*|"
+           r"Get-Mp[A-Z][A-Za-z]*|Get-DnsClient[A-Za-z]*|Get-BitLocker[A-Za-z]*)\b", PS)
+
+
 CLAIMS = {
     "AV-01": ("No network egress", claim_av01),
     "AV-02": ("No credential material is read", claim_av02),
@@ -425,6 +438,7 @@ CLAIMS = {
     "AV-07": ("Host state is not modified", claim_av07),
     "AV-08": ("No persistence is installed", claim_av08),
     "AV-09": ("Collected text cannot execute in the analyst's tools", claim_av09),
+    "AV-10": ("No CDXML module is imported", claim_av10),
 }
 
 

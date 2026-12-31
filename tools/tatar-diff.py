@@ -14,6 +14,8 @@ Suppressed (allowlisted) findings are ignored unless --all is given.
 new and changed (counted as reviewedGood) and tags the rest with their verdict; a review
 becomes stale, and the finding counts again, when the finding itself changed.
 Same fingerprint twice in one scan is handled (matched one to one).
+Each finding line shows its ruleId (schema 1.11), and --json adds byRule: per ruleId,
+how many findings are new and resolved, so a check that got noisier is named.
 Read-only, offline, standard library only.
 Exit code: 0 = done, 1 = unreadable input, 2 = --fail-on-new and something is new.
 """
@@ -91,8 +93,19 @@ VERDICT = {}
 
 def line(f):
     v = VERDICT.get(id(f))
-    return "[%s] (%s) %s%s" % (f.get("severity", "?"), f.get("category", "?"), f.get("message", ""),
+    rid = f.get("ruleId") or f.get("category", "?")
+    return "[%s] (%s) %s%s" % (f.get("severity", "?"), rid, f.get("message", ""),
                                ("  {%s}" % v) if v and v != "unreviewed" else "")
+
+
+def by_rule(new, resolved):
+    """Per ruleId (schema 1.11; findings from older scans count under '-'): new and resolved."""
+    out = {}
+    for key, items in (("new", new), ("resolved", resolved)):
+        for f in items:
+            r = out.setdefault(f.get("ruleId") or "-", {"new": 0, "resolved": 0})
+            r[key] += 1
+    return dict(sorted(out.items()))
 
 
 def main(argv=None):
@@ -141,6 +154,7 @@ def main(argv=None):
                "changed": [{"before": x, "after": dict(y, verdict=VERDICT[id(y)]) if id(y) in VERDICT else y} for x, y in changed]}
         if o.reviews:
             out["counts"]["reviewedGood"] = reviewed_good
+        out["byRule"] = by_rule(new, resolved)
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
         print("TATAR diff  %s -> %s" % (da.get("generated", "?"), db.get("generated", "?")))
