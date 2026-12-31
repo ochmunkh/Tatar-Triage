@@ -56,6 +56,18 @@ agreement means.
 
 COR-03 (Windows only, from 1.17.9) links by host, not by path: a ClickFix command names a web address, not a file. One machine alone is not enough, a detection recorded for another account is not linked, and RunMRU keeps no time for an entry, so no time window is forced on it and the reason says which came first is not known. Two lures to different hosts on the same machine stay two findings.
 
+### Chain rules (COR-04 to COR-06, Windows, from 1.21.0)
+
+COR-01 to COR-03 leave severity alone. A chain rule is the one place a finding's severity changes because of another: a strong sign of an intrusion (an active **High** from the Trigger list) makes the quieter leads on the same host part of that intrusion, so those **Review** findings are raised one step, to High. Each finding is raised at most once, never past High; a suppressed or usually-normal finding is neither a trigger nor raised. The raised finding says so in `confidenceReason` ("raised from Review to High") and keeps its confidence, so the findings that were High on their own still come first in "Start with"; both findings list each other in `relatedIds`. Because severity is part of the fingerprint, a raised finding has a different fingerprint from the same finding left at Review in another run.
+
+| Rule | Trigger (High) | Raised (Review → High) | What it means |
+|------|----------------|------------------------|---------------|
+| **COR-04** `ransomware-preparation-chain` | `WIN-TEXT-RANSOM-PREP` | exfiltration tool, attacker tool by name, staging folder, RMM tool or history | shadow copies, backups or logs were being destroyed, so a tool found beside that is likely part of the same intrusion |
+| **COR-05** `credential-theft-and-access` | credential dump, DCSync, Zerologon | RDP from a public address, password spraying, Kerberoasting, AS-REP roasting, Netlogon failures, RMM tool, attacker tool by name | credentials were taken, so a way in or a credential attack beside it is likely the same intrusion |
+| **COR-06** `cleared-tracks-and-remote-access` | an event log cleared | RMM tool, RDP from a public address, attacker tool by name | a cleared log makes remote access or a tool found beside it more likely to be the reason |
+
+Every ruleId a chain names must be in `schema/rules.json`; `check_rule_ids.py` fails the build otherwise, so a renamed rule cannot leave a chain that never fires.
+
 `prefetch` and `autoruns` were named in these rules when they shipped and have
 since been removed: both collect into the report but neither raises a finding,
 so those rule halves could never fire while this table said they did. The gate

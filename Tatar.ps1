@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.20.0'
+$script:ToolVersion = '1.21.0'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -648,6 +648,58 @@ function Invoke-ClickFixCorrelation {
                 $f.confidenceReason = ('clickfix-lure-and-detection (COR-03): a command typed into Win+R and {0} point at the same host {1}; RunMRU keeps no time for an entry, so which came first is not known (see {2})' -f $(if ($o.module -eq 'eventlogs') { 'a PowerShell script block' } else { 'a Defender detection' }), $shared, $other.id)
                 $n++
             }
+        }
+    }
+    $n
+}
+
+# Chain rules (docs/ANALYSIS.md). COR-01 to COR-03 link two findings about the SAME
+# path or host and leave severity alone. A chain rule says something else:
+# a strong sign of an intrusion (Trigger, an active High) makes the quieter
+# leads on the same host (Raise, Review) part of that intrusion, so they are
+# raised one step, to High, and say why. Each finding is raised at most once,
+# never by its own rule, never past High; a suppressed finding neither
+# triggers nor is raised. Every ruleId named here must be in schema/rules.json
+# (.github/scripts/check_rule_ids.py), so a renamed rule cannot leave a chain
+# that never fires. tests\Test-ChainCorrelation.ps1.
+$script:ChainRules = @(
+    [pscustomobject]@{
+        Id = 'COR-04'; Name = 'ransomware-preparation-chain'
+        Trigger = @('WIN-TEXT-RANSOM-PREP')
+        Raise   = @('WIN-TEXT-EXFIL-TOOL', 'WIN-FILE-DUALUSE-TOOL', 'WIN-FILE-STAGING', 'WIN-RMM-PRESENT', 'WIN-RMM-HISTORY', 'WIN-RMM-USER-PATH')
+        Reason  = 'shadow copies, backups or logs were being destroyed on this host, so a tool found beside that is likely part of the same intrusion'
+    }
+    [pscustomobject]@{
+        Id = 'COR-05'; Name = 'credential-theft-and-access'
+        Trigger = @('WIN-TEXT-CREDDUMP', 'WIN-DC-DCSYNC', 'WIN-DC-ZEROLOGON')
+        Raise   = @('WIN-RDP-PUBLIC-LOGON', 'WIN-AUTH-SPRAY', 'WIN-DC-KERBEROAST', 'WIN-DC-ASREP', 'WIN-DC-NETLOGON-FAIL', 'WIN-RMM-PRESENT', 'WIN-FILE-DUALUSE-TOOL')
+        Reason  = 'credentials were taken on this host, so a way in or a credential attack seen beside it is likely the same intrusion'
+    }
+    [pscustomobject]@{
+        Id = 'COR-06'; Name = 'cleared-tracks-and-remote-access'
+        Trigger = @('WIN-EVT-LOG-CLEARED', 'WIN-EVT-SECURITY-LOG-CLEARED')
+        Raise   = @('WIN-RMM-PRESENT', 'WIN-RMM-USER-PATH', 'WIN-RDP-PUBLIC-LOGON', 'WIN-FILE-DUALUSE-TOOL')
+        Reason  = 'an event log was cleared on this host, so remote access or an attacker tool found beside it is more likely to be the reason'
+    }
+)
+function Invoke-ChainCorrelation {
+    param([object[]]$Findings, [object[]]$Rules = $script:ChainRules)
+    $n = 0
+    $live = @($Findings | Where-Object { $_ -and -not $_.suppressed })
+    foreach ($rule in $Rules) {
+        $trig = @($live | Where-Object { $rule.Trigger -contains [string]$_.ruleId -and $_.severity -eq 'High' })
+        if ($trig.Count -eq 0) { continue }
+        $t = $trig[0]
+        foreach ($f in @($live | Where-Object { $rule.Raise -contains [string]$_.ruleId -and $_.severity -eq 'Review' -and -not $_.usuallyNormal })) {
+            if ($f.id -eq $t.id) { continue }
+            if ($f.PSObject.Properties.Name -contains 'confidenceReason' -and ([string]$f.confidenceReason) -match '\(COR-0[456]\)') { continue }
+            $f.severity = 'High'
+            foreach ($x in @(@($f, $t), @($t, $f))) {
+                if ($x[0].PSObject.Properties.Name -notcontains 'relatedIds') { $x[0] | Add-Member -NotePropertyName relatedIds -NotePropertyValue @() }
+                if (@($x[0].relatedIds) -notcontains $x[1].id) { $x[0].relatedIds = @(@($x[0].relatedIds) + $x[1].id | Sort-Object) }
+            }
+            $f.confidenceReason = ('{0} ({1}): raised from Review to High - {2} (see {3}: {4})' -f $rule.Name, $rule.Id, $rule.Reason, $t.id, $t.ruleId)
+            $n++
         }
     }
     $n
@@ -2644,6 +2696,252 @@ function Collect-Process {
     } catch { Add-Err "Process failed: $_" }
 }
 
+# ---- Account and domain attacks read from the Security and System logs ----
+# Security is readable only by an administrator; a standard user gets "could
+# not check" for these, never a silent zero. Each query is bounded by
+# -MaxEvents and by the event's own fields (FilterHashtable keys), so a host
+# that has none of these events pays one cheap empty query per id.
+$script:DcReplicationRights = @(
+    '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2',   # DS-Replication-Get-Changes
+    '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2',   # DS-Replication-Get-Changes-All
+    '89e95b76-444d-4c62-991a-0facbeda640c'    # DS-Replication-Get-Changes-In-Filtered-Set
+)
+function ConvertTo-EvtRecord {
+    # An EventLogRecord as {Id; Time; Provider; Data}: the named EventData
+    # fields in a hashtable. Events whose data is unnamed (5805) keep the
+    # values under '0', '1', ...
+    param($Event)
+    $d = @{}
+    try {
+        $x = [xml]$Event.ToXml()
+        $i = 0
+        foreach ($n in @($x.Event.EventData.Data)) {
+            if ($null -eq $n) { continue }
+            $k = [string]$n.Name; if (-not $k) { $k = [string]$i }
+            $v = if ($n -is [string]) { $n } else { [string]$n.'#text' }
+            $d[$k] = $v; $i++
+        }
+    } catch { }
+    [pscustomobject]@{ Id = [int]$Event.Id; Time = $Event.TimeCreated; Provider = [string]$Event.ProviderName; Data = $d }
+}
+function Get-EvtIp {
+    param([string]$Value)
+    $v = ([string]$Value).Trim()
+    if ($v -match '^::ffff:(\d{1,3}(\.\d{1,3}){3})$') { $v = $Matches[1] }
+    if ($v -in @('', '-', '::1', '127.0.0.1')) { return '' }
+    $v
+}
+function Get-AccountAttackSpecs {
+    <#
+        Pure: reads event records (ConvertTo-EvtRecord) and returns finding
+        specs {RuleId; Severity; Technique; Message; Detail}. No I/O, so
+        tests\Test-AccountAttack.ps1 feeds it synthetic records.
+
+        WIN-DC-ZEROLOGON      a computer account changed by ANONYMOUS LOGON (4742): High.
+        WIN-DC-NETLOGON-FAIL  three or more Netlogon authentication failures (5805): Review.
+        WIN-DC-DCSYNC         directory replication rights used by an account that is not
+                              a domain controller (4662): High. Entra Connect's MSOL_ account
+                              replicates by design and is left out.
+        WIN-DC-KERBEROAST     RC4 service tickets for user services (4769): High when one
+                              account asks for three or more services, Review below that.
+        WIN-DC-ASREP          a TGT issued without pre-authentication, with RC4 (4768): High
+                              for three or more accounts, Review below that.
+        WIN-AUTH-SPRAY        one source failing against many accounts (4625, 4771, 4768
+                              unknown name) or one account trying the credentials of many
+                              others from here (4648): High at ten accounts, Review at five.
+        WIN-RDP-PUBLIC-LOGON  a Remote Desktop logon (4624 type 10) from a public address:
+                              Review; High when the same address also failed logons.
+    #>
+    param([object[]]$Events)
+    $out = New-Object System.Collections.Generic.List[object]
+    $ev = @($Events | Where-Object { $_ })
+    $iso = { param($t) if ($t) { ([datetime]$t).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '-' } }
+
+    # Zerologon: the exploit resets the DC's machine password over an
+    # unauthenticated Netlogon session, which the DC records as 4742 by S-1-5-7.
+    foreach ($e in @($ev | Where-Object { $_.Id -eq 4742 -and ($_.Data['SubjectUserSid'] -eq 'S-1-5-7' -or $_.Data['SubjectUserName'] -eq 'ANONYMOUS LOGON') } | Select-Object -First 3)) {
+        $out.Add(@{ RuleId = 'WIN-DC-ZEROLOGON'; Severity = 'High'; Technique = @('T1210')
+            Message = ("Computer account {0} changed by ANONYMOUS LOGON (event 4742 at {1})" -f $e.Data['TargetUserName'], (& $iso $e.Time))
+            Detail  = ("Password last set: {0}. Zerologon (CVE-2020-1472) resets a domain controller's machine password this way; an ordinary change is made by an account, not by an anonymous session. Check the DC's patch level and whether secrets were dumped after this time. | See EventLogs\evt_4742.csv" -f $e.Data['PasswordLastSet']) })
+    }
+    $nl = @($ev | Where-Object { $_.Id -eq 5805 })
+    if ($nl.Count -ge 3) {
+        $out.Add(@{ RuleId = 'WIN-DC-NETLOGON-FAIL'; Severity = 'Review'; Technique = @('T1210')
+            Message = ("{0} Netlogon session setups failed to authenticate (event 5805, latest {1})" -f $nl.Count, (& $iso (($nl | Sort-Object Time -Descending)[0].Time)))
+            Detail  = 'A burst of these on a domain controller is what Zerologon attempts leave; a single one is usually a computer whose machine password went out of step. Look for 4742 by ANONYMOUS LOGON at the same time.' })
+    }
+
+    # DCSync: replication rights exercised by a user. Domain controllers (names
+    # ending in $) replicate all day; Entra Connect's MSOL_ account by design.
+    $ds = @{}
+    foreach ($e in @($ev | Where-Object { $_.Id -eq 4662 })) {
+        $p = ([string]$e.Data['Properties']).ToLowerInvariant()
+        if (-not ($script:DcReplicationRights | Where-Object { $p.Contains($_) })) { continue }
+        $u = [string]$e.Data['SubjectUserName']
+        if (-not $u -or $u.EndsWith('$') -or $u -match '^(?i)MSOL_') { continue }
+        $k = ('{0}\{1}' -f $e.Data['SubjectDomainName'], $u)
+        if (-not $ds.ContainsKey($k)) { $ds[$k] = @() }
+        $ds[$k] += $e
+    }
+    foreach ($k in @($ds.Keys | Sort-Object)) {
+        $last = ($ds[$k] | Sort-Object Time -Descending)[0]
+        $out.Add(@{ RuleId = 'WIN-DC-DCSYNC'; Severity = 'High'; Technique = @('T1003.006')
+            Message = ("Directory replication rights used by {0}, which is not a domain controller (event 4662, {1} time(s), latest {2})" -f $k, @($ds[$k]).Count, (& $iso $last.Time))
+            Detail  = 'DCSync (Mimikatz, secretsdump) asks a DC to replicate password hashes, including krbtgt. Only domain controllers and a directory sync account should do this. Treat every domain password, krbtgt twice, as known to the attacker. | See EventLogs\evt_4662.csv' })
+    }
+
+    # Kerberoasting: RC4 tickets for services run by user accounts.
+    $kr = @{}
+    foreach ($e in @($ev | Where-Object { $_.Id -eq 4769 -and $_.Data['TicketEncryptionType'] -in @('0x17','0x18') -and $_.Data['Status'] -eq '0x0' })) {
+        $svc = [string]$e.Data['ServiceName']
+        if (-not $svc -or $svc.EndsWith('$') -or $svc -match '^(?i)krbtgt$') { continue }
+        $req = (([string]$e.Data['TargetUserName']) -split '@')[0]
+        if (-not $kr.ContainsKey($req)) { $kr[$req] = @{} }
+        $kr[$req][$svc.ToLowerInvariant()] = $e
+    }
+    foreach ($req in @($kr.Keys | Sort-Object)) {
+        $svcs = @($kr[$req].Keys | Sort-Object)
+        $sev = if ($svcs.Count -ge 3) { 'High' } else { 'Review' }
+        $ip = Get-EvtIp ($kr[$req][$svcs[0]].Data['IpAddress'])
+        $shown = ($svcs | Select-Object -First 8) -join ', '
+        $out.Add(@{ RuleId = 'WIN-DC-KERBEROAST'; Severity = $sev; Technique = @('T1558.003')
+            Message = ("RC4 service tickets for {0} user service(s) requested by {1}{2} (event 4769): {3}" -f $svcs.Count, $req, $(if ($ip) { " from $ip" } else { '' }), $shown)
+            Detail  = 'Kerberoasting asks for service tickets encrypted with RC4 so the service account password can be cracked offline. A few legacy services still get RC4; one account asking for several at once does not happen in ordinary use. Change the passwords of these service accounts. | See EventLogs\evt_4769.csv' })
+    }
+
+    # AS-REP roasting: accounts that do not require pre-authentication.
+    $ar = @{}
+    foreach ($e in @($ev | Where-Object { $_.Id -eq 4768 -and [string]$_.Data['PreAuthType'] -eq '0' -and $_.Data['Status'] -eq '0x0' -and $_.Data['TicketEncryptionType'] -in @('0x17','0x18') })) {
+        $ar[[string]$e.Data['TargetUserName']] = $e
+    }
+    if ($ar.Count -gt 0) {
+        $names = @($ar.Keys | Sort-Object)
+        $ip = Get-EvtIp ($ar[$names[0]].Data['IpAddress'])
+        $out.Add(@{ RuleId = 'WIN-DC-ASREP'; Severity = $(if ($names.Count -ge 3) { 'High' } else { 'Review' }); Technique = @('T1558.004')
+            Message = ("Kerberos tickets issued without pre-authentication for {0} account(s){1} (event 4768): {2}" -f $names.Count, $(if ($ip) { ", requested from $ip" } else { '' }), (($names | Select-Object -First 8) -join ', '))
+            Detail  = "AS-REP roasting requests a ticket for an account with 'Do not require Kerberos preauthentication' set and cracks it offline. Turn that setting off unless something needs it, and change those passwords. | See EventLogs\evt_4768.csv" })
+    }
+
+    # Password spraying: one source, many accounts.
+    $fail = @{}
+    $addFail = { param($src, $acct, $e) if (-not $src -or -not $acct -or $acct -eq '-') { return }; if (-not $fail.ContainsKey($src)) { $fail[$src] = @{ A = @{}; N = 0; Last = $e.Time; Ids = @{} } }; $fail[$src].A[$acct.ToLowerInvariant()] = 1; $fail[$src].N++; $fail[$src].Ids[[string]$e.Id] = 1; if ($e.Time -gt $fail[$src].Last) { $fail[$src].Last = $e.Time } }
+    foreach ($e in $ev) {
+        switch ($e.Id) {
+            4625 { & $addFail (Get-EvtIp $e.Data['IpAddress']) ([string]$e.Data['TargetUserName']) $e }
+            4771 { if ($e.Data['Status'] -eq '0x18') { & $addFail (Get-EvtIp $e.Data['IpAddress']) ([string]$e.Data['TargetUserName']) $e } }
+            4768 { if ($e.Data['Status'] -in @('0x6','0x18')) { & $addFail (Get-EvtIp $e.Data['IpAddress']) ([string]$e.Data['TargetUserName']) $e } }
+        }
+    }
+    foreach ($src in @($fail.Keys | Sort-Object)) {
+        $n = $fail[$src].A.Count
+        if ($n -lt 5) { continue }
+        $out.Add(@{ RuleId = 'WIN-AUTH-SPRAY'; Severity = $(if ($n -ge 10) { 'High' } else { 'Review' }); Technique = @('T1110.003')
+            Message = ("Failed logons against {0} different accounts from {1} ({2} attempt(s), events {3}, latest {4})" -f $n, $src, $fail[$src].N, (($fail[$src].Ids.Keys | Sort-Object) -join '/'), (& $iso $fail[$src].Last))
+            Detail  = 'One source trying many accounts is password spraying or user enumeration (Kerbrute, CrackMapExec). Block the address, check whether any of these accounts then logged on successfully, and look for 4624 from the same source. | See EventLogs\evt_failed_logons.csv' })
+    }
+    $ex = @{}
+    foreach ($e in @($ev | Where-Object { $_.Id -eq 4648 })) {
+        $s = [string]$e.Data['SubjectUserName']; $t = [string]$e.Data['TargetUserName']
+        if (-not $s -or -not $t -or $s.EndsWith('$') -or $t -eq $s) { continue }
+        if (-not $ex.ContainsKey($s)) { $ex[$s] = @{} }
+        $ex[$s][$t.ToLowerInvariant()] = $e
+    }
+    foreach ($s in @($ex.Keys | Sort-Object)) {
+        $n = $ex[$s].Count
+        if ($n -lt 5) { continue }
+        $tgt = [string](@($ex[$s].Values)[0].Data['TargetServerName'])
+        $out.Add(@{ RuleId = 'WIN-AUTH-SPRAY'; Severity = $(if ($n -ge 10) { 'High' } else { 'Review' }); Technique = @('T1110.003')
+            Message = ("{0} used the credentials of {1} different accounts from this host (event 4648){2}" -f $s, $n, $(if ($tgt -and $tgt -ne '-') { ", against $tgt" } else { '' }))
+            Detail  = 'Explicit credentials for many accounts from one session is a spray run from this machine (DomainPasswordSpray, a scripted net use). An administrator using runas touches one or two accounts. Find the process that ran it. | See EventLogs\evt_4648.csv' })
+    }
+
+    # Remote Desktop from the internet.
+    $rdp = @{}
+    foreach ($e in @($ev | Where-Object { $_.Id -eq 4624 -and [string]$_.Data['LogonType'] -eq '10' })) {
+        $ip = Get-EvtIp $e.Data['IpAddress']
+        if (-not $ip -or -not (Test-PublicAddress $ip)) { continue }
+        if (-not $rdp.ContainsKey($ip)) { $rdp[$ip] = @() }
+        $rdp[$ip] += $e
+    }
+    foreach ($ip in @($rdp.Keys | Sort-Object)) {
+        $users = @($rdp[$ip] | ForEach-Object { '{0}\{1}' -f $_.Data['TargetDomainName'], $_.Data['TargetUserName'] } | Sort-Object -Unique)
+        $last = ($rdp[$ip] | Sort-Object Time -Descending)[0]
+        $failed = if ($fail.ContainsKey($ip)) { $fail[$ip].N } else { @($ev | Where-Object { $_.Id -eq 4625 -and (Get-EvtIp $_.Data['IpAddress']) -eq $ip }).Count }
+        $out.Add(@{ RuleId = 'WIN-RDP-PUBLIC-LOGON'; Severity = $(if ($failed -ge 5) { 'High' } else { 'Review' }); Technique = @('T1133', 'T1021.001')
+            Message = ("Remote Desktop logon from public address {0} as {1} (event 4624 type 10, {2} logon(s), latest {3}){4}" -f $ip, ($users -join ', '), @($rdp[$ip]).Count, (& $iso $last.Time), $(if ($failed -ge 5) { "; the same address failed $failed logon(s)" } else { '' }))
+            Detail  = 'Remote Desktop open to the internet is the most common way into a network before ransomware. Check whether this address belongs to the organisation or a VPN, and whether the account was expected to log on from it. | See EventLogs\evt_4624_rdp.csv' })
+    }
+    $out.ToArray()
+}
+function Invoke-AccountEventChecks {
+    # Scope 'sessions' (in -Quick): password spraying and Remote Desktop from a
+    # public address. Scope 'domain' (eventlogs): Zerologon, DCSync,
+    # Kerberoasting, AS-REP roasting, which only a domain controller records.
+    # Filtered by XPath on the event's own fields, so the log does the work and
+    # -MaxEvents counts only events that can matter. (FilterHashtable's
+    # named-data keys match nothing on Windows PowerShell 5.1.)
+    param([ValidateSet('sessions','domain')][string]$Scope)
+    $xp = { param($id, $field, $value) if ($field) { "*[System[EventID=$id] and EventData[Data[@Name='$field']='$value']]" } else { "*[System[EventID=$id]]" } }
+    $q = if ($Scope -eq 'sessions') {
+        @(
+            @{ L = 'Security'; X = (& $xp 4625); Max = 3000; Csv = 'evt_failed_logons.csv' },
+            @{ L = 'Security'; X = (& $xp 4771 'Status' '0x18'); Max = 2000; Csv = 'evt_failed_logons.csv' },
+            @{ L = 'Security'; X = (& $xp 4768 'Status' '0x6'); Max = 2000; Csv = 'evt_failed_logons.csv' },
+            @{ L = 'Security'; X = (& $xp 4648); Max = 2000; Csv = 'evt_4648.csv' },
+            @{ L = 'Security'; X = (& $xp 4624 'LogonType' '10'); Max = 300; Csv = 'evt_4624_rdp.csv' }
+        )
+    } else {
+        @(
+            @{ L = 'Security'; X = (& $xp 4742 'SubjectUserSid' 'S-1-5-7'); Max = 50; Csv = 'evt_4742.csv' },
+            @{ L = 'System'; X = (& $xp 5805); Max = 200; Csv = 'evt_5805.csv' },
+            @{ L = 'Security'; X = (& $xp 4662 'AccessMask' '0x100'); Max = 3000; Csv = 'evt_4662.csv' },
+            @{ L = 'Security'; X = (& $xp 4769 'TicketEncryptionType' '0x17'); Max = 3000; Csv = 'evt_4769.csv' },
+            @{ L = 'Security'; X = (& $xp 4769 'TicketEncryptionType' '0x18'); Max = 1000; Csv = 'evt_4769.csv' },
+            @{ L = 'Security'; X = (& $xp 4768 'PreAuthType' '0'); Max = 500; Csv = 'evt_4768.csv' }
+        )
+    }
+    $recs = New-Object System.Collections.Generic.List[object]
+    $denied = $false; $read = 0
+    $byCsv = @{}
+    foreach ($x in $q) {
+        try {
+            $got = @(Get-WinEvent -LogName $x.L -FilterXPath $x.X -MaxEvents $x.Max -ErrorAction Stop)
+            $read++
+            foreach ($g in $got) {
+                $r = ConvertTo-EvtRecord $g
+                $recs.Add($r)
+                if (-not $byCsv.ContainsKey($x.Csv)) { $byCsv[$x.Csv] = New-Object System.Collections.Generic.List[object] }
+                $byCsv[$x.Csv].Add([pscustomobject]@{ TimeUtc = (Get-IsoUtc $g.TimeCreated); Id = $r.Id; Fields = (($r.Data.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, (($r.Data[$_] -replace '\s+', ' ').Trim()) }) -join '; ') })
+            }
+        } catch {
+            if (Test-NoMatchingEvents $_) { $read++ } else { $denied = $true }
+        }
+    }
+    if ($byCsv.Count -gt 0) {
+        $ev = New-SubDir 'EventLogs'
+        foreach ($c in $byCsv.Keys) { $byCsv[$c].ToArray() | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $ev $c) }
+    }
+    $what = if ($Scope -eq 'sessions') { 'password spraying and Remote Desktop from public addresses' } else { 'Zerologon, DCSync, Kerberoasting and AS-REP roasting' }
+    if ($denied -and $read -eq 0) {
+        Add-Report ("Account attack checks ({0}): the Security log could not be read; run as administrator to check." -f $what)
+        Add-Note ("{0} were NOT checked: the Security log needs an administrator to read" -f $what)
+        return
+    }
+    if ($denied) {
+        # Only a domain controller records these, so on any other host an
+        # unreadable Security log is a report line, not a coverage gap.
+        $isDc = $false
+        if ($Scope -eq 'domain') { try { $isDc = ([int](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).DomainRole -ge 4) } catch { } }
+        if ($Scope -eq 'sessions' -or $isDc) { Add-Note ("{0} were only partly checked: the Security log needs an administrator to read" -f $what) }
+        else { Add-Report ("Account attack checks ({0}): the Security log could not be read; these events are recorded on a domain controller, which this host is not." -f $what) }
+    }
+    $specs = @(Get-AccountAttackSpecs -Events $recs.ToArray())
+    Add-Report ("Account attack checks ({0}): {1} event(s) read, {2} finding(s)." -f $what, $recs.Count, $specs.Count)
+    foreach ($s in $specs) {
+        Add-Finding -RuleId $s.RuleId -Severity $s.Severity -Category $(if ($Scope -eq 'sessions') { 'sessions' } else { 'eventlogs' }) -ArtifactClass 'event-log' -Technique $s.Technique -Message $s.Message -Detail $s.Detail
+    }
+}
+
 function Collect-Sessions {
     Add-Section '04 Logon sessions & recent logons (4624/4625)'
     try {
@@ -2693,6 +2991,7 @@ function Collect-Sessions {
                 }
             }
         }
+        Invoke-AccountEventChecks -Scope 'sessions'
     } catch { Add-Err "Sessions failed: $_" }
 }
 
@@ -4481,6 +4780,7 @@ function Collect-EventLogs {
             }
             Add-Report 'Full EVTX exported.'
         }
+        Invoke-AccountEventChecks -Scope 'domain'
     } catch { Add-Err "EventLogs failed: $_" }
 }
 
@@ -5283,6 +5583,13 @@ function Write-Summary {
     try {
         $corrCount = Invoke-EvidenceCorrelation -Findings $sorted
         $corrCount += Invoke-ClickFixCorrelation -Findings $sorted
+        $chainCount = Invoke-ChainCorrelation -Findings $sorted
+        if ($chainCount -gt 0) {
+            Write-ExecLog 'INFO' ("Chain correlation: {0} finding(s) raised from Review to High" -f $chainCount)
+            # A finding raised by a chain follows the ones that were High on their own.
+            $sorted = @($sorted | Sort-Object { if ($sevOrder.ContainsKey($_.Severity)) { $sevOrder[$_.Severity] } else { 2 } }, { if (([string]$_.confidenceReason) -match '\(COR-0[456]\)') { 1 } else { 0 } }, Category)
+        }
+        $corrCount += $chainCount
         if ($corrCount -gt 0) {
             Write-ExecLog 'INFO' ("Evidence correlation: {0} finding(s) raised to confidence 0.85" -f $corrCount)
         }

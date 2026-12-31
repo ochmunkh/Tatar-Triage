@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.21.0] — 2026-12-31
+
+### Added
+- **Domain controller attacks, read from the Security and System logs (eventlogs):** Zerologon, a computer account changed by ANONYMOUS LOGON (`WIN-DC-ZEROLOGON`, High, 4742) and a burst of Netlogon failures (`WIN-DC-NETLOGON-FAIL`, Review, 5805); DCSync, replication rights used by an account that is not a domain controller (`WIN-DC-DCSYNC`, High, 4662; Entra Connect's MSOL_ account is left out); Kerberoasting, RC4 service tickets for user services (`WIN-DC-KERBEROAST`, 4769, High for three or more services from one account); AS-REP roasting (`WIN-DC-ASREP`, 4768).
+- **Password spraying (`WIN-AUTH-SPRAY`, sessions, in -Quick):** one source failing against many accounts (4625, 4771, 4768 unknown name), or one account trying the credentials of many from this host (4648). High at ten accounts, Review at five.
+- **Remote Desktop from the internet (`WIN-RDP-PUBLIC-LOGON`, sessions, in -Quick):** a 4624 type 10 logon from a public address; High when the same address also failed logons.
+- **Chain rules COR-04 to COR-06:** an active High (ransomware preparation; credential theft; a cleared event log) raises the related Review findings on the same host one step to High, once, and says why in `confidenceReason`. `check_rule_ids.py` now fails when a chain names a ruleId that is not listed.
+- The account checks read the Security log, which needs an administrator; run without one, they are reported as not checked rather than clean.
+
+### Fixed
+- Event queries filter on the event's own fields by XPath. FilterHashtable's named-data keys match nothing on Windows PowerShell 5.1, which the EVTX lab showed before release.
+
+### Validation
+- **Event log samples (1.21.0):** the hayabusa and EVTX-ATTACK-SAMPLES domain controller logs, run in Windows Sandbox: see VALIDATION.
+
 ## [1.20.0] — 2026-12-31
 
 ### Added

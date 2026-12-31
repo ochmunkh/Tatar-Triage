@@ -383,6 +383,25 @@ The same method (the eventlogs module, `Get-WinEvent` pointed at each file), run
 
 No High finding came from the clean logs. A burst of failed logons (4625 x 2000) is raised by the sessions module, which a second, short run confirmed (Review). Missed, and real gaps: Kerberoasting (4769) and AS-REP roasting (4768), Zerologon (4742), password spraying with explicit credentials (4648), a PowerShell 2.0 downgrade (event 400), RDP session hijacking (4778), a BITS job in the Bits-Client log, PowerSploit command lines in 4688 and the encoding menu of Invoke-Obfuscation. Most are domain controller events; they are the input for a DC module after the feature freeze, each behind the precision gate.
 
+## Domain controller and account attacks (1.21.0)
+
+The kinds of event the second event-log round listed as missed, now rules: run in Windows Sandbox with the same method (the eventlogs and sessions modules, `Get-WinEvent` pointed at each file), on 297 files from the hayabusa sample sets (YamatoSecurity, DeepBlueCLI, EVTX-ATTACK-SAMPLES, EVTX-to-MITRE-Attack) and on the clean Windows 11 and Server 2022 domain controller logs of evtx-baseline. All kept outside this repository.
+
+| Sample | Result |
+|---|---|
+| DCSync (4662 with a replication right, two sets) | High, `WIN-DC-DCSYNC` |
+| Zerologon (4742 by ANONYMOUS LOGON, three files) | High, `WIN-DC-ZEROLOGON` |
+| Kerberos brute force and user enumeration (4768, 4771: 48 and 22 accounts from one address) | High, `WIN-AUTH-SPRAY` |
+| SMB password spray (4648 for 41 accounts from one session) | High, `WIN-AUTH-SPRAY` |
+| Kerbrute-style spray against 9 accounts | Review, `WIN-AUTH-SPRAY` |
+| Kerberoasting (one RC4 ticket each, three files) | Review, `WIN-DC-KERBEROAST` |
+| AS-REP roasting (one account each, three files) | Review, `WIN-DC-ASREP` |
+| A single Netlogon failure (5805) | nothing: three or more are needed |
+| 2000 failed logons against one account | the existing failed-logon volume finding, not a spray |
+| Clean Windows 11 and Server 2022 DC logs | nothing from the new rules |
+
+The first run found that FilterHashtable's named-data keys match nothing on Windows PowerShell 5.1, so every query on an event field returned no events; the queries were changed to XPath before release and the run repeated. The Security log needs an administrator; run without one, these checks are reported as not checked. On a host that is not a domain controller, the domain checks are a report line, not a coverage gap.
+
 ## Detection round (1.20.0)
 
 The kinds of artifact the cross-check with The DFIR Report showed missing most often, added as rules and measured the same way as before: eight new stand-ins in Windows Sandbox (W61 to W68, benign copies and history lines that are never run), then a clean Sandbox run for false positives.
@@ -416,7 +435,7 @@ Eleven case reports from The DFIR Report (December 2023 to December 2026: INC, A
 | PsExec | 3 | Raised |
 | LSASS dumped with comsvcs.dll, the ordinal written with a cmd.exe caret (`#+0000^24`) | 1 | **Missed; fixed in this round** (the credential-dump rules read the text as cmd.exe runs it) |
 
-Missed, in order of how many reports showed it. The first five became rules in 1.20.0 (see the detection round below); the other four remain, each to go behind the precision gate:
+Missed, in order of how many reports showed it. The first five became rules in 1.20.0 and the sixth and seventh in 1.21.0 (see the rounds above); tunnels and a server starting a shell remain:
 
 1. Attacker tools named in user or staging folders: SoftPerfect NetScan, AdFind, rclone and Restic (often renamed), NetExec, Advanced IP Scanner, SharpHound (9 reports).
 2. Executables in staging folders that no walk covers: `C:\ProgramData` itself, `C:\Users\Public`, `C:\PerfLogs`, `C:\Intel`, `C:\temp` (7).

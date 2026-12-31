@@ -58,7 +58,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Security agents | Microsoft Defender detections (events 1116 to 1119) | Judged: one finding per threat and file, High when Defender did not stop it, Review when it quarantined, removed, cleaned or blocked it; all in `evt_defender_detections.csv` |
 | Security agents | Other antivirus logs, Defender quarantine contents | No |
 | System configuration | Registry hives (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Copy, only with `-CollectHives` (credential material; may alert an EDR); transaction logs and backups not collected |
-| System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756) and similar; full `.evtx` only with `-ExportEvtx` |
+| System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756), password spraying (4625, 4771, 4768, 4648), Remote Desktop logons from a public address (4624 type 10), and on a domain controller Zerologon (4742, 5805), DCSync (4662), Kerberoasting (4769) and AS-REP roasting (4768); full `.evtx` only with `-ExportEvtx` |
 | System logs | User Access Logging | No |
 | History | PowerShell history | Report, and Judged for a credential dump, a ransomware preparation command, an exfiltration tool, a URL written in hex or base64, or a URL to a bare public IP address |
 | Browser | History, extensions | Report: metadata only, no decryption |

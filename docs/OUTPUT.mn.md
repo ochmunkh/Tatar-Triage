@@ -3,7 +3,7 @@
 [English](OUTPUT.md) · [← README](../README.mn.md)
 
 <p align="center">
-  <img src="sample_summary.png" alt="Triage дүгнэлт (1.20.0, lab run)" width="780">
+  <img src="sample_summary.png" alt="Triage дүгнэлт (1.21.0, lab run)" width="780">
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@ Schema 1.11-ээс эхлэн finding бүр `ruleId` талбартай: түү
 
 Schema 1.10-аас эхлэн finding бүр `usuallyNormal` талбартай болсон бөгөөд `summary.json`-д `attentionCount`, `usuallyNormalCount` нэмэгдсэн (хоёр нь нийлээд үргэлж `activeFindingsCount` болно). Finding нь хүн огт хүрээгүй машин дээр ч гардаг хэлбэртэй бол — [EXPECTED.mn.md](EXPECTED.mn.md)-д жагсаасан — `usuallyNormal` болно. Энэ нь **унших дараалал бөгөөд severity ч биш, дарагдсан гэсэн үг ч биш**: finding severity-гээ хэвээр хадгалж, `findings[]`-д үлдэх бөгөөд `summary.txt` түүнийг нуухын оронд `USUALLY NORMAL` гэсэн тусдаа гарчгийн дор жагсаана. Ийнхүү цэвэр хост бүрт гардаг арваад finding доор анхаарах хоёр гурав нь булагдахгүй. `High` finding хэзээ ч usually normal болохгүй. Severity-гээр шүүдэг уншигч өмнөхтэй яг ижлийг харна.
 
-Schema 1.9-өөс эхлэн finding бүр `relatedIds[]` талбартай: корреляцийн дүрэм (COR-01, COR-02, COR-03) тухайн finding-тэй холбосон, мөн баримт бичиг дэх бусад finding-уудын id эрэмбэлэгдсэн байдлаар орно. Холбоос хоёр талд хоёуланд нь бичигдэх бөгөөд confidence өссөн эсэхээс хамаарахгүй. Юу ч холбогдоогүй бол хоосон. Id нь run бүрт шинээр дугаарлагддаг; scan хооронд холбоосыг дагахдаа холбогдсон finding-ийн fingerprint-ийг ашигла (`tatar-siem.py` хоёуланг нь бичдэг).
+Schema 1.9-өөс эхлэн finding бүр `relatedIds[]` талбартай: корреляцийн дүрэм (COR-01-ээс COR-06) тухайн finding-тэй холбосон, мөн баримт бичиг дэх бусад finding-уудын id эрэмбэлэгдсэн байдлаар орно. Холбоос хоёр талд хоёуланд нь бичигдэх бөгөөд confidence өссөн эсэхээс хамаарахгүй. Юу ч холбогдоогүй бол хоосон. Id нь run бүрт шинээр дугаарлагддаг; scan хооронд холбоосыг дагахдаа холбогдсон finding-ийн fingerprint-ийг ашигла (`tatar-siem.py` хоёуланг нь бичдэг).
 
 ## Ажиллуулалтын лог (`tatar.log`)
 

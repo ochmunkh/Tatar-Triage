@@ -1,0 +1,909 @@
+[
+ {
+  "name": "4742 by ANONYMOUS LOGON is Zerologon",
+  "events": [
+   {
+    "Id": 4742,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserSid": "S-1-5-7",
+     "SubjectUserName": "ANONYMOUS LOGON",
+     "TargetUserName": "DC01$",
+     "PasswordLastSet": "12/30/2026 10:00:00 AM"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-DC-ZEROLOGON",
+    "High",
+    "DC01$"
+   ]
+  ]
+ },
+ {
+  "name": "4742 by an administrator is ordinary",
+  "events": [
+   {
+    "Id": 4742,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserSid": "S-1-5-21-1-2-3-500",
+     "SubjectUserName": "admin",
+     "TargetUserName": "PC1$"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "three 5805 are a Netlogon burst",
+  "events": [
+   {
+    "Id": 5805,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {}
+   },
+   {
+    "Id": 5805,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {}
+   },
+   {
+    "Id": 5805,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {}
+   }
+  ],
+  "expect": [
+   [
+    "WIN-DC-NETLOGON-FAIL",
+    "Review",
+    "3 Netlogon"
+   ]
+  ]
+ },
+ {
+  "name": "two 5805 are not",
+  "events": [
+   {
+    "Id": 5805,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {}
+   },
+   {
+    "Id": 5805,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {}
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "replication right by a user is DCSync",
+  "events": [
+   {
+    "Id": 4662,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "Administrator",
+     "SubjectDomainName": "CORP",
+     "Properties": "%%7688 {1131f6ad-9c07-11d1-f79f-00c04fc2dcd2} {19195a5b-6da0-11d0-afd3-00c04fd930c9}"
+    }
+   },
+   {
+    "Id": 4662,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "Administrator",
+     "SubjectDomainName": "CORP",
+     "Properties": "%%7688 {1131f6aa-9c07-11d1-f79f-00c04fc2dcd2}"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-DC-DCSYNC",
+    "High",
+    "CORP\\Administrator"
+   ]
+  ]
+ },
+ {
+  "name": "replication by a domain controller is ordinary",
+  "events": [
+   {
+    "Id": 4662,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "DC02$",
+     "SubjectDomainName": "CORP",
+     "Properties": "{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "replication by the Entra Connect account is ordinary",
+  "events": [
+   {
+    "Id": 4662,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "MSOL_0123abcd",
+     "SubjectDomainName": "CORP",
+     "Properties": "{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "4662 without a replication right is ignored",
+  "events": [
+   {
+    "Id": 4662,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "bob",
+     "SubjectDomainName": "CORP",
+     "Properties": "{bf967aba-0de6-11d0-a285-00aa003049e2}"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "one RC4 service ticket is Review",
+  "events": [
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice@CORP.LOCAL",
+     "ServiceName": "sql101",
+     "TicketEncryptionType": "0x17",
+     "Status": "0x0",
+     "IpAddress": "::ffff:10.0.0.5"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-DC-KERBEROAST",
+    "Review",
+    "from 10.0.0.5"
+   ]
+  ]
+ },
+ {
+  "name": "RC4 tickets for three services by one account are High",
+  "events": [
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice@CORP.LOCAL",
+     "ServiceName": "sql101",
+     "TicketEncryptionType": "0x17",
+     "Status": "0x0",
+     "IpAddress": "10.0.0.5"
+    }
+   },
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice@CORP.LOCAL",
+     "ServiceName": "web01",
+     "TicketEncryptionType": "0x17",
+     "Status": "0x0",
+     "IpAddress": "10.0.0.5"
+    }
+   },
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice@CORP.LOCAL",
+     "ServiceName": "backup",
+     "TicketEncryptionType": "0x17",
+     "Status": "0x0",
+     "IpAddress": "10.0.0.5"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-DC-KERBEROAST",
+    "High",
+    "3 user service"
+   ]
+  ]
+ },
+ {
+  "name": "RC4 tickets for computer accounts and krbtgt are ignored",
+  "events": [
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice",
+     "ServiceName": "FS01$",
+     "TicketEncryptionType": "0x17",
+     "Status": "0x0"
+    }
+   },
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice",
+     "ServiceName": "krbtgt",
+     "TicketEncryptionType": "0x17",
+     "Status": "0x0"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "AES service tickets are ignored",
+  "events": [
+   {
+    "Id": 4769,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice",
+     "ServiceName": "sql101",
+     "TicketEncryptionType": "0x12",
+     "Status": "0x0"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "TGT without pre-authentication is AS-REP roasting",
+  "events": [
+   {
+    "Id": 4768,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "svc_old",
+     "PreAuthType": "0",
+     "Status": "0x0",
+     "TicketEncryptionType": "0x17",
+     "IpAddress": "10.0.0.9"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-DC-ASREP",
+    "Review",
+    "svc_old"
+   ]
+  ]
+ },
+ {
+  "name": "TGT with pre-authentication is ordinary",
+  "events": [
+   {
+    "Id": 4768,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "TargetUserName": "alice",
+     "PreAuthType": "2",
+     "Status": "0x0",
+     "TicketEncryptionType": "0x12"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "4625 against ten accounts from one address is a spray",
+  "events": [
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user0"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user1"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user2"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user3"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user4"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user5"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user6"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user7"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user8"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "user9"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-AUTH-SPRAY",
+    "High",
+    "10 different accounts from 10.0.0.66"
+   ]
+  ]
+ },
+ {
+  "name": "4771 and unknown-name 4768 count together",
+  "events": [
+   {
+    "Id": 4771,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "172.16.66.1",
+     "TargetUserName": "u0",
+     "Status": "0x18"
+    }
+   },
+   {
+    "Id": 4771,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "172.16.66.1",
+     "TargetUserName": "u1",
+     "Status": "0x18"
+    }
+   },
+   {
+    "Id": 4771,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "172.16.66.1",
+     "TargetUserName": "u2",
+     "Status": "0x18"
+    }
+   },
+   {
+    "Id": 4768,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "::ffff:172.16.66.1",
+     "TargetUserName": "x0",
+     "Status": "0x6"
+    }
+   },
+   {
+    "Id": 4768,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "::ffff:172.16.66.1",
+     "TargetUserName": "x1",
+     "Status": "0x6"
+    }
+   },
+   {
+    "Id": 4768,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "::ffff:172.16.66.1",
+     "TargetUserName": "x2",
+     "Status": "0x6"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-AUTH-SPRAY",
+    "Review",
+    "6 different accounts from 172.16.66.1"
+   ]
+  ]
+ },
+ {
+  "name": "one account failing many times is not a spray",
+  "events": [
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "10.0.0.66",
+     "TargetUserName": "alice"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "4648 for many accounts from one session is a spray",
+  "events": [
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u0",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u1",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u2",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u3",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u4",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u5",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u6",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u7",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u8",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u9",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u10",
+     "TargetServerName": "DESKTOP-1"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "jwrig",
+     "TargetUserName": "u11",
+     "TargetServerName": "DESKTOP-1"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-AUTH-SPRAY",
+    "High",
+    "12 different accounts from this host"
+   ]
+  ]
+ },
+ {
+  "name": "runas for one account is ordinary",
+  "events": [
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "alice",
+     "TargetUserName": "admin"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "alice",
+     "TargetUserName": "admin"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "alice",
+     "TargetUserName": "admin"
+    }
+   },
+   {
+    "Id": 4648,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "SubjectUserName": "alice",
+     "TargetUserName": "admin"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "RDP logon from a public address is Review",
+  "events": [
+   {
+    "Id": 4624,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "LogonType": "10",
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice",
+     "TargetDomainName": "CORP"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-RDP-PUBLIC-LOGON",
+    "Review",
+    "8.8.4.4 as CORP\\alice"
+   ]
+  ]
+ },
+ {
+  "name": "RDP logon after failures from the same address is High",
+  "events": [
+   {
+    "Id": 4624,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "LogonType": "10",
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice",
+     "TargetDomainName": "CORP"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice"
+    }
+   },
+   {
+    "Id": 4625,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice"
+    }
+   }
+  ],
+  "expect": [
+   [
+    "WIN-RDP-PUBLIC-LOGON",
+    "High",
+    "failed 5 logon"
+   ]
+  ]
+ },
+ {
+  "name": "RDP logon from a private address is ordinary",
+  "events": [
+   {
+    "Id": 4624,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "LogonType": "10",
+     "IpAddress": "192.168.1.20",
+     "TargetUserName": "alice",
+     "TargetDomainName": "CORP"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "a network logon from a public address is not RDP",
+  "events": [
+   {
+    "Id": 4624,
+    "Time": "2026-12-30T10:00:00Z",
+    "Data": {
+     "LogonType": "3",
+     "IpAddress": "8.8.4.4",
+     "TargetUserName": "alice",
+     "TargetDomainName": "CORP"
+    }
+   }
+  ],
+  "expect": []
+ },
+ {
+  "name": "no events, no findings",
+  "events": [],
+  "expect": []
+ }
+]

@@ -477,6 +477,12 @@ jobs:
       - name: COR-03 ClickFix correlation
         shell: pwsh
         run: pwsh -File tests/Test-ClickFixCorrelation.ps1
+      - name: Chain rules COR-04 to COR-06
+        shell: pwsh
+        run: pwsh -File tests/Test-ChainCorrelation.ps1
+      - name: Account and domain attacks in the event logs
+        shell: pwsh
+        run: pwsh -File tests/Test-AccountAttack.ps1
       - name: ClickFix and Defender action unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ClickFix.ps1
@@ -745,6 +751,12 @@ jobs:
       - name: COR-03 ClickFix correlation
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFixCorrelation.ps1
+      - name: Chain rules COR-04 to COR-06
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ChainCorrelation.ps1
+      - name: Account and domain attacks in the event logs
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-AccountAttack.ps1
       - name: ClickFix and Defender action unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFix.ps1

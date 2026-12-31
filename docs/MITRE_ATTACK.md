@@ -104,6 +104,12 @@ technique without raising a finding for it.
 | `browser` | Login Data / credential store metadata | T1555.003 Credentials from Web Browsers |
 | `browser` | Cookies / session artifacts | T1539 Steal Web Session Cookie |
 | `sessions` | 4625 failed-logon volume | T1110 Brute Force |
+| `sessions` | One source failing against many accounts (4625, 4771, 4768 unknown name), or one account trying many accounts' credentials from this host (4648) | T1110.003 Password Spraying |
+| `sessions` | Remote Desktop logon (4624 type 10) from a public address; High when the same address also failed logons | T1133 External Remote Services · T1021.001 Remote Desktop Protocol |
+| `eventlogs` | A computer account changed by ANONYMOUS LOGON (4742); a burst of Netlogon failures (5805) | T1210 Exploitation of Remote Services |
+| `eventlogs` | Directory replication rights used by an account that is not a domain controller (4662) | T1003.006 DCSync |
+| `eventlogs` | RC4 service tickets for user services (4769) | T1558.003 Kerberoasting |
+| `eventlogs` | Tickets issued without pre-authentication (4768) | T1558.004 AS-REP Roasting |
 | `users` | Local accounts with no password required | T1078 Valid Accounts |
 
 ### Lateral Movement
@@ -318,6 +324,12 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `browser` | Login Data / нууц үгийн сангийн metadata | T1555.003 Credentials from Web Browsers |
 | `browser` | Cookie / session-ийн артефакт | T1539 Steal Web Session Cookie |
 | `sessions` | 4625 амжилтгүй нэвтрэлтийн хэмжээ | T1110 Brute Force |
+| `sessions` | Нэг эх үүсвэрээс олон бүртгэлд амжилтгүй нэвтрэх (4625, 4771, үл мэдэгдэх нэртэй 4768), эсвэл нэг бүртгэл энэ хостоос олон бүртгэлийн credential оролдох (4648) | T1110.003 Password Spraying |
+| `sessions` | Public хаягаас орсон Remote Desktop logon (4624 type 10); тэр хаяг бас амжилтгүй нэвтэрсэн бол High | T1133 External Remote Services · T1021.001 Remote Desktop Protocol |
+| `eventlogs` | ANONYMOUS LOGON-оор өөрчилсөн computer бүртгэл (4742); Netlogon-ийн олон бүтэлгүйтэл (5805) | T1210 Exploitation of Remote Services |
+| `eventlogs` | Domain controller биш бүртгэлийн ашигласан directory replication эрх (4662) | T1003.006 DCSync |
+| `eventlogs` | Хэрэглэгчийн service-д зориулсан RC4 service ticket (4769) | T1558.003 Kerberoasting |
+| `eventlogs` | Pre-authentication-гүйгээр олгосон ticket (4768) | T1558.004 AS-REP Roasting |
 | `users` | Нууц үг шаардахгүй локал бүртгэл | T1078 Valid Accounts |
 
 #### Lateral Movement

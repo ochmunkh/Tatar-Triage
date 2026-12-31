@@ -83,6 +83,23 @@ for edition, ids in (('windows', win_ids), ('linux', lnx_ids)):
     for rid in sorted(listed - ids):
         errors.append('schema/rules.json lists %s, which the %s collector never emits' % (rid, edition))
 
+# --- chain rules name real rules ---------------------------------------------
+# A chain rule (COR-04 and after) raises one finding because another fired. A
+# ruleId in its Trigger or Raise list that no collector emits makes that half
+# of the chain silently never fire, so every name there must be a listed id.
+chain = re.search(r"\$script:ChainRules\s*=\s*@\((.*?)\n\)", read('Tatar.ps1'), re.S)
+if not chain:
+    errors.append('Tatar.ps1: could not read $script:ChainRules')
+else:
+    for m in re.finditer(r"Id\s*=\s*'(COR-\d+)'.*?Trigger\s*=\s*@\(([^)]*)\).*?Raise\s*=\s*@\(([^)]*)\)", chain.group(1), re.S):
+        for side, body in (('Trigger', m.group(2)), ('Raise', m.group(3))):
+            names = re.findall(r"'([^']+)'", body)
+            if not names:
+                errors.append('Tatar.ps1: %s has an empty %s list' % (m.group(1), side))
+            for rid in names:
+                if rid not in seen:
+                    errors.append('Tatar.ps1: %s %s names %s, which schema/rules.json does not list' % (m.group(1), side, rid))
+
 # --- schemas declare the same pattern ----------------------------------------
 for rel in ('schema/findings.schema.json', 'schema/summary.schema.json'):
     s = json.loads(read(rel))

@@ -381,6 +381,25 @@ Eventlogs модулийг нийтэд нээлттэй EVTX-ATTACK-SAMPLES ц�
 
 Цэвэр логоос нэг ч High finding гараагүй. Олон удаагийн амжилтгүй нэвтрэлтийг (4625 x 2000) sessions модуль гаргадаг бөгөөд үүнийг хоёр дахь богино run баталсан (Review). Алдсан, бодит цоорхой: Kerberoasting (4769) ба AS-REP roasting (4768), Zerologon (4742), тодорхой credential-ээр хийсэн password spray (4648), PowerShell 2.0 руу буулгалт (event 400), RDP session hijack (4778), Bits-Client лог дахь BITS job, 4688 дахь PowerSploit-ийн командын мөр, Invoke-Obfuscation-ийн encoding горим. Ихэнх нь domain controller-ийн event бөгөөд feature freeze-ийн дараа DC модуль хийхэд оролт болно; тус бүр нарийвчлалын gate-ээр дамжина.
 
+## Domain controller болон бүртгэлийн халдлага (1.21.0)
+
+Event log-ийн хоёр дахь шатанд алдсан гэж жагсаасан event-үүдийг дүрэм болгож, Windows Sandbox-д ижил аргаар (eventlogs болон sessions модуль, `Get-WinEvent`-ийг файл бүр рүү чиглүүлж) ажиллуулсан: hayabusa-ийн жишээ багцуудын (YamatoSecurity, DeepBlueCLI, EVTX-ATTACK-SAMPLES, EVTX-to-MITRE-Attack) 297 файл, мөн evtx-baseline-ийн цэвэр Windows 11 болон Server 2022 domain controller-ийн лог. Бүгд энэ repo-гоос гадна хадгалагддаг.
+
+| Жишээ | Үр дүн |
+|---|---|
+| DCSync (replication эрхтэй 4662, хоёр багц) | High, `WIN-DC-DCSYNC` |
+| Zerologon (ANONYMOUS LOGON-ийн хийсэн 4742, гурван файл) | High, `WIN-DC-ZEROLOGON` |
+| Kerberos brute force болон хэрэглэгч тоолох (4768, 4771: нэг хаягаас 48 ба 22 бүртгэл) | High, `WIN-AUTH-SPRAY` |
+| SMB password spray (нэг session-оос 41 бүртгэлийн 4648) | High, `WIN-AUTH-SPRAY` |
+| 9 бүртгэлийн эсрэг Kerbrute маягийн spray | Review, `WIN-AUTH-SPRAY` |
+| Kerberoasting (файл бүрт нэг RC4 ticket, гурван файл) | Review, `WIN-DC-KERBEROAST` |
+| AS-REP roasting (файл бүрт нэг бүртгэл, гурван файл) | Review, `WIN-DC-ASREP` |
+| Ганц Netlogon бүтэлгүйтэл (5805) | юу ч үгүй: гурав ба түүнээс дээш хэрэгтэй |
+| Нэг бүртгэлийн эсрэг 2000 амжилтгүй нэвтрэлт | өмнөх амжилтгүй нэвтрэлтийн тооны finding, spray биш |
+| Цэвэр Windows 11 болон Server 2022 DC-ийн лог | шинэ дүрмүүдээс юу ч үгүй |
+
+Эхний run-аар FilterHashtable-ийн event талбарын түлхүүрүүд Windows PowerShell 5.1 дээр юу ч олдоггүй нь илэрсэн тул event талбараар шүүсэн query бүр хоосон буцаж байсан; release-ээс өмнө query-г XPath болгож сольж, run-ыг давтсан. Security log-ийг уншихад administrator хэрэгтэй; түүнгүйгээр ажиллуулахад эдгээр шалгалтыг шалгаагүй гэж тэмдэглэнэ. Domain controller биш хост дээр домэйны шалгалт coverage-ийн цоорхой биш, тайлангийн нэг мөр болно.
+
 ## Илрүүлэлтийн шат (1.20.0)
 
 The DFIR Report-той тулгахад хамгийн олон удаа алдсан ул мөрийн төрлүүдийг дүрэм болгон нэмж, өмнөхтэй ижил аргаар хэмжсэн: Windows Sandbox-д найман шинэ stand-in (W61-ээс W68, хор хөнөөлгүй хуулбар болон хэзээ ч ажиллуулаагүй history мөр), дараа нь хуурамч дохиог шалгах цэвэр Sandbox run.
@@ -414,7 +433,7 @@ The DFIR Report-ийн арван нэгэн кейсийг (2023 оны 12-р �
 | PsExec | 3 | Гаргадаг |
 | comsvcs.dll-ээр LSASS dump хийсэн, ordinal-ыг cmd.exe-ийн caret-аар бичсэн (`#+0000^24`) | 1 | **Алдсан; энэ шатанд засагдсан** (credential dump-ийн дүрмүүд текстийг cmd.exe-ийн ажиллуулдаг хэлбэрээр уншдаг болсон) |
 
-Алдсан зүйлс, хэдэн тайланд гарснаар эрэмбэлэв. Эхний тав нь 1.20.0-д дүрэм болсон (доорх илрүүлэлтийн шатыг үз); үлдсэн дөрөв нь хэвээр бөгөөд тус бүр нарийвчлалын gate-ээр дамжина:
+Алдсан зүйлс, хэдэн тайланд гарснаар эрэмбэлэв. Эхний тав нь 1.20.0-д, зургаа ба долоо дахь нь 1.21.0-д дүрэм болсон (дээрх шатуудыг үз); tunnel болон shell эхлүүлсэн сервер үлдсэн:
 
 1. Хэрэглэгчийн эсвэл staging хавтас дахь халдагчийн хэрэгслүүд нэрээрээ: SoftPerfect NetScan, AdFind, rclone болон Restic (ихэвчлэн нэрийг нь сольсон), NetExec, Advanced IP Scanner, SharpHound (9 тайлан).
 2. Аль ч walk хамардаггүй staging хавтас дахь exe: `C:\ProgramData` өөрөө, `C:\Users\Public`, `C:\PerfLogs`, `C:\Intel`, `C:\temp` (7).

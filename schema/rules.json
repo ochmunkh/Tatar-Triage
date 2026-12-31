@@ -332,6 +332,13 @@
       "title": "AppInit_DLLs is set (DLL loaded into most user processes)"
     },
     {
+      "id": "WIN-AUTH-SPRAY",
+      "edition": "windows",
+      "category": "sessions",
+      "severity": "varies",
+      "title": "Failed logons against many accounts from one source, or one account trying many credentials (password spraying)"
+    },
+    {
       "id": "WIN-AUTOSTART-RISKY-COMMAND",
       "edition": "windows",
       "category": "persistence",
@@ -365,6 +372,41 @@
       "category": "persistence",
       "severity": "High",
       "title": "Several CLSIDs registered per-user and machine-wide point at one server"
+    },
+    {
+      "id": "WIN-DC-ASREP",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "varies",
+      "title": "Kerberos tickets issued without pre-authentication (AS-REP roasting)"
+    },
+    {
+      "id": "WIN-DC-DCSYNC",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "High",
+      "title": "Directory replication rights used by an account that is not a domain controller (DCSync)"
+    },
+    {
+      "id": "WIN-DC-KERBEROAST",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "varies",
+      "title": "RC4 service tickets for user services (Kerberoasting)"
+    },
+    {
+      "id": "WIN-DC-NETLOGON-FAIL",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "Review",
+      "title": "Several Netlogon authentication failures (event 5805)"
+    },
+    {
+      "id": "WIN-DC-ZEROLOGON",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "High",
+      "title": "Computer account changed by ANONYMOUS LOGON (Zerologon)"
     },
     {
       "id": "WIN-DEFENDER-DETECTION",
@@ -645,6 +687,13 @@
       "category": "lateral",
       "severity": "Review",
       "title": "Remote Desktop is enabled and does not require Network Level Authentication"
+    },
+    {
+      "id": "WIN-RDP-PUBLIC-LOGON",
+      "edition": "windows",
+      "category": "sessions",
+      "severity": "varies",
+      "title": "Remote Desktop logon from a public address"
     },
     {
       "id": "WIN-RMM-HISTORY",
