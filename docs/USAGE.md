@@ -55,7 +55,7 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 
 | Option | Description |
 |--------|-------------|
-| `-Quick` / `--quick` | The highest-signal subset, ~10s. Answers *"is something wrong on this host"*; `-All` answers *"how did it get here"*. The membership is measured, not chosen by taste, and `-List` marks it — so there is one copy of the list, in the code |
+| `-Quick` / `--quick` | The highest-signal subset, ~10s. Answers *"is something wrong on this host"*; `-All` answers *"how did it get here"*. The membership is measured, not chosen by taste, and `-List` marks it — so there is one copy of the list, in the code. The run ends with a **Verdict** line (console and `summary.txt`): *LOOK FURTHER* with the number of active High findings, or *no High finding in the quick profile*, which says how many modules ran and is not a clean bill of health |
 | `-All` / `--all` | Run all modules |
 | `-Modules a,b,c` | Run only the named modules |
 | `-List` | List modules and exit |

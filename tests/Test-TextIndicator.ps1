@@ -29,7 +29,7 @@ function Get-Block { param([string]$Start, [char]$Open, [char]$Close)
     $d = 0; $i = $src.IndexOf($Open, $st)
     while ($i -lt $src.Length) { if ($src[$i] -eq $Open) { $d++ } elseif ($src[$i] -eq $Close) { $d--; if ($d -eq 0) { break } }; $i++ }
     $src.Substring($st, $i - $st + 1) }
-Invoke-Expression (Get-Block '$script:CredDumpRules = @(' '(' ')')
+foreach ($tb in '$script:CredDumpRules = @(', '$script:RecoveryRules = @(', '$script:ExfilToolRules = @(') { Invoke-Expression (Get-Block $tb '(' ')') }
 foreach ($fn in 'function Test-PublicAddress', 'function Get-TextIndicator', 'function Get-TextRuleId', 'function Format-TextIndicatorMessage', 'function Get-Technique', 'function Get-OfficeMacroMarker') { Invoke-Expression (Get-Block $fn '{' '}') }
 Write-Host ("Lifted the rule table, Test-PublicAddress, Get-TextIndicator, Format-TextIndicatorMessage, Get-Technique and Get-OfficeMacroMarker from {0}" -f (Split-Path $Collector -Leaf))
 Write-Host ''
@@ -42,9 +42,14 @@ foreach ($line in [IO.File]::ReadAllLines($Cases)) {
     $c = $line -split "`t"
     if ($c.Count -lt 3) { continue }
     $ti = Get-TextIndicator $c[0]
-    $got = if (-not $ti) { 'none' } elseif ($ti.Kind -eq 'credential dump') { 'credential' } elseif ($ti.Kind -eq 'compressed script') { 'stager' } elseif ($ti.Kind -match 'hex') { 'hex' } elseif ($ti.Kind -eq 'bare public IP') { 'bareip' } else { 'base64' }
+    $got = if (-not $ti) { 'none' } elseif ($ti.Kind -eq 'credential dump') { 'credential' } elseif ($ti.Kind -eq 'compressed script') { 'stager' } elseif ($ti.Kind -eq 'recovery inhibited') { 'ransomprep' } elseif ($ti.Kind -eq 'exfil tool') { 'exfil' } elseif ($ti.Kind -match 'hex') { 'hex' } elseif ($ti.Kind -eq 'bare public IP') { 'bareip' } else { 'base64' }
     $note = if ($c.Count -gt 3) { $c[3] } else { '' }
     Check ("{0,-10} {1}" -f $c[1], $note) ($got -eq $c[1]) "got $got"
+    # optional fifth column: the ATT&CK technique(s) the finding's message maps to
+    if ($c.Count -gt 4 -and $c[4] -and $ti) {
+        $tech = (Get-Technique 'process' (Format-TextIndicatorMessage $ti 'a command line')) -join ','
+        Check ("  technique {0} for: {1}" -f $c[4], $note) ($tech -eq $c[4]) "got $tech"
+    }
 }
 Check 'empty text is no indicator' (-not (Get-TextIndicator ''))
 Check 'a credential dump outranks an encoded URL on the same line' ((Get-TextIndicator 'rundll32 comsvcs.dll MiniDump aHR0cHM6Ly').Kind -eq 'credential dump')

@@ -465,6 +465,20 @@
       "title": "Unusual service installed (event 7045)"
     },
     {
+      "id": "WIN-FILE-DUALUSE-TOOL",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Attacker-favoured tool in a user or staging folder (NetScan, AdFind, rclone, restic, NetExec, Advanced IP Scanner, SharpHound)"
+    },
+    {
+      "id": "WIN-FILE-STAGING",
+      "edition": "windows",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Programs or scripts in a staging folder (PerfLogs, Intel, C:\\temp, the root of ProgramData, Users\\Public)"
+    },
+    {
       "id": "WIN-FILE-TEMP-EXECUTABLES",
       "edition": "windows",
       "category": "indicators",
@@ -703,11 +717,25 @@
       "title": "Credential dump or browser-password tool in a command line, history or event"
     },
     {
+      "id": "WIN-TEXT-EXFIL-TOOL",
+      "edition": "windows",
+      "category": "process",
+      "severity": "Review",
+      "title": "Exfiltration tool command line (rclone or restic, possibly renamed)"
+    },
+    {
       "id": "WIN-TEXT-OTHER",
       "edition": "windows",
       "category": "process",
       "severity": "varies",
       "title": "Other text indicator in a command line, history or event"
+    },
+    {
+      "id": "WIN-TEXT-RANSOM-PREP",
+      "edition": "windows",
+      "category": "process",
+      "severity": "High",
+      "title": "Ransomware preparation command: shadow copies or backups deleted, recovery turned off, event logs cleared"
     },
     {
       "id": "WIN-TEXT-STAGER",

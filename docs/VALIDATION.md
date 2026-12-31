@@ -368,6 +368,68 @@ The eventlogs module was run against each file of the public EVTX-ATTACK-SAMPLES
 
 Raised: log clearing (1102, 104), Defender detections in a Defender log, and services installed to run a shell. Most of the 86 that raised nothing are events Tatar does not judge on purpose (5145 share access, 4662 directory access, 4624 logons, MSSQL and BITS events): they belong to an event-log hunter such as Chainsaw or Hayabusa. Two gaps were real and are fixed: a service whose image path is a bare `cmd.exe` (two of three services in a named-pipe escalation sample), and 4104 script blocks were not read for the text indicators already applied to command lines (credential dump, encoded URL, URL to a bare public IP). Left for later, on purpose: obfuscated script blocks (string concatenation as in an Emotet sample; a gzip and base64 payload) and an LSASS dump written with MiniDumpWriteDump in a script block - each is a new rule, not a fix.
 
+## Event log samples, second round (1.20.0)
+
+The same method (the eventlogs module, `Get-WinEvent` pointed at each file), run inside Windows Sandbox and never on a host, on three sets kept outside this repository: EVTX-ATTACK-SAMPLES again; the hayabusa-sample-evtx collection (zip of 2026-12-31, SHA-256 `e400dddc510aaf58b6cb16512a432856032f6d84708e9e5ef7ae8bd6de39623c`; its own copy of EVTX-ATTACK-SAMPLES left out); and, for false positives, the clean Windows 11 and Windows Server 2022 domain controller logs of NextronSystems evtx-baseline v0.8.5 (Apache-2.0; `win11-client.tgz` SHA-256 `6caab839...0ff0202`, `win2022-ad.tgz` `dde89557...b34ec1`), limited to the channels Tatar reads.
+
+| Set | Files Tatar reads | Raised a finding | What it shows |
+|---|---|---|---|
+| EVTX-ATTACK-SAMPLES | 86 | 32 (28 at 1.17.9) | The four rules added since then fired where expected (MiniDumpWriteDump and LSASS, the compressed stager in 4104, a service that runs a shell, an account added to Administrators); no file lost a finding |
+| hayabusa: YamatoSecurity | 11 | 4 | Only log clearing (1102), left by whoever recorded the samples |
+| hayabusa: DeepBlueCLI | 21 | 18 | The stager in 4688, services with an encoded command, Metasploit psexec services, Invoke-Obfuscation script blocks |
+| hayabusa: EVTX-to-MITRE-Attack | 260 | 43 | Mostly log clearing; also services, stagers, LSASS dumps, Defender detections and changes to domain admin groups |
+| Clean Windows 11 (evtx-baseline) | 7 channels | 1 file, 2 Review | Two accounts added to Administrators at setup; no High |
+| Clean Windows Server 2022 DC (evtx-baseline) | 7 channels | 0 | |
+
+No High finding came from the clean logs. A burst of failed logons (4625 x 2000) is raised by the sessions module, which a second, short run confirmed (Review). Missed, and real gaps: Kerberoasting (4769) and AS-REP roasting (4768), Zerologon (4742), password spraying with explicit credentials (4648), a PowerShell 2.0 downgrade (event 400), RDP session hijacking (4778), a BITS job in the Bits-Client log, PowerSploit command lines in 4688 and the encoding menu of Invoke-Obfuscation. Most are domain controller events; they are the input for a DC module after the feature freeze, each behind the precision gate.
+
+## Detection round (1.20.0)
+
+The kinds of artifact the cross-check with The DFIR Report showed missing most often, added as rules and measured the same way as before: eight new stand-ins in Windows Sandbox (W61 to W68, benign copies and history lines that are never run), then a clean Sandbox run for false positives.
+
+| Stand-in | Result |
+|---|---|
+| W61 NetScan by name, with its settings file, in `Documents\000` | Review, `WIN-FILE-DUALUSE-TOOL` (one per file) |
+| W62 a script in `C:\PerfLogs`; W63 a program at the root of ProgramData | Review, `WIN-FILE-STAGING` (one per folder) |
+| W64 `vssadmin delete shadows` in the PowerShell history | High, `WIN-TEXT-RANSOM-PREP`, T1490 |
+| W65 a renamed restic backing up a file list | Review, `WIN-TEXT-EXFIL-TOOL`, T1567.002 |
+| W66 Veeam credentials read from its database | High, credential dump, T1555 |
+| W67 RustDesk under Program Files | Review, RMM |
+| W68 an AnyDesk `ad_svc.trace` with a relay login | Review, RMM history |
+
+All eight raised what was expected; the earlier stand-ins gave the same result as before (60 findings, the same 4 reported only and 4 missed), with no error. The clean Sandbox run raised the same 4 findings as the precision baseline and nothing from the new rules. On a desktop in ordinary use the staging rule named `C:\temp`, which held five scripts of the owner's: that folder is in the list because intruders use it, and a developer machine will show it as Review.
+
+## Cross-check with The DFIR Report (1.20.0)
+
+Eleven case reports from The DFIR Report (December 2023 to December 2026: INC, Akira, The Gentlemen, LockBit, Lynx, RansomHub, Nokoyawa and BlueSky ransomware, Lunar Spider, a SectopRAT intrusion and KongTuke FileFix) were read for what each intrusion left on a host, and every artifact was set against what Tatar raises. Nothing was replayed; this says which kinds of artifact the tool would see, not how often it would see them.
+
+| Seen in the reports | Reports | Tatar |
+|---|---|---|
+| Run keys, scheduled tasks and Startup entries that start a program from AppData, ProgramData or Users\Public | 7 | Raised (autostart rules) |
+| A service installed to run a shell, an encoded or compressed PowerShell, or Meterpreter's named-pipe command | 4 | Raised (event 7045) |
+| Event logs cleared (1102, 104) | 3 | Raised, High |
+| AnyDesk, Atera, Splashtop installed as a service | 5 | Raised (RMM) |
+| A local account created and added to Administrators | 3 | Raised |
+| A driver loaded from %TEMP% as a service (BYOVD) | 1 | Raised, High |
+| A command pasted into the Run dialog (FileFix) | 1 | Raised, High |
+| Defender real-time protection turned off | 3 | Raised when Defender is the active product |
+| PsExec | 3 | Raised |
+| LSASS dumped with comsvcs.dll, the ordinal written with a cmd.exe caret (`#+0000^24`) | 1 | **Missed; fixed in this round** (the credential-dump rules read the text as cmd.exe runs it) |
+
+Missed, in order of how many reports showed it. The first five became rules in 1.20.0 (see the detection round below); the other four remain, each to go behind the precision gate:
+
+1. Attacker tools named in user or staging folders: SoftPerfect NetScan, AdFind, rclone and Restic (often renamed), NetExec, Advanced IP Scanner, SharpHound (9 reports).
+2. Executables in staging folders that no walk covers: `C:\ProgramData` itself, `C:\Users\Public`, `C:\PerfLogs`, `C:\Intel`, `C:\temp` (7).
+3. Preparation for encryption on a command line, in 4104 or in 4688: `vssadmin delete shadows`, removing `Win32_ShadowCopy`, `wevtutil cl`, copying `ntds.dit` (4).
+4. Remote-access tools not in the catalogue (SimpleHelp, RustDesk, GoTo Resolve), and AnyDesk's `ad_svc.trace`, which holds the remote address (4).
+5. Veeam credentials read from its database or with `Veeam-Get-Creds` (3).
+6. Domain controller events: Zerologon (5805, 4742 by ANONYMOUS LOGON) and DCSync (4662 with the replication right) (3).
+7. A successful RDP logon (4624, type 10) from a public address (2).
+8. Tunnels: `cloudflared` as a service, `ssh -R` from a server (2).
+9. A web or database server (java, sqlservr) starting a shell, and SQL Server's failed logons (18456) (2).
+
+Out of reach by design: LSASS handles, process injection, named pipes and timestomping are Sysmon or memory evidence, which the collector does not read; exfiltration volumes and C2 addresses are network evidence.
+
 ## Detection round (1.18.0)
 
 Four stand-ins in Windows Sandbox for the new rules, none of them harmful: three PowerShell

@@ -1,0 +1,5 @@
+# active_high	quick	ran	total	expected verdict ({ALL} is -All on Windows, --all on Linux)
+0	1	9	33	no High finding in the quick profile (9 of 33 modules) - not a clean bill of health; run {ALL} when in doubt
+0	0	33	33	no High finding - read the Review leads and WHAT COULD NOT BE CHECKED before calling the host clean
+2	1	9	33	LOOK FURTHER - 2 active High finding(s): start with the first one below, then run {ALL} and keep the evidence
+1	0	33	33	LOOK FURTHER - 1 active High finding(s): start with the first one below, then keep the evidence (memory, disk) before anything on the host changes

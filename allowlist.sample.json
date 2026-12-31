@@ -15,6 +15,8 @@
     "NVIDIA Corporation"
   ],
   "hashes": [],
+  "_rules_comment": "ruleIds (schema/rules.json) whose findings are all known-good on this estate, e.g. \"WIN-RMM-PRESENT\" where a remote-access tool is sanctioned. Coarser than a path: every finding of that check is hidden, so list a rule only after reading what it raised here. An IOC hit still re-activates the finding.",
+  "rules": [],
   "_packageOwned_comment": "Linux only, off unless set: when true, findings whose binary is owned by an installed dpkg/rpm package are suppressed as vendor-trusted. Ownership says where a file came from, not that it is unchanged, so a replaced package binary is suppressed too.",
   "packageOwned": false
 }

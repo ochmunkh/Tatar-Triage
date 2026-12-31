@@ -60,7 +60,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | System configuration | Registry hives (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Copy, only with `-CollectHives` (credential material; may alert an EDR); transaction logs and backups not collected |
 | System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756) and similar; full `.evtx` only with `-ExportEvtx` |
 | System logs | User Access Logging | No |
-| History | PowerShell history | Report, and Judged for a credential dump, a URL written in hex or base64, or a URL to a bare public IP address |
+| History | PowerShell history | Report, and Judged for a credential dump, a ransomware preparation command, an exfiltration tool, a URL written in hex or base64, or a URL to a bare public IP address |
 | Browser | History, extensions | Report: metadata only, no decryption |
 | Memory | (not a triage group) | Optional, `-MemoryDump`, with a `winpmem` you supply |
 

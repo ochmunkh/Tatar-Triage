@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.19.0-blue" alt="v1.19.0">
+  <img src="https://img.shields.io/badge/version-1.20.0-blue" alt="v1.20.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -58,7 +58,7 @@ sudo ./linux/tatar-linux.sh --all --output /mnt/usb/evidence --caseid IR-2026-01
 
 ## Анхны triage
 
-Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Эхэнд finding-ууд хамгийн хүчтэйгээсээ эхлэн жагсагдана. Тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтай. Төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.mn.md](docs/VALIDATION.mn.md)-ийн Windows Sandbox lab дээрх 1.19.0-ийн бодит run, тэнд stand-in-уудыг зориуд суулгасан. Хэрэгслийн гаралт (summary, тайлан, viewer) англи хэлээр байдаг тул зураг ч англиар байна:
+Ажиллуулаад нотлох хавтас дахь `summary.txt`-ийг нээ. Console-д ч хэвлэгддэг **Verdict** мөр эхний асуултад хариулна: идэвхтэй High finding-ийн тоотой *LOOK FURTHER*, эсвэл *no High finding*. Сүүлийнх нь хост цэвэр гэсэн баталгаа биш. Эхэнд finding-ууд хамгийн хүчтэйгээсээ эхлэн жагсагдана. Тус бүр id, модуль, ATT&CK техник, үндэслэсэн нотолгоо, дараагийн алхамтай. Төгсгөлд нь run юуг шалгаж чадаагүйг бичнэ. Энэ бол [VALIDATION.mn.md](docs/VALIDATION.mn.md)-ийн Windows Sandbox lab дээрх 1.19.0-ийн бодит run, тэнд stand-in-уудыг зориуд суулгасан. Хэрэгслийн гаралт (summary, тайлан, viewer) англи хэлээр байдаг тул зураг ч англиар байна:
 
 <p align="center">
   <img src="docs/sample_summary.png" alt="Triage дүгнэлт" width="760">
@@ -100,11 +100,12 @@ Tatar Triage нь бүрэн цуглуулагч эсвэл олон хосты
 
 | Хэмжилт | Үр дүн |
 |---|---|
-| Commit бүрт автомат тест | 91 тест script. Windows contract 243, Linux contract 50; аюулгүй байдлын тест 66 (Linux) ба 53 (Windows); бүгд амжилттай |
-| Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9-өөс 1.19.0 хүртэлх хувилбар дээр 60 хүртэл stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга |
+| Commit бүрт автомат тест | 93 тест script. Windows contract 243, Linux contract 50; аюулгүй байдлын тест 66 (Linux) ба 53 (Windows); бүгд амжилттай |
+| Зориуд суулгасан stand-in, Windows Sandbox | Анхны 50-аас: 45 нь finding болсон, 2 зөвхөн тайланд, 2 илрээгүй (RDP идэвхтэй, Defender зогссон үеийн exclusion), 1 offline үед давтагдахгүй. 1.17.4-ийн засварт зориулж нэмсэн 3 (W50–W52) хүлээгдсэн үр дүнг өгсөн. 1.17.9-өөс 1.20.0 хүртэлх хувилбар дээр 68 хүртэл stand-in-ээр дахин ажиллуулахад илрээгүй нь ижил, регресс алга; 1.20.0-д нэмсэн 8 (W61–W68) бүгд finding болсон |
 | Atomic Red Team, Windows, 60 тест (1.17.0) | Ул мөр үлдээсэн 27-гоос: 16 finding, 4 тайланд, 7-г зориуд хамруулаагүй, учир нь тэр шалгалт олохоосоо их хуурамч дохио гаргана. 17 ул мөр үлдээгээгүй; 16 Sandbox-д ажиллаж чадаагүй (сүлжээ, Defender, домэйн байхгүй) |
 | Atomic Red Team, Linux, 30 тест (1.17.0) | Ул мөр үлдээсэн 8-аас: 4 finding, 4 тайланд. 10 ул мөр үлдээгээгүй; 12 ажиллаагүй эсвэл алгассан (нэг нь бүх файлын системийг устгадаг) |
-| Нийтэд нээлттэй халдлагын event log, EVTX-ATTACK-SAMPLES (1.17.9) | 278 файл: 192 нь Sysmon, Tatar уншдаггүй; уншдаг 86-аас 28 нь finding гаргасан. Олдсон 2 цоорхой (зөвхөн `cmd.exe`-тэй service, script block-ийг текст тэмдгээр шалгаагүй) засагдсан |
+| Нийтэд нээлттэй халдлагын event log, EVTX-ATTACK-SAMPLES болон hayabusa-ийн жишээ (1.20.0) | EVTX-ATTACK-SAMPLES: Tatar-ын уншдаг 86 файлаас 32 нь finding гаргасан (1.17.9 үед 28). Hayabusa-ийн багцууд Tatar-ын одоохондоо дүгнэдэггүй domain controller-ийн халдлагуудыг (Kerberoasting, Zerologon, password spray) нэмж харуулсан бөгөөд [Баталгаажуулалт](docs/VALIDATION.mn.md#event-log-ийн-жишээ-хоёр-дахь-шат-1200)-д жагсаасан. Цэвэр Windows 11 болон Server 2022 DC-ийн лог (evtx-baseline): High байхгүй |
+| Бодит халдлага, The DFIR Report (1.20.0) | 11 кейсийг хост дээр юу үлдээснээр уншсан. Гаргадаг: AppData, ProgramData дахь autostart, shell ажиллуулдаг service, цэвэрлэсэн лог, RMM service, шинэ local admin, %TEMP%-ээс BYOVD, FileFix. Байгаа дүрмийг тойрч гарах нэг арга засагдсан. Алдсан 9 төрлөөс хамгийн олон гарсан тав нь 1.20.0-д дүрэм болсон (нэрээр нь таних хэрэгсэл, staging хавтас, ransomware-ийн бэлтгэл, нэмэлт RMM хэрэгсэл, Veeam-ийн credential) бөгөөд тус бүрийг Sandbox-д суулгаж илрүүлсэн; үлдсэн дөрвийг [Баталгаажуулалт](docs/VALIDATION.mn.md#the-dfir-report-той-тулгасан-нь-1200)-д жагсаасан |
 | Юу ч суулгаагүй хост (1.17.2) | 7 систем: High finding байхгүй, 17 Review, тус бүр ердийн зүйл ([цэвэр машин юу харуулдаг вэ](docs/EXPECTED.mn.md)) |
 | Цэвэр хост дээрх нарийвчлалын gate (1.19.0) | Finding бүр `ruleId`-тэй; цэвэр Windows Sandbox дээрх run 2 дүрмээс 4 finding гаргаж, High гаргаагүй, цэвэр Ubuntu VM нэгийг ч гаргаагүй; хоёр CI runner мөн бүртгэгдсэн. Дүрэм High гаргах, бүртгэлгүйгээр ажиллах эсвэл босгоосоо олон удаа ажиллахад CI унана ([Баталгаажуулалт](docs/VALIDATION.mn.md#нарийвчлалын-gate-1190)) |
 | Бодит систем | 11: Windows 11, Windows Server 2019, Windows хөгжүүлэгчийн машин; Ubuntu, Debian, Kali, Rocky, CentOS, openSUSE, Artix, Manjaro ([туршсан орчин](docs/TESTED.mn.md)); 10 хуурамч дохио эсвэл цоорхой олдож, бүгд 1.17.4-т засагдсан |

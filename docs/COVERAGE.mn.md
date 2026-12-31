@@ -61,7 +61,7 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | System configuration | Registry hive (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Хуулбар, зөвхөн `-CollectHives`-тай (нууц үгийн материал; EDR-ийг сэрэмжлүүлж болзошгүй); transaction log, backup-ийг цуглуулахгүй |
 | System logs | Event log | Тайлан: run бүрт сонгосон event ID, мөн лог цэвэрлэлт (1102, 104), амжилтгүй нэвтрэлт, shell ажиллуулдаг эсвэл хэрэглэгч бичих эрхтэй хавтаснаас эхэлдэг суулгасан service (7045), эрх бүхий бүлэгт нэмэгдсэн гишүүн (4728, 4732, 4756) зэргийг Дүгнэдэг; бүтэн `.evtx` зөвхөн `-ExportEvtx`-тай |
 | System logs | User Access Logging | Үгүй |
-| History | PowerShell түүх | Тайлан, мөн credential dump, hex эсвэл base64-өөр бичсэн URL, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
+| History | PowerShell түүх | Тайлан, мөн credential dump, ransomware-ийн бэлтгэл команд, exfiltration хэрэгсэл, hex эсвэл base64-өөр бичсэн URL, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
 | Browser | Түүх, extension | Тайлан: зөвхөн metadata, тайлахгүй |
 | Memory | (triage бүлэг биш) | Сонголтоор, `-MemoryDump`, таны өгсөн `winpmem`-ээр |
 

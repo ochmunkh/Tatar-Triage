@@ -366,6 +366,68 @@ Eventlogs модулийг нийтэд нээлттэй EVTX-ATTACK-SAMPLES ц�
 
 Гаргасан: лог цэвэрлэлт (1102, 104), Defender-ийн лог дахь Defender-ийн илрүүлэлт, shell ажиллуулахаар суулгасан service. Юу ч гаргаагүй 86-ын ихэнх нь Tatar-ын санаатайгаар дүгнэдэггүй event (5145 share-ийн хандалт, 4662 directory-ийн хандалт, 4624 нэвтрэлт, MSSQL болон BITS-ийн event): эдгээр нь Chainsaw, Hayabusa зэрэг event-log hunter-ийн ажил. Хоёр цоорхой бодит байсан бөгөөд засагдсан: image зам нь ил `cmd.exe` байгаа service (named pipe-аар эрх нэмэгдүүлэх жишээний гурван service-ийн хоёр), мөн 4104 script block-ийг командын мөрөнд аль хэдийн хэрэглэдэг текстийн шинж тэмдгээр (credential dump, encoded URL, ил public IP руу чиглэсэн URL) уншдаггүй байсан. Санаатайгаар дараа нь хийхээр үлдээсэн: obfuscation хийсэн script block (Emotet-ийн жишээ шиг мөр залгалт; gzip болон base64 payload) болон script block дахь MiniDumpWriteDump-аар бичсэн LSASS dump - тус бүр засвар биш, шинэ дүрэм.
 
+## Event log-ийн жишээ, хоёр дахь шат (1.20.0)
+
+Ижил аргаар (eventlogs модуль, `Get-WinEvent`-ийг файл бүр рүү чиглүүлсэн) хост дээр биш, зөвхөн Windows Sandbox дотор, энэ repo-оос гадуур хадгалсан гурван багц дээр ажиллуулсан: EVTX-ATTACK-SAMPLES-ийг дахин; hayabusa-sample-evtx цуглуулга (2026-12-31-ний zip, SHA-256 `e400dddc510aaf58b6cb16512a432856032f6d84708e9e5ef7ae8bd6de39623c`; доторх EVTX-ATTACK-SAMPLES-ийн хуулбарыг оруулаагүй); мөн хуурамч дохиог хэмжихэд NextronSystems evtx-baseline v0.8.5-ийн цэвэр Windows 11 болон Windows Server 2022 domain controller-ийн логууд (Apache-2.0; `win11-client.tgz` SHA-256 `6caab839...0ff0202`, `win2022-ad.tgz` `dde89557...b34ec1`), Tatar-ын уншдаг сувгуудаар хязгаарласан.
+
+| Багц | Tatar уншдаг файл | Finding гаргасан | Юу харуулав |
+|---|---|---|---|
+| EVTX-ATTACK-SAMPLES | 86 | 32 (1.17.9 үед 28) | Түүнээс хойш нэмсэн дөрвөн дүрэм хүлээгдсэн газартаа ажилласан (MiniDumpWriteDump ба LSASS, 4104 дахь шахсан stager, shell ажиллуулдаг service, Administrators-д нэмэгдсэн бүртгэл); finding-ээ алдсан файл байхгүй |
+| hayabusa: YamatoSecurity | 11 | 4 | Зөвхөн дээж бичсэн хүний үлдээсэн лог цэвэрлэлт (1102) |
+| hayabusa: DeepBlueCLI | 21 | 18 | 4688 дахь stager, encoded командтай service, Metasploit psexec service, Invoke-Obfuscation script block |
+| hayabusa: EVTX-to-MITRE-Attack | 260 | 43 | Голдуу лог цэвэрлэлт; мөн service, stager, LSASS dump, Defender-ийн илрүүлэлт, domain-ийн admin бүлгийн өөрчлөлт |
+| Цэвэр Windows 11 (evtx-baseline) | 7 суваг | 1 файл, 2 Review | Суулгах үед Administrators-д нэмэгдсэн хоёр бүртгэл; High байхгүй |
+| Цэвэр Windows Server 2022 DC (evtx-baseline) | 7 суваг | 0 | |
+
+Цэвэр логоос нэг ч High finding гараагүй. Олон удаагийн амжилтгүй нэвтрэлтийг (4625 x 2000) sessions модуль гаргадаг бөгөөд үүнийг хоёр дахь богино run баталсан (Review). Алдсан, бодит цоорхой: Kerberoasting (4769) ба AS-REP roasting (4768), Zerologon (4742), тодорхой credential-ээр хийсэн password spray (4648), PowerShell 2.0 руу буулгалт (event 400), RDP session hijack (4778), Bits-Client лог дахь BITS job, 4688 дахь PowerSploit-ийн командын мөр, Invoke-Obfuscation-ийн encoding горим. Ихэнх нь domain controller-ийн event бөгөөд feature freeze-ийн дараа DC модуль хийхэд оролт болно; тус бүр нарийвчлалын gate-ээр дамжина.
+
+## Илрүүлэлтийн шат (1.20.0)
+
+The DFIR Report-той тулгахад хамгийн олон удаа алдсан ул мөрийн төрлүүдийг дүрэм болгон нэмж, өмнөхтэй ижил аргаар хэмжсэн: Windows Sandbox-д найман шинэ stand-in (W61-ээс W68, хор хөнөөлгүй хуулбар болон хэзээ ч ажиллуулаагүй history мөр), дараа нь хуурамч дохиог шалгах цэвэр Sandbox run.
+
+| Stand-in | Үр дүн |
+|---|---|
+| W61 `Documents\000` дахь NetScan нэрээрээ, тохиргооны файлтайгаа | Review, `WIN-FILE-DUALUSE-TOOL` (файл бүрт нэг) |
+| W62 `C:\PerfLogs` дахь script; W63 ProgramData-ийн root дахь програм | Review, `WIN-FILE-STAGING` (хавтас бүрт нэг) |
+| W64 PowerShell history дахь `vssadmin delete shadows` | High, `WIN-TEXT-RANSOM-PREP`, T1490 |
+| W65 файлын жагсаалтыг backup хийж буй нэрийг нь сольсон restic | Review, `WIN-TEXT-EXFIL-TOOL`, T1567.002 |
+| W66 Veeam-ийн өгөгдлийн сангаас уншсан credential | High, credential dump, T1555 |
+| W67 Program Files дахь RustDesk | Review, RMM |
+| W68 relay-ээр нэвтэрсэн мөртэй AnyDesk-ийн `ad_svc.trace` | Review, RMM history |
+
+Найман бүгд хүлээгдсэн үр дүнг өгсөн; өмнөх stand-in-ууд өмнөхтэй ижил үр дүн өгсөн (60 finding, мөн 4 нь зөвхөн тайланд, мөн 4 нь илрээгүй), алдаа гараагүй. Цэвэр Sandbox run нарийвчлалын суурьтай ижил 4 finding гаргаж, шинэ дүрмүүдээс юу ч гаргаагүй. Ердийн хэрэглээний desktop дээр staging-ийн дүрэм эзнийх нь таван script бүхий `C:\temp`-ийг нэрлэсэн: халдагчид ашигладаг тул энэ хавтас жагсаалтад байгаа бөгөөд хөгжүүлэгчийн машин дээр Review болж харагдана.
+
+## The DFIR Report-той тулгасан нь (1.20.0)
+
+The DFIR Report-ийн арван нэгэн кейсийг (2023 оны 12-р сараас 2026 оны 12-р сар: INC, Akira, The Gentlemen, LockBit, Lynx, RansomHub, Nokoyawa, BlueSky ransomware, Lunar Spider, SectopRAT-ийн халдлага, KongTuke FileFix) халдлага бүр хост дээр юу үлдээснээр уншиж, ул мөр бүрийг Tatar-ын гаргадаг зүйлтэй тулгасан. Юуг ч дахин тоглуулаагүй; энэ нь хэрэгсэл ямар төрлийн ул мөрийг харахыг хэлдэг болохоос хэр олон удаа харахыг биш.
+
+| Тайлангуудад харагдсан | Тайлан | Tatar |
+|---|---|---|
+| AppData, ProgramData, Users\Public-аас програм эхлүүлдэг Run key, scheduled task, Startup бичлэг | 7 | Гаргадаг (autostart дүрмүүд) |
+| Shell, encoded эсвэл шахсан PowerShell, Meterpreter-ийн named pipe команд ажиллуулахаар суулгасан service | 4 | Гаргадаг (event 7045) |
+| Event log цэвэрлэсэн (1102, 104) | 3 | Гаргадаг, High |
+| Service болгон суулгасан AnyDesk, Atera, Splashtop | 5 | Гаргадаг (RMM) |
+| Үүсгээд Administrators-д нэмсэн local бүртгэл | 3 | Гаргадаг |
+| %TEMP%-ээс service болгон ачаалсан driver (BYOVD) | 1 | Гаргадаг, High |
+| Run dialog-д буулгасан команд (FileFix) | 1 | Гаргадаг, High |
+| Defender-ийн real-time protection унтраасан | 3 | Defender идэвхтэй бүтээгдэхүүн бол гаргадаг |
+| PsExec | 3 | Гаргадаг |
+| comsvcs.dll-ээр LSASS dump хийсэн, ordinal-ыг cmd.exe-ийн caret-аар бичсэн (`#+0000^24`) | 1 | **Алдсан; энэ шатанд засагдсан** (credential dump-ийн дүрмүүд текстийг cmd.exe-ийн ажиллуулдаг хэлбэрээр уншдаг болсон) |
+
+Алдсан зүйлс, хэдэн тайланд гарснаар эрэмбэлэв. Эхний тав нь 1.20.0-д дүрэм болсон (доорх илрүүлэлтийн шатыг үз); үлдсэн дөрөв нь хэвээр бөгөөд тус бүр нарийвчлалын gate-ээр дамжина:
+
+1. Хэрэглэгчийн эсвэл staging хавтас дахь халдагчийн хэрэгслүүд нэрээрээ: SoftPerfect NetScan, AdFind, rclone болон Restic (ихэвчлэн нэрийг нь сольсон), NetExec, Advanced IP Scanner, SharpHound (9 тайлан).
+2. Аль ч walk хамардаггүй staging хавтас дахь exe: `C:\ProgramData` өөрөө, `C:\Users\Public`, `C:\PerfLogs`, `C:\Intel`, `C:\temp` (7).
+3. Командын мөр, 4104 эсвэл 4688 дахь шифрлэлтийн бэлтгэл: `vssadmin delete shadows`, `Win32_ShadowCopy`-г устгах, `wevtutil cl`, `ntds.dit`-ийг хуулах (4).
+4. Каталогид байхгүй remote access хэрэгслүүд (SimpleHelp, RustDesk, GoTo Resolve), мөн алсын хаягийг хадгалдаг AnyDesk-ийн `ad_svc.trace` (4).
+5. Veeam-ийн өгөгдлийн сангаас эсвэл `Veeam-Get-Creds`-ээр уншсан credential (3).
+6. Domain controller-ийн event: Zerologon (5805, ANONYMOUS LOGON-ийн хийсэн 4742) болон DCSync (replication эрхтэй 4662) (3).
+7. Public хаягаас амжилттай орсон RDP logon (4624, type 10) (2).
+8. Tunnel: service болгосон `cloudflared`, серверээс хийсэн `ssh -R` (2).
+9. Shell эхлүүлсэн web эсвэл өгөгдлийн сангийн сервер (java, sqlservr), мөн SQL Server-ийн амжилтгүй нэвтрэлт (18456) (2).
+
+Загвараараа хүрэхгүй: LSASS handle, process injection, named pipe, timestomp нь Sysmon эсвэл санах ойн нотолгоо бөгөөд цуглуулагч үүнийг уншдаггүй; гаргасан өгөгдлийн хэмжээ болон C2 хаяг нь сүлжээний нотолгоо.
+
 ## Илрүүлэлтийн шат (1.18.0)
 
 Шинэ дүрмүүдэд зориулсан дөрвөн stand-in Windows Sandbox-д, аль нь ч хор хөнөөлгүй: хэзээ ч

@@ -94,6 +94,13 @@ technique without raising a finding for it.
 | `hives` | LSA secrets material | T1003.001 LSASS Memory (offline) |
 | `process` | Credential dump by another program in a running command line, the PowerShell history, event 4688 or a 4104 script block (comsvcs.dll MiniDump; ProcDump, MiniDumpWriteDump or Out-Minidump against LSASS) | T1003.001 LSASS Memory |
 | `process` | Browser password exporter in the same places (HackBrowserData, SharpChrome, WebBrowserPassView with a silent export switch) | T1555.003 Credentials from Web Browsers |
+| `process` | Veeam stored credentials read from its database or with Veeam-Get-Creds, in the same places | T1555 Credentials from Password Stores |
+| `process` | The Active Directory database copied (ntdsutil IFM, `ntds.dit` from a shadow copy) | T1003.003 NTDS |
+| `process` | Ransomware preparation: shadow copies or backups deleted (vssadmin, wmic, Win32_ShadowCopy, wbadmin), recovery turned off (bcdedit) | T1490 Inhibit System Recovery |
+| `process` | Ransomware preparation: event logs cleared (wevtutil cl, Clear-EventLog) | T1070.001 Clear Windows Event Logs |
+| `process` | rclone or restic copying to remote storage, also when renamed (told by the arguments) | T1567.002 Exfiltration to Cloud Storage |
+| `indicators` | Attacker-favoured tool by name in a user or staging folder: SoftPerfect NetScan, Advanced IP Scanner / AdFind, SharpHound / rclone, restic / NetExec | T1046 Network Service Discovery / T1087.002 Domain Account / T1567.002 Exfiltration to Cloud Storage / T1021.002 SMB/Windows Admin Shares |
+| `indicators` | Programs or scripts in a staging folder (PerfLogs, Intel, C:\temp, the root of ProgramData, Users\Public) | T1074.001 Local Data Staging |
 | `browser` | Login Data / credential store metadata | T1555.003 Credentials from Web Browsers |
 | `browser` | Cookies / session artifacts | T1539 Steal Web Session Cookie |
 | `sessions` | 4625 failed-logon volume | T1110 Brute Force |
@@ -301,6 +308,13 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `hives` | LSA secret-ийн материал | T1003.001 LSASS Memory (offline) |
 | `process` | Ажиллаж буй command line, PowerShell history, 4688 event эсвэл 4104 script block дэх өөр програмын credential dump (comsvcs.dll MiniDump; LSASS-ийн эсрэг ProcDump, MiniDumpWriteDump эсвэл Out-Minidump) | T1003.001 LSASS Memory |
 | `process` | Мөн тэдгээр газар дахь browser-ийн нууц үг экспортлогч (HackBrowserData, SharpChrome, чимээгүй экспортын switch-тэй WebBrowserPassView) | T1555.003 Credentials from Web Browsers |
+| `process` | Veeam-ийн өгөгдлийн сангаас эсвэл Veeam-Get-Creds-ээр уншсан credential, мөн тэр газруудад | T1555 Credentials from Password Stores |
+| `process` | Active Directory-ийн өгөгдлийн санг хуулсан (ntdsutil IFM, shadow copy-оос `ntds.dit`) | T1003.003 NTDS |
+| `process` | Ransomware-ийн бэлтгэл: shadow copy эсвэл backup устгасан (vssadmin, wmic, Win32_ShadowCopy, wbadmin), recovery унтраасан (bcdedit) | T1490 Inhibit System Recovery |
+| `process` | Ransomware-ийн бэлтгэл: event log цэвэрлэсэн (wevtutil cl, Clear-EventLog) | T1070.001 Clear Windows Event Logs |
+| `process` | Алсын storage руу хуулж буй rclone эсвэл restic, нэрийг нь сольсон ч аргументаар нь | T1567.002 Exfiltration to Cloud Storage |
+| `indicators` | Хэрэглэгчийн эсвэл staging хавтас дахь халдагчдын ашигладаг хэрэгсэл нэрээрээ: SoftPerfect NetScan, Advanced IP Scanner / AdFind, SharpHound / rclone, restic / NetExec | T1046 Network Service Discovery / T1087.002 Domain Account / T1567.002 Exfiltration to Cloud Storage / T1021.002 SMB/Windows Admin Shares |
+| `indicators` | Staging хавтас дахь програм эсвэл script (PerfLogs, Intel, C:\temp, ProgramData-ийн root, Users\Public) | T1074.001 Local Data Staging |
 | `browser` | Login Data / нууц үгийн сангийн metadata | T1555.003 Credentials from Web Browsers |
 | `browser` | Cookie / session-ийн артефакт | T1539 Steal Web Session Cookie |
 | `sessions` | 4625 амжилтгүй нэвтрэлтийн хэмжээ | T1110 Brute Force |

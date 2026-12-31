@@ -171,6 +171,8 @@ jobs:
         run: bash tests/test-walk-budget.sh
       - name: Folders a file walk could not read
         run: bash tests/test-walk-unreadable.sh
+      - name: The summary's Verdict line (shared cases with Windows)
+        run: bash tests/test-run-verdict.sh
       - name: Socket table from /proc/net when no ss, netstat or lsof
         run: bash tests/test-proc-net.sh
 
@@ -466,6 +468,9 @@ jobs:
       - name: Folders a file walk could not read
         shell: pwsh
         run: pwsh -File tests/Test-WalkUnreadable.ps1
+      - name: The summary's Verdict line (shared cases with Linux)
+        shell: pwsh
+        run: pwsh -File tests/Test-RunVerdict.ps1
       - name: Constrained Language Mode stops the run before anything is written
         shell: pwsh
         run: pwsh -File tests/Test-LanguageMode.ps1
@@ -731,6 +736,9 @@ jobs:
       - name: Folders a file walk could not read
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-WalkUnreadable.ps1
+      - name: The summary's Verdict line (shared cases with Linux)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-RunVerdict.ps1
       - name: Constrained Language Mode stops the run before anything is written
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LanguageMode.ps1

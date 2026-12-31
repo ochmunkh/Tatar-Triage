@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.19.0'
+$script:ToolVersion = '1.20.0'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -319,7 +319,12 @@ function Get-Technique {
     switch ($Category) {
         'process'    {
             if     ($Message -match 'browser passwords')          { return @('T1555.003') }
+            elseif ($Message -match 'Veeam stored credentials')   { return @('T1555') }
+            elseif ($Message -match 'Active Directory database')  { return @('T1003.003') }
             elseif ($Message -match 'credential dump')            { return @('T1003.001') }
+            elseif ($Message -match 'Ransomware preparation command: event log cleared') { return @('T1070.001') }
+            elseif ($Message -match 'Ransomware preparation command') { return @('T1490') }
+            elseif ($Message -match 'Exfiltration tool command line') { return @('T1567.002') }
             elseif ($Message -match 'Encoded and compressed script run') { return @('T1059.001','T1027','T1140') }
             elseif ($Message -match 'URL written in (hex|base64)') { return @('T1027','T1140') }
             elseif ($Message -match 'bare public IP') { return @('T1105') }
@@ -1503,8 +1508,9 @@ USAGE:
 FIRST RUN:
   1. Run the quick profile (about 10 seconds): .\Tatar.ps1 -Quick
      Without Administrator the run still works, but some artifacts are skipped and the report says which.
-  2. Open summary.txt in the output folder. High findings come first, then Review.
-  3. For a filterable view, open viewer.html on your own machine and load summary.json.
+  2. Read the Verdict line (console and summary.txt): LOOK FURTHER, or no High finding.
+  3. Open summary.txt in the output folder. High findings come first, then Review.
+  4. For a filterable view, open viewer.html on your own machine and load summary.json.
   A finding is a lead to check, not a verdict. Nothing on this host is changed except the output folder.
 
 OPTIONS:
@@ -2396,7 +2402,38 @@ $script:CredDumpRules = @(
     @{ All = @('\bout-minidump\b', '\blsass\b'); Label = 'LSASS memory dump through Out-Minidump' },
     @{ All = @('\bhack-browser-data(\.exe)?\b'); Label = 'Saved browser passwords and cookies exported with HackBrowserData' },
     @{ All = @('\bsharpchrome(\.exe)?\b'); Label = 'Saved browser passwords and cookies exported with SharpChrome' },
-    @{ All = @('\bwebbrowserpassview(\.exe)?\b', '\s/s(text|html|verhtml|xml|comma|tab|tabular|keepass)\b'); Label = 'Saved browser passwords exported with WebBrowserPassView' }
+    @{ All = @('\bwebbrowserpassview(\.exe)?\b', '\s/s(text|html|verhtml|xml|comma|tab|tabular|keepass)\b'); Label = 'Saved browser passwords exported with WebBrowserPassView' },
+    @{ All = @('\bveeambackup\b', '\bcredentials\b'); Label = 'Veeam stored credentials read from its database' },
+    @{ All = @('\bveeam-get-creds\b'); Label = 'Veeam stored credentials read with Veeam-Get-Creds' },
+    @{ All = @('\bntdsutil(\.exe)?\b', '\bifm\b'); Label = 'Active Directory database copied with ntdsutil' },
+    @{ All = @('\bntds\.dit\b', '(\bcopy\b|\bxcopy\b|\brobocopy\b|\besentutl\b|\bwbadmin\b|harddiskvolumeshadowcopy|globalroot)'); Label = 'Active Directory database (ntds.dit) copied' }
+)
+
+# What a ransomware operator runs in the minutes before encryption, so the
+# victim cannot roll back or read what happened: shadow copies and backup
+# catalogs deleted, recovery turned off, event logs cleared. Seen in four of
+# eleven intrusions of The DFIR Report read for 1.20.0. High: none of these is
+# a step of ordinary administration on a workstation or a file server.
+$script:RecoveryRules = @(
+    @{ All = @('\bvssadmin(\.exe)?\b', '\bdelete\s+shadows\b'); Label = 'shadow copies deleted with vssadmin' },
+    @{ All = @('\bvssadmin(\.exe)?\b', '\bresize\s+shadowstorage\b', '/maxsize=\d+\s*(kb|mb)\b'); Label = 'shadow copy storage shrunk with vssadmin' },
+    @{ All = @('\bwmic(\.exe)?\b', '\bshadowcopy\s+delete\b'); Label = 'shadow copies deleted with wmic' },
+    @{ All = @('\bwin32_shadowcopy\b', '(remove-wmiobject|remove-ciminstance|\.delete\(\))'); Label = 'shadow copies deleted through Win32_ShadowCopy' },
+    @{ All = @('\bwbadmin(\.exe)?\b', '\bdelete\s+(catalog|systemstatebackup|backup)\b'); Label = 'Windows backups deleted with wbadmin' },
+    @{ All = @('\bbcdedit(\.exe)?\b', '(\brecoveryenabled\s+(no|off|false)\b|\bbootstatuspolicy\s+ignoreallfailures\b)'); Label = 'Windows recovery turned off with bcdedit' },
+    @{ All = @('\bwevtutil(\.exe)?"?\s+(cl|clear-log)\s'); Label = 'event log cleared with wevtutil' },
+    @{ All = @('\bclear-eventlog\b'); Label = 'event log cleared with Clear-EventLog' }
+)
+
+# Bulk copy to cloud storage with rclone or restic, the two tools behind most
+# exfiltration in the same reports, often renamed (winupdate.exe, sihosts.exe):
+# the arguments give them away when the name does not. Review: both are also
+# backup tools an administrator may run on purpose.
+$script:ExfilToolRules = @(
+    @{ All = @('\brclone(\.exe)?\b', '\b(copy|sync|move|copyto)\b'); Label = 'rclone copying files to a remote' },
+    @{ All = @('\b(copy|sync|move)\s+\S+\s+"?[A-Za-z0-9_-]{2,}:', '--(transfers|include-from|max-age|multi-thread-streams|no-check-certificate)\b'); Label = 'rclone-style copy to a remote (the program may be renamed)' },
+    @{ All = @('\bbackup\b', '--files-from\b'); Label = 'restic-style backup of a file list (the program may be renamed)' },
+    @{ All = @('\binit\b', '(-r|--repo)\s+"?(s3|b2|azure|gs|rclone|sftp):'); Label = 'restic-style repository created on remote storage' }
 )
 
 # The ruleId of a text-indicator finding. The rule is the kind of indicator, not
@@ -2407,6 +2444,8 @@ function Get-TextRuleId {
     switch ([string]$Indicator.Kind) {
         'credential dump'       { return 'WIN-TEXT-CREDDUMP' }
         'compressed script'     { return 'WIN-TEXT-STAGER' }
+        'recovery inhibited'    { return 'WIN-TEXT-RANSOM-PREP' }
+        'exfil tool'            { return 'WIN-TEXT-EXFIL-TOOL' }
         'URL written in hex'    { return 'WIN-TEXT-URL-ENCODED' }
         'URL written in base64' { return 'WIN-TEXT-URL-ENCODED' }
         'bare public IP'        { return 'WIN-TEXT-URL-PUBLIC-IP' }
@@ -2433,16 +2472,30 @@ function Get-TextIndicator {
     # without doing that. Read only: nothing here decodes anything.
     param([string]$Text)
     if (-not $Text) { return }
+    # cmd.exe drops a caret before any character, so `#+0000^24` runs as #+000024:
+    # an LSASS dump written that way (The DFIR Report, 2026-05-11) passed the
+    # rules below. They judge the text as cmd.exe will run it.
+    $cdText = $Text -replace '\^', ''
     foreach ($r in $script:CredDumpRules) {
         $ok = $true
-        foreach ($p in $r.All) { if ($Text -notmatch "(?i)$p") { $ok = $false; break } }
+        foreach ($p in $r.All) { if ($cdText -notmatch "(?i)$p") { $ok = $false; break } }
         if ($ok) { return [pscustomobject]@{ Kind = 'credential dump'; Label = $r.Label; Severity = 'High' } }
+    }
+    foreach ($r in $script:RecoveryRules) {
+        $ok = $true
+        foreach ($p in $r.All) { if ($cdText -notmatch "(?i)$p") { $ok = $false; break } }
+        if ($ok) { return [pscustomobject]@{ Kind = 'recovery inhibited'; Label = $r.Label; Severity = 'High' } }
     }
     $st = [regex]::Replace($Text, '[A-Za-z0-9+/=]{200,}', 'B64')
     if ($st.Length -le 4000 -and $st -match '(?i)frombase64string' -and
         $st -match '(?i)(gzipstream|deflatestream|compression\.(gzip|deflate))' -and
         $st -match '(?i)((?<![\w-])(iex|invoke-expression)(?![\w-])|\[scriptblock\]::create)') {
         return [pscustomobject]@{ Kind = 'compressed script'; Label = 'script decoded from base64, decompressed and run'; Severity = 'High' }
+    }
+    foreach ($r in $script:ExfilToolRules) {
+        $ok = $true
+        foreach ($p in $r.All) { if ($cdText -notmatch "(?i)$p") { $ok = $false; break } }
+        if ($ok) { return [pscustomobject]@{ Kind = 'exfil tool'; Label = $r.Label; Severity = 'Review' } }
     }
     if ($Text -match '(?i)(?<![0-9a-f])(68747470733a2f2f|687474703a2f2f)') { return [pscustomobject]@{ Kind = 'URL written in hex'; Label = 'URL written in hex'; Severity = 'Review' } }
     if ($Text -cmatch '(?<![A-Za-z0-9+/])(aHR0cHM6Ly|aHR0cDovL)') { return [pscustomobject]@{ Kind = 'URL written in base64'; Label = 'URL written in base64'; Severity = 'Review' } }
@@ -2460,6 +2513,8 @@ function Format-TextIndicatorMessage {
     # hex|base64" and "bare public IP".
     param($Indicator, [string]$Where)
     if ($Indicator.Kind -eq 'credential dump') { return ("Credential dump command line: {0} in {1}" -f $Indicator.Label, $Where) }
+    if ($Indicator.Kind -eq 'recovery inhibited') { return ("Ransomware preparation command: {0} in {1}" -f $Indicator.Label, $Where) }
+    if ($Indicator.Kind -eq 'exfil tool') { return ("Exfiltration tool command line: {0} in {1}" -f $Indicator.Label, $Where) }
     if ($Indicator.Kind -eq 'compressed script') { return ("Encoded and compressed script run (base64, then Gzip or Deflate, then Invoke-Expression) in {0}" -f $Where) }
     if ($Indicator.Kind -eq 'bare public IP') { return ("Command line carries a URL to a bare public IP address ({0}) in {1}" -f $Indicator.Address, $Where) }
     return ("Command line carries a {0} in {1}" -f $Indicator.Label, $Where)
@@ -4580,6 +4635,60 @@ function Collect-Indicators {
         if ($sigStopped) { Add-Note ("indicators: the signature check stopped after 20 seconds, {0} of {1} binaries checked" -f $sigChecked, $sigList.Count) }
         Add-Report ("    {0} binar(y/ies) checked for a signature, {1} unsigned or untrusted" -f $sigChecked, $sigBad)
         $script:Stats['UnsignedUserBinaries'] = $sigBad
+        # Attacker tools by name, and programs in staging folders. Eleven
+        # intrusions of The DFIR Report read for 1.20.0 left the same handful
+        # of tools in user folders (SoftPerfect NetScan in nine, AdFind,
+        # rclone and restic, NetExec, Advanced IP Scanner, SharpHound), and
+        # staged payloads where no other walk looks: C:\PerfLogs, C:\Intel,
+        # C:\temp, the root of ProgramData and Users\Public. Every tool here is
+        # also an administrator's tool, so each is Review and named for what it
+        # is; a renamed copy is caught by its arguments (WIN-TEXT-EXFIL-TOOL).
+        Add-Report '-- Attacker tools by name, and programs in staging folders --'
+        $toolNames = @{
+            'netscan.exe' = @('SoftPerfect Network Scanner', 'T1046'); 'netscan.xml' = @('SoftPerfect Network Scanner settings, often with saved credentials', 'T1046'); 'netscan.lic' = @('SoftPerfect Network Scanner licence', 'T1046')
+            'adfind.exe' = @('AdFind, Active Directory enumeration', 'T1087.002'); 'sharphound.exe' = @('SharpHound, the BloodHound collector', 'T1087.002'); 'sharphound.ps1' = @('SharpHound, the BloodHound collector', 'T1087.002')
+            'rclone.exe' = @('rclone, bulk copy to cloud storage', 'T1567.002'); 'rclone.conf' = @('rclone configuration with remote storage credentials', 'T1567.002'); 'restic.exe' = @('restic, backup to remote storage', 'T1567.002')
+            'nxc.exe' = @('NetExec, network credential testing and remote execution', 'T1021.002'); 'netexec.exe' = @('NetExec, network credential testing and remote execution', 'T1021.002')
+        }
+        $stageRoots = @("$env:SystemDrive\PerfLogs", "$env:SystemDrive\Intel", "$env:SystemDrive\temp", "$env:PUBLIC") | Where-Object { $_ -and (Test-PathSafe $_) }
+        $toolExt = @('.exe', '.xml', '.lic', '.conf', '.ps1')
+        $stageExt = @('.exe', '.dll', '.scr', '.com', '.ps1', '.bat', '.cmd', '.vbs', '.js', '.hta', '.msi')
+        $twFiles = Get-FilesFast -Path (@("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop", "$env:USERPROFILE\Documents") + @($stageRoots)) -Extension ($toolExt + $stageExt | Sort-Object -Unique) `
+                                 -MaxDepth 3 -SkipDir @('node_modules','.git','site-packages','packages','.venv','venv','__pycache__') -BudgetSeconds 20
+        if ($script:FilesWalkStopped) { Add-Note 'the walk for attacker tools and staging folders stopped after 20 seconds: folders it had not reached were not checked' }
+        Add-WalkUnreadableNote 'the walk for attacker tools and staging folders'
+        $pdRoot = @(); try { if ($env:ProgramData -and (Test-PathSafe $env:ProgramData)) { $pdRoot = @(([IO.DirectoryInfo]$env:ProgramData).GetFiles() | Where-Object { $stageExt -contains $_.Extension.ToLowerInvariant() }) } } catch {}
+        $toolHits = 0
+        foreach ($f in @($twFiles)) {
+            $n = $f.Name.ToLowerInvariant()
+            $t = $null
+            if ($toolNames.ContainsKey($n)) { $t = $toolNames[$n] }
+            elseif ($n -match '^advanced_ip_scanner.*\.exe$') { $t = @('Advanced IP Scanner', 'T1046') }
+            if (-not $t -or $toolHits -ge 10) { continue }
+            $toolHits++
+            Add-Report ("    tool: {0} ({1})" -f $f.FullName, $t[0])
+            Add-Finding -RuleId 'WIN-FILE-DUALUSE-TOOL' -Severity 'Review' -Category 'indicators' -Technique @($t[1]) `
+                -Message ("Attacker-favoured tool in a user or staging folder: {0} ({1})" -f $f.FullName, $t[0]) `
+                -Detail ("{0} bytes, written {1} | Intrusions keep leaving this tool behind; so do administrators. Find out who put it here and when, and whether it was run (Prefetch, UserAssist, Amcache in this report)." -f $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc))
+        }
+        $stageGroups = @{}
+        foreach ($f in (@($twFiles) + @($pdRoot))) {
+            if ($stageExt -notcontains $f.Extension.ToLowerInvariant()) { continue }
+            $root = $null
+            if (@($pdRoot) -contains $f) { $root = $env:ProgramData }
+            else { foreach ($r in $stageRoots) { if ($f.FullName.StartsWith($r.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $root = $r; break } } }
+            if (-not $root) { continue }
+            if (-not $stageGroups.ContainsKey($root)) { $stageGroups[$root] = New-Object System.Collections.Generic.List[object] }
+            $stageGroups[$root].Add($f)
+        }
+        foreach ($root in ($stageGroups.Keys | Sort-Object)) {
+            $g = @($stageGroups[$root] | Sort-Object LastWriteTime -Descending)
+            foreach ($f in $g) { Add-Report ("    staged: {0}  ({1} bytes, written {2})" -f $f.FullName, $f.Length, (Get-IsoUtc $f.LastWriteTimeUtc)) }
+            $show = @($g | Select-Object -First 10 | ForEach-Object { "{0} ({1})" -f $_.FullName, (Get-IsoUtc $_.LastWriteTimeUtc) })
+            Add-Finding -RuleId 'WIN-FILE-STAGING' -Severity 'Review' -Category 'indicators' -Technique @('T1074.001') `
+                -Message ("{0} program(s) or script(s) in a staging folder: {1}" -f $g.Count, $root) `
+                -Detail ("Newest first: {0}{1} | Software is installed under Program Files, not here; intruders stage tools and payloads in these folders because every user can write to them and few people look. Find out who wrote each file and when." -f ($show -join '; '), $(if ($g.Count -gt 10) { "; and $($g.Count - 10) more in report section 28" } else { '' }))
+        }
         # ML model files in the places models are downloaded and cached. Read
         # as bytes, never loaded (Get-MlModelKind, Get-MlModelHit). Bounded:
         # at most 200 files and 30 seconds; a GGUF file is read up to 32 MB to
@@ -4879,6 +4988,19 @@ function Find-IocInText {
     }
 }
 
+function Get-RunVerdict {
+    # One line that answers the first question of an incident - look further or
+    # not? - before any finding is read. A High is a lead, not a verdict, and no
+    # High is not a clean host: the wording says both. Pure, so it is tested
+    # (tests/Test-RunVerdict.ps1) and kept word for word with the shell edition.
+    param([int]$ActiveHigh, [bool]$Quick, [int]$Ran, [int]$Total)
+    if ($ActiveHigh -gt 0) {
+        $next = if ($Quick) { 'then run -All and keep the evidence' } else { 'then keep the evidence (memory, disk) before anything on the host changes' }
+        return ('LOOK FURTHER - {0} active High finding(s): start with the first one below, {1}' -f $ActiveHigh, $next)
+    }
+    if ($Quick) { return ('no High finding in the quick profile ({0} of {1} modules) - not a clean bill of health; run -All when in doubt' -f $Ran, $Total) }
+    'no High finding - read the Review leads and WHAT COULD NOT BE CHECKED before calling the host clean'
+}
 function Write-Summary {
     param([datetime]$Start, [datetime]$End, [string[]]$ModulesRun, [bool]$IsAdmin)
     $osCap = ''; $osVer = ''
@@ -4956,6 +5078,9 @@ function Write-Summary {
     $covIncomplete = @($moduleStatusOut | Where-Object { $_.coverage -ne 'Collected' }).Count
     if ($covIncomplete -eq 0) { $L.Add(("Coverage   : all {0} module(s) saw everything they looked for" -f $moduleStatusOut.Count)) }
     else { $L.Add(("Coverage   : {0} of {1} module(s) did NOT see everything - see WHAT COULD NOT BE CHECKED" -f $covIncomplete, $moduleStatusOut.Count)) }
+    # The verdict goes here, under the header, but is known only after the
+    # allowlist and the IOC pass below; its place is kept and filled then.
+    $verdictAt = $L.Count
     $L.Add('')
     $L.Add('-------------------- QUICK STATS ----------------------------')
     if ($script:Stats.Count -gt 0) {
@@ -5172,6 +5297,8 @@ function Write-Summary {
     # three worth a look were being read last.
     $attention = @($active | Where-Object { -not $_.usuallyNormal })
     $normal    = @($active | Where-Object { $_.usuallyNormal })
+    $script:RunVerdict = Get-RunVerdict -ActiveHigh @($active | Where-Object { $_.severity -eq 'High' }).Count -Quick ([bool]$Quick) -Ran $moduleStatusOut.Count -Total $script:Collectors.Count
+    $L.Insert($verdictAt, ('Verdict    : {0}' -f $script:RunVerdict))
     $L.Add(("---------- SUSPICIOUS FINDINGS: {0} need attention, {1} usually normal{2} (review leads, NOT verdicts) ----------" -f $attention.Count, $normal.Count, $(if ($suppressed.Count) { ", $($suppressed.Count) allowlisted" } else { '' })))
     if ($active.Count -gt 0) {
         # Many findings of one rule are listed three at a time; the ids of the
@@ -5407,6 +5534,9 @@ $script:RmmProducts = @(
     @{ Name = 'Tactical RMM';           Proc = @('tacticalrmm','tacticalagent');          Svc = @('tacticalrmm');             Dirs = @("$env:ProgramFiles\TacticalAgent") }
     @{ Name = 'Zoho Assist';            Proc = @('ZA_Access','ZohoMeeting');              Svc = @('ZohoMeeting');             Dirs = @("$env:ProgramFiles\ZohoMeeting") }
     @{ Name = 'GoTo / GoToAssist';      Proc = @('g2aservice','g2acomm','GoToAssist');     Svc = @('GoToAssist Remote Support');Dirs = @("${env:ProgramFiles(x86)}\GoToAssist Remote Support Customer") }
+    @{ Name = 'GoTo Resolve';           Proc = @('GoToResolveProcessChecker','GoToResolveService','GoToResolveUnattended'); Svc = @('GoToResolve'); Dirs = @("${env:ProgramFiles(x86)}\GoTo Resolve Unattended", "$env:ProgramFiles\GoTo Resolve Unattended") }
+    @{ Name = 'SimpleHelp';             Proc = @('SimpleService','SimpleGatewayService'); Svc = @('SimpleHelp');              Dirs = @("$env:ProgramData\JWrapper-Remote Access", "$env:ProgramFiles\JWrapper-Remote Access", "${env:ProgramFiles(x86)}\JWrapper-Remote Access") }
+    @{ Name = 'RustDesk';               Proc = @('rustdesk');                             Svc = @('RustDesk');                Dirs = @("$env:ProgramFiles\RustDesk", "$env:APPDATA\RustDesk") }
     @{ Name = 'Quick Assist';           Proc = @('quickassist');                          Svc = @();                          Dirs = @() }
 )
 
@@ -5416,6 +5546,10 @@ $script:RmmProducts = @(
 # a format.
 $script:RmmConnLogs = @(
     @{ Name = 'AnyDesk';    Path = "$env:ProgramData\AnyDesk\connection_trace.txt" }
+    # The service's own log names the address a session came from ("Logged in
+    # from <ip>:<port> on relay ..."); it is a large debug log, so only those
+    # lines are kept. Cited in two intrusions of The DFIR Report.
+    @{ Name = 'AnyDesk service log'; Path = "$env:ProgramData\AnyDesk\ad_svc.trace"; Filter = '(?i)(logged in from|incoming session request|accepting from)' }
     @{ Name = 'AnyDesk';    Path = "$env:APPDATA\AnyDesk\connection_trace.txt" }
     @{ Name = 'TeamViewer'; Path = "$env:ProgramData\TeamViewer\Connections_incoming.txt" }
     @{ Name = 'TeamViewer'; Path = "$env:APPDATA\TeamViewer\Connections.txt" }
@@ -5492,6 +5626,7 @@ function Collect-RMM {
             $lines = @()
             try { $lines = @(Read-TextAuto $l.Path) } catch {}
             $lines = @($lines | Where-Object { $_ -and $_.Trim() })
+            if ($l.Filter) { $flt = $l.Filter; $lines = @($lines | Where-Object { $_ -match $flt }) }
             Add-Report ("[{0}] {1}  ({2} line(s))" -f $l.Name, $l.Path, $lines.Count)
             # The whole file goes in the report; only a bounded tail goes in the
             # finding, because a finding detail is read by a human and by a SIEM.
@@ -6131,6 +6266,7 @@ $script:ReportFile = Join-Path $script:OutDir ("TATAR_Report_{0}_{1}.txt" -f $ho
 # them too. Reads only: the script file, a SHA256SUMS file beside it, and the
 # free space the volume reports.
 $script:SelfCheck = 'not done: no SHA256SUMS.txt beside the script'
+$script:RunVerdict = ''
 $script:SelfCheckBad = $false
 try {
     if ($PSCommandPath) {
@@ -6469,6 +6605,7 @@ $doneColor = if ($exitCode -eq 0) { 'Green' } else { 'Yellow' }
 $attN = @($script:Findings | Where-Object { -not $_.suppressed -and -not $_.usuallyNormal }).Count
 $normN = @($script:Findings | Where-Object { -not $_.suppressed -and $_.usuallyNormal }).Count
 Write-Console ("  DONE      {0}/{1} modules   {2}s   {3} need attention, {4} usually normal   errors {5}   exit {6}" -f $ran, $n, [math]::Round(((Get-Date) - $start).TotalSeconds), $attN, $normN, $script:ErrorCount, $exitCode) $doneColor
+if ($script:RunVerdict) { Write-Console ("  VERDICT   {0}" -f $script:RunVerdict) $(if ($activeHigh -gt 0) { 'Red' } else { 'White' }) }
 if (-not $isAdmin) { Write-Console "  ADMIN     limited run: locked files and some logs were not readable" 'Yellow' }
 Write-Console ("  REPORT    {0}" -f $script:ReportFile) 'White'
 Write-Console ("  SUMMARY   {0}" -f (Join-Path $script:OutDir 'summary.txt')) 'White'

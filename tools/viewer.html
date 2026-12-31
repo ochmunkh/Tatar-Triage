@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IDujZOW01gVnJXP+RcPSAoNZUOm7w/FCdURukUsLOR4='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GyuSDQyPFSwlH/wbcJmniDSfDJdd7spKtcTieibtxas='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -687,8 +687,11 @@ button.bar:hover .bn{color:var(--ac)}
     ['Privilege escalation', ['T1548', 'T1068', 'T1055']],
     ['Stealth / Defense impairment', ['T1027', 'T1036', 'T1070', 'T1112', 'T1140', 'T1218', 'T1222', 'T1553', 'T1562', 'T1014', 'T1620', 'T1685']],
     ['Credential access', ['T1003', 'T1552', 'T1110', 'T1556', 'T1555']],
+    ['Discovery', ['T1046', 'T1087']],
     ['Lateral movement', ['T1021']],
+    ['Collection', ['T1074']],
     ['Command and control', ['T1071', 'T1105', 'T1219']],
+    ['Exfiltration', ['T1567']],
     ['Impact', ['T1565', 'T1490']]
   ];
   function tacticOf(it) {

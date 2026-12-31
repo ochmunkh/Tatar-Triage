@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.20.0] — 2026-12-31
+
+### Added
+- **Ransomware preparation commands (`WIN-TEXT-RANSOM-PREP`, High):** shadow copies or backups deleted (`vssadmin delete shadows` or `resize shadowstorage`, `wmic shadowcopy delete`, removing `Win32_ShadowCopy`, `wbadmin delete catalog`), recovery turned off (`bcdedit ... recoveryenabled no`), event logs cleared (`wevtutil cl`, `Clear-EventLog`), in running command lines, the PowerShell history, 4104 and 4688. T1490, T1070.001.
+- **Veeam and Active Directory credentials (credential dump, High):** Veeam's stored credentials read from its database or with `Veeam-Get-Creds` (T1555); the AD database copied with `ntdsutil` IFM or as `ntds.dit` from a shadow copy (T1003.003).
+- **Exfiltration tools by their arguments (`WIN-TEXT-EXFIL-TOOL`, Review):** rclone and restic copying to remote storage, also when renamed (`winupdate.exe backup --files-from`, `sihosts.exe copy ... --transfers`). T1567.002.
+- **Attacker-favoured tools by name (`WIN-FILE-DUALUSE-TOOL`, Review):** SoftPerfect NetScan (and its `netscan.xml`), Advanced IP Scanner, AdFind, SharpHound, rclone (and `rclone.conf`), restic and NetExec in Downloads, Desktop, Documents or a staging folder.
+- **Staging folders (`WIN-FILE-STAGING`, Review):** programs and scripts in `C:\PerfLogs`, `C:\Intel`, `C:\temp`, `C:\Users\Public` and the root of ProgramData, one finding per folder. T1074.001.
+- **Remote-access tools:** SimpleHelp, RustDesk and GoTo Resolve in the RMM catalogue; AnyDesk's `ad_svc.trace` read for the address each session came from.
+- The viewer's attack path gains Discovery, Collection and Exfiltration columns.
+- **Verdict line.** Every run ends with one line, on the console and under the summary.txt header: *LOOK FURTHER* with the number of active High findings, or *no High finding*, which for `-Quick` says how many modules ran and that it is not a clean bill of health. Word for word the same in both editions, from shared test cases (`tests/fixtures/run-verdict-cases.tsv`).
+- **`allowlist.sample.json` shows `rules[]`.**
+
+### Fixed
+- **Windows: an LSASS dump written with cmd.exe carets (`#+0000^24`) passed the credential-dump rules.** They now read the text as cmd.exe runs it. Found by the cross-check with The DFIR Report.
+
+### Validation
+- **Event logs, second round:** EVTX-ATTACK-SAMPLES (32 of 86 files raise a finding, 28 at 1.17.9), hayabusa-sample-evtx, and the clean Windows 11 and Server 2022 DC logs of evtx-baseline (no High), all run inside Windows Sandbox.
+- **The DFIR Report:** 11 case reports set against what Tatar raises. The five kinds of artifact missed most often became the rules above; the other four (domain controller events, RDP from a public address, tunnels, a server starting a shell) are listed in VALIDATION.
+- **Detection round (1.20.0):** eight new Sandbox stand-ins (W61–W68) all raised a finding; the earlier stand-ins gave the same result; a clean Sandbox and the clean Windows 11 and Server 2022 DC logs raised nothing from the new rules.
+
 ## [1.19.0] — 2026-12-31
 
 Stable rule ids, a precision gate measured on clean hosts, and a collector that no longer floods the PowerShell log it reads. Schema 1.11 only adds a field.

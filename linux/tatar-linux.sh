@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.19.0"
+VERSION="1.20.0"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -167,6 +167,7 @@ OUTDIR=""
 REPORT=""
 EXECLOG=""
 FINDINGS_FILE=""      # FSEP-separated; see add_finding for the column list
+RUN_VERDICT=""        # see run_verdict; set by write_summary
 RULES_MAP=""          # finding id <TAB> ruleId; see add_finding
 LIMITS_FILE=""        # FSEP-separated: module | limitation (see add_note)
 STATS_FILE=""         # key \t value
@@ -393,6 +394,24 @@ free_space_note() {
     [ "$1" -lt 1048576 ] || return 0
     printf 'the evidence volume (%s) has only %s MB free; a run that fills it stops writing evidence midway (a memory image needs as much free space as the RAM)' "$2" "$(( $1 / 1024 ))"
 }
+# run_verdict ACTIVE_HIGH QUICK RAN TOTAL -> the one line that answers "look
+# further or not?" before any finding is read. A High is a lead, not a verdict,
+# and no High is not a clean host: the wording says both. Word for word the
+# Windows edition's Get-RunVerdict (tests/test-run-verdict.sh).
+run_verdict() {
+    if [ "${1:-0}" -gt 0 ] 2>/dev/null; then
+        if [ "${2:-0}" = 1 ]; then
+            printf 'LOOK FURTHER - %s active High finding(s): start with the first one below, then run --all and keep the evidence' "$1"
+        else
+            printf 'LOOK FURTHER - %s active High finding(s): start with the first one below, then keep the evidence (memory, disk) before anything on the host changes' "$1"
+        fi
+    elif [ "${2:-0}" = 1 ]; then
+        printf 'no High finding in the quick profile (%s of %s modules) - not a clean bill of health; run --all when in doubt' "$3" "$4"
+    else
+        printf 'no High finding - read the Review leads and WHAT COULD NOT BE CHECKED before calling the host clean'
+    fi
+}
+
 # run_exit_code ERRORS FAIL_ON ACTIVE_HIGH -> 3 only with --fail-on high and an
 # active High finding (it outranks 2: it is what the caller asked about), else
 # 2 when a step logged an error, else 0. Same as Get-RunExitCode.
@@ -1469,8 +1488,9 @@ USAGE:
 FIRST RUN:
   1. Run the quick profile (about 10 seconds): sudo ./tatar-linux.sh --quick
      Without root the run still works, but some artifacts are skipped and the report says which.
-  2. Open summary.txt in the output folder. High findings come first, then Review.
-  3. For a filterable view, open viewer.html on your own machine and load summary.json.
+  2. Read the Verdict line (console and summary.txt): LOOK FURTHER, or no High finding.
+  3. Open summary.txt in the output folder. High findings come first, then Review.
+  4. For a filterable view, open viewer.html on your own machine and load summary.json.
   A finding is a lead to check, not a verdict. Nothing on this host is changed except the output folder.
 
 OPTIONS:
@@ -3096,6 +3116,9 @@ EOCOV
         else
             echo "Coverage   : $cov_inc of $cov_tot module(s) did NOT see everything - see WHAT COULD NOT BE CHECKED"
         fi
+        # Active (not allowlisted) High findings, after the IOC pass, from F2.
+        RUN_VERDICT="$(run_verdict "$(awk -F"$FSEP" '$8 != "true" && $2 == "High"' "$F2" 2>/dev/null | wc -l | tr -d ' ')" "$QUICK" "$cov_tot" "$(echo $MOD_NAMES | wc -w | tr -d ' ')")"
+        echo "Verdict    : $RUN_VERDICT"
         echo ""
         echo "-------------------- QUICK STATS ----------------------------"
         if [ -s "$STATS_FILE" ]; then
@@ -3918,6 +3941,7 @@ if [ -n "$ATTN" ] && [ -n "$NORMN" ]; then
 else
     c_out "  DONE      $RAN/$N modules   ${DUR}s   $FCOUNT lead(s) for review   errors $ERROR_COUNT   exit $EXIT_CODE"
 fi
+[ -n "${RUN_VERDICT:-}" ] && c_out "  VERDICT   $RUN_VERDICT"
 [ "$IS_ROOT" = false ] && c_out "  ADMIN     limited run: unreadable files and some logs were skipped"
 c_out "  REPORT    $REPORT"
 c_out "  SUMMARY   $OUTDIR/summary.txt"
