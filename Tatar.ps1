@@ -2412,7 +2412,7 @@ $script:CredDumpRules = @(
 # What a ransomware operator runs in the minutes before encryption, so the
 # victim cannot roll back or read what happened: shadow copies and backup
 # catalogs deleted, recovery turned off, event logs cleared. Seen in four of
-# eleven intrusions of The DFIR Report read for 1.20.0. High: none of these is
+# eleven intrusions of The DFIR Report (docs/VALIDATION.md). High: none of these is
 # a step of ordinary administration on a workstation or a file server.
 $script:RecoveryRules = @(
     @{ All = @('\bvssadmin(\.exe)?\b', '\bdelete\s+shadows\b'); Label = 'shadow copies deleted with vssadmin' },
@@ -4636,7 +4636,7 @@ function Collect-Indicators {
         Add-Report ("    {0} binar(y/ies) checked for a signature, {1} unsigned or untrusted" -f $sigChecked, $sigBad)
         $script:Stats['UnsignedUserBinaries'] = $sigBad
         # Attacker tools by name, and programs in staging folders. Eleven
-        # intrusions of The DFIR Report read for 1.20.0 left the same handful
+        # intrusions of The DFIR Report read during validation left the same handful
         # of tools in user folders (SoftPerfect NetScan in nine, AdFind,
         # rclone and restic, NetExec, Advanced IP Scanner, SharpHound), and
         # staged payloads where no other walk looks: C:\PerfLogs, C:\Intel,
