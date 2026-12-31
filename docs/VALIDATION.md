@@ -383,6 +383,21 @@ The same method (the eventlogs module, `Get-WinEvent` pointed at each file), run
 
 No High finding came from the clean logs. A burst of failed logons (4625 x 2000) is raised by the sessions module, which a second, short run confirmed (Review). Missed, and real gaps: Kerberoasting (4769) and AS-REP roasting (4768), Zerologon (4742), password spraying with explicit credentials (4648), a PowerShell 2.0 downgrade (event 400), RDP session hijacking (4778), a BITS job in the Bits-Client log, PowerSploit command lines in 4688 and the encoding menu of Invoke-Obfuscation. Most are domain controller events; they are the input for a DC module after the feature freeze, each behind the precision gate.
 
+## Linux detections (1.22.0)
+
+The Linux edition caught up with three of the Windows checks and gained a container check. Measured in a Linux container (and on every push by the CI runner), with planted stand-ins that run nothing harmful (tests/test-linux-detections.sh, tests/test-dualuse-tool.sh, tests/test-text-indicator.sh):
+
+| Stand-in | Result |
+|---|---|
+| A sleeper whose command line reads `rclone copy /srv/data remote:bk --transfers 8` | Review, `LNX-TEXT-EXFIL-TOOL` |
+| A Python process that renames one of its threads `kworker/0:9` | High, `LNX-PROC-KTHREAD-SPOOF` (thread) |
+| An empty file named `chisel` in `/tmp` | Review, `LNX-FILE-DUALUSE-TOOL` |
+| A socket at `/var/run/docker.sock`, mode 666, inside a container | High, `LNX-CONTAINER-SOCK-INSIDE` |
+| rclone and restic command lines, also renamed, shared with the Windows edition | 12 cases, the same answer in both editions |
+| `rclone version`, `rsync`, `git init`, `cp -r backup` | nothing |
+
+The control runs (a plain sleeper, the collector's own process tree) raised nothing new, and the 50 contract checks and 40 earlier detection checks gave the same result. The running-container check needs a host with Docker and has not yet been run on one. The socket check reads the mode with `stat`; the running-container check asks the daemon with `docker ps` and `docker inspect`; neither changes a container.
+
 ## Domain controller and account attacks (1.21.0)
 
 The kinds of event the second event-log round listed as missed, now rules: run in Windows Sandbox with the same method (the eventlogs and sessions modules, `Get-WinEvent` pointed at each file), on 297 files from the hayabusa sample sets (YamatoSecurity, DeepBlueCLI, EVTX-ATTACK-SAMPLES, EVTX-to-MITRE-Attack) and on the clean Windows 11 and Server 2022 domain controller logs of evtx-baseline. All kept outside this repository.

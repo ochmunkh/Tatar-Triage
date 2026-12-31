@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://github.com/ochmunkh/Tatar-Triage/actions/workflows/ci.yml/badge.svg" alt="CI">
-  <img src="https://img.shields.io/badge/version-1.21.0-blue" alt="v1.21.0">
+  <img src="https://img.shields.io/badge/version-1.22.0-blue" alt="v1.22.0">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/modules-33-5eead4" alt="33 modules">
   <img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT">
@@ -98,7 +98,7 @@ Measured on 1.17.4 unless a row names another version. These are lab and test-ma
 
 | Measure | Result |
 |---|---|
-| Automated tests on every commit | 95 test scripts. Windows contract 243, Linux contract 50; security tests 66 (Linux) and 53 (Windows); all passing |
+| Automated tests on every commit | 96 test scripts. Windows contract 243, Linux contract 50; security tests 66 (Linux) and 53 (Windows); all passing |
 | Planted stand-ins, Windows Sandbox | Of the original 50: 45 raised a finding, 2 reported only, 2 missed (RDP enabled, a Defender exclusion while Defender is stopped), 1 not reproducible offline. The 3 added for the 1.17.4 fixes (W50–W52) gave the expected result. Re-run on 1.17.9 to 1.20.0, up to 68 stand-ins: the same misses, no regression; the 8 added for 1.20.0 (W61–W68) all raised a finding |
 | Atomic Red Team, Windows, 60 tests (1.17.0) | Of the 27 that left something to find: 16 findings, 4 reported, 7 not covered on purpose because the check would cost more false positives than it finds. 17 left nothing to find; 16 could not run in the Sandbox (no network, Defender or domain) |
 | Atomic Red Team, Linux, 30 tests (1.17.0) | Of the 8 that left something to find: 4 findings, 4 reported. 10 left nothing to find; 12 did not run or were skipped (one deletes the whole filesystem) |

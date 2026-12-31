@@ -2,7 +2,8 @@
 # TATAR Triage Toolkit - new Linux detections (command lines, cron/systemd targets,
 # ld.so.preload, shell startup files, sudoers; from 1.18.0 kernel-thread names on
 # ordinary programs, programs run from a memory file, Redis-written files, XDG
-# autostart).
+# autostart; from 1.22.0 rclone and restic by their arguments, a thread named
+# like a kernel thread, attacker tools by file name).
 #
 # The process check runs anywhere: it starts a harmless sleeper whose command
 # line carries a reverse-shell pattern behind a ':' no-op, and a plain sleeper
@@ -43,6 +44,26 @@ bash -c 'sleep 90; : plain control' & PIDS="$PIDS $!"
 sleep 1
 run process ctl
 check "control run: no command-line finding (collector does not flag itself)" "$([ "$(count 'reverse shell or pipe-to-shell')" = 0 ] && echo 1 || echo 0)" "got $(count 'reverse shell or pipe-to-shell')"
+
+# --- 1.22.0: rclone by its arguments, a thread named kworker, a tool by name (any user) ---
+for p in $PIDS; do kill -9 "$p" 2>/dev/null; done; PIDS=""
+bash -c 'sleep 90; : rclone copy /srv/data remote:bk --transfers 8' & PIDS="$PIDS $!"; disown
+python3 -c '
+import ctypes, threading, time
+def t():
+    ctypes.CDLL(None).prctl(15, b"kworker/0:9", 0, 0, 0)
+    time.sleep(90)
+threading.Thread(target=t, daemon=True).start()
+time.sleep(90)
+' & PIDS="$PIDS $!"; disown
+: > "$W/chisel"
+sleep 2
+run process,indicators l122
+check "rclone copying to a remote is reported from its arguments" "$([ "$(count 'Exfiltration tool command line')" -ge 1 ] && echo 1 || echo 0)" "got $(count 'Exfiltration tool command line')"
+check "a thread named like a kernel thread is reported"           "$([ "$(count 'Thread of an ordinary program is named like a kernel thread')" -ge 1 ] && echo 1 || echo 0)" "got $(count 'Thread of an ordinary program')"
+check "a tunnel tool dropped in /tmp is reported by name"         "$([ "$(count 'Attacker-favoured tool in a temp or user folder')" -ge 1 ] && echo 1 || echo 0)" "got $(count 'Attacker-favoured tool')"
+for p in $PIDS; do kill -9 "$p" 2>/dev/null; done; PIDS=""
+rm -f "$W/chisel"
 
 # --- finding ids are unique (any user) ---
 run process,network,indicators,sessions,users ids-any

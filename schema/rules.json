@@ -3,6 +3,27 @@
   "schemaVersion": "1.11",
   "rules": [
     {
+      "id": "LNX-CONTAINER-ESCAPE-RISK",
+      "edition": "linux",
+      "category": "containers",
+      "severity": "varies",
+      "title": "Running container that is privileged, shares the host PID namespace, or mounts the host root or the Docker socket"
+    },
+    {
+      "id": "LNX-CONTAINER-SOCK-INSIDE",
+      "edition": "linux",
+      "category": "containers",
+      "severity": "High",
+      "title": "Container runtime socket reachable from inside a container"
+    },
+    {
+      "id": "LNX-CONTAINER-SOCK-OPEN",
+      "edition": "linux",
+      "category": "containers",
+      "severity": "High",
+      "title": "Container runtime socket writable by every user"
+    },
+    {
       "id": "LNX-CRON-REDIS",
       "edition": "linux",
       "category": "persistence",
@@ -29,6 +50,13 @@
       "category": "context",
       "severity": "Review",
       "title": "TATAR is running inside a container"
+    },
+    {
+      "id": "LNX-FILE-DUALUSE-TOOL",
+      "edition": "linux",
+      "category": "indicators",
+      "severity": "Review",
+      "title": "Attacker-favoured tool by name in a temp or user folder"
     },
     {
       "id": "LNX-FILE-TEMP-EXECUTABLES",
@@ -267,6 +295,13 @@
       "category": "process",
       "severity": "High",
       "title": "Credential dump or browser-password tool in a command line or shell history"
+    },
+    {
+      "id": "LNX-TEXT-EXFIL-TOOL",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "rclone or restic copying files to remote storage, also renamed"
     },
     {
       "id": "LNX-TEXT-URL-ENCODED",

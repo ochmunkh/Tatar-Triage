@@ -381,6 +381,21 @@ Eventlogs модулийг нийтэд нээлттэй EVTX-ATTACK-SAMPLES ц�
 
 Цэвэр логоос нэг ч High finding гараагүй. Олон удаагийн амжилтгүй нэвтрэлтийг (4625 x 2000) sessions модуль гаргадаг бөгөөд үүнийг хоёр дахь богино run баталсан (Review). Алдсан, бодит цоорхой: Kerberoasting (4769) ба AS-REP roasting (4768), Zerologon (4742), тодорхой credential-ээр хийсэн password spray (4648), PowerShell 2.0 руу буулгалт (event 400), RDP session hijack (4778), Bits-Client лог дахь BITS job, 4688 дахь PowerSploit-ийн командын мөр, Invoke-Obfuscation-ийн encoding горим. Ихэнх нь domain controller-ийн event бөгөөд feature freeze-ийн дараа DC модуль хийхэд оролт болно; тус бүр нарийвчлалын gate-ээр дамжина.
 
+## Linux-ийн илрүүлэлт (1.22.0)
+
+Linux хувилбар Windows-ийн гурван шалгалтыг гүйцэж, container-ийн шалгалт нэмэгдсэн. Linux container дээр (мөн push бүрт CI runner дээр), хор хөнөөлтэй юу ч ажиллуулдаггүй stand-in суулгаж хэмжсэн (tests/test-linux-detections.sh, tests/test-dualuse-tool.sh, tests/test-text-indicator.sh):
+
+| Stand-in | Үр дүн |
+|---|---|
+| Command line нь `rclone copy /srv/data remote:bk --transfers 8` гэж уншигдах sleeper | Review, `LNX-TEXT-EXFIL-TOOL` |
+| Нэг thread-ийнхээ нэрийг `kworker/0:9` болгосон Python процесс | High, `LNX-PROC-KTHREAD-SPOOF` (thread) |
+| `/tmp` дахь `chisel` нэртэй хоосон файл | Review, `LNX-FILE-DUALUSE-TOOL` |
+| Container доторх 666 mode-той `/var/run/docker.sock` socket | High, `LNX-CONTAINER-SOCK-INSIDE` |
+| Windows хувилбартай хуваалцдаг, нэрийг нь сольсон ч rclone болон restic-ийн command line | 12 тохиолдол, хоёр хувилбарт ижил хариу |
+| `rclone version`, `rsync`, `git init`, `cp -r backup` | юу ч үгүй |
+
+Хяналтын run-ууд (энгийн sleeper, collector-ийн өөрийн процессын мод) шинэ юу ч гаргаагүй, 50 contract шалгалт болон өмнөх 40 илрүүлэлтийн шалгалт ижил үр дүн өгсөн. Ажиллаж буй container-ийн шалгалтад Docker-тэй хост хэрэгтэй бөгөөд ийм хост дээр хараахан ажиллуулаагүй. Socket-ийн шалгалт mode-ийг `stat`-аар уншдаг; ажиллаж буй container-ийн шалгалт daemon-оос `docker ps` болон `docker inspect`-ээр асуудаг; аль нь ч container-ийг өөрчилдөггүй.
+
 ## Domain controller болон бүртгэлийн халдлага (1.21.0)
 
 Event log-ийн хоёр дахь шатанд алдсан гэж жагсаасан event-үүдийг дүрэм болгож, Windows Sandbox-д ижил аргаар (eventlogs болон sessions модуль, `Get-WinEvent`-ийг файл бүр рүү чиглүүлж) ажиллуулсан: hayabusa-ийн жишээ багцуудын (YamatoSecurity, DeepBlueCLI, EVTX-ATTACK-SAMPLES, EVTX-to-MITRE-Attack) 297 файл, мөн evtx-baseline-ийн цэвэр Windows 11 болон Server 2022 domain controller-ийн лог. Бүгд энэ repo-гоос гадна хадгалагддаг.

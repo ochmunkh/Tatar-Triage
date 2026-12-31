@@ -73,7 +73,7 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | Persistence | systemd service болон timer | Тайлан, мөн temp хавтаснаас програм эхлүүлдэг эсвэл тэнд байгаа script-ийг shell-д өгдөг unit-ийг Дүгнэдэг |
 | Persistence | `rc.local`, shell profile script | Тайлан (profile script: агуулга биш, нэр, цаг) |
 | Persistence | `at` job, anacron, XDG autostart, SysV init | Үгүй |
-| History | Shell түүх (bash, zsh, ash) | Тайлан, мөн сэжигтэй команд болон ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
+| History | Shell түүх (bash, zsh, ash) | Тайлан, мөн сэжигтэй команд, алсын storage руу хуулж буй rclone эсвэл restic, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
 | Applications | Machine learning model файл (Downloads, Desktop, Hugging Face, Ollama, LM Studio cache) | Байтаас нь Дүгнэдэг: команд ажиллуулах функц дууддаг pickle, Python-ийн дотоод бүтэц рүү хүрдэг эсвэл командын текст агуулсан chat template; хэзээ ч ачаалахгүй |
 | History | viminfo, Python, MySQL болон бусад хэрэгслийн түүх | Үгүй |
 | User configuration | `authorized_keys` | Тайлан, root-д Дүгнэдэг |
@@ -94,6 +94,7 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | Network | hosts, resolver, socket, route, neighbour | Тайлан, hosts override-ийг Дүгнэдэг |
 | Network | Firewall-ийн тохиргооны файл (ufw, nftables, iptables-persistent, firewalld) | Тайлан, account унших эрхтэй хэмжээгээр; цуглуулагч firewall удирдах програм ажиллуулдаггүй тул live ruleset-ээс асуухгүй |
 | Network | Forwarding болон redirect тохиргоо | Үгүй |
+| Applications | Container runtime-ийн socket болон ажиллаж буй container | Дүгнэдэг: бүх хэрэглэгч бичиж чадах эсвэл container дотроос хүрч болох runtime socket; privileged, host-ийн PID namespace-ийг хуваалцдаг, эсвэл host-ийн root болон Docker socket-ийг mount хийсэн ажиллаж буй container (daemon-оос асуухад root эсвэл docker бүлэг хэрэгтэй) |
 | Applications | Web server, database, container-ийн лог болон тохиргоо | Зөвхөн container, cloud-ийн контекст |
 | Other | SUID болон SGID файл | Дүгнэдэг |
 

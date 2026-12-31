@@ -3,7 +3,7 @@
 **English** · [Монгол](README.mn.md)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.21.0-blue" alt="v1.21.0">
+  <img src="https://img.shields.io/badge/version-1.22.0-blue" alt="v1.22.0">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -181,6 +181,9 @@ The aggregated **Suspicious findings** list is built from heuristic pattern matc
 | `sshkeys` (authorized_keys) | T1098.004 |
 | `bashhistory` | T1552.003 |
 | `indicators` (world-writable, /tmp execs) | T1036 · T1222 |
+| `indicators` (attacker tools by file name) | T1105 |
+| `process` · `bashhistory` (rclone, restic to remote storage) | T1567.002 |
+| `containers` (open runtime socket, privileged or host-mounting container) | T1611 |
 | `network` / `/etc/hosts` | T1071 · T1565.001 |
 
 ---

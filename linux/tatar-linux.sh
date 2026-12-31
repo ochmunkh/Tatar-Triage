@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.21.0"
+VERSION="1.22.0"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -1803,6 +1803,42 @@ cred_tool_label() {
     return 1
 }
 
+# exfil_tool_label TEXT -> prints a label and exits 0 when TEXT copies files to
+# remote storage the way rclone and restic do, also when the program was
+# renamed: the arguments give it away (copy SRC remote:, --transfers,
+# --files-from, a repository on s3: or b2:). Get-TextIndicator applies the same
+# rules ($script:ExfilToolRules); tests/fixtures/text-indicator-cases.tsv holds
+# both to them.
+exfil_tool_label() {
+    local s="${1,,}"
+    local r1='(^|[^a-z0-9_])rclone(\.exe)?([^a-z0-9_]|$)' w1='(^|[^a-z0-9_])(copy|sync|move|copyto)([^a-z0-9_]|$)'
+    local r2='(^|[^a-z0-9_])(copy|sync|move)[[:space:]]+[^[:space:]]+[[:space:]]+"?[a-z0-9_-]{2,}:' w2='--(transfers|include-from|max-age|multi-thread-streams|no-check-certificate)([^a-z0-9_-]|$)'
+    local r3='(^|[^a-z0-9_])backup([^a-z0-9_]|$)' w3='--files-from([^a-z0-9_-]|$)'
+    local r4='(^|[^a-z0-9_])init([^a-z0-9_]|$)' w4='(-r|--repo)[[:space:]]+"?(s3|b2|azure|gs|rclone|sftp):'
+    if [[ "$s" =~ $r1 ]] && [[ "$s" =~ $w1 ]]; then printf '%s' 'rclone copying files to a remote'; return 0; fi
+    if [[ "$s" =~ $r2 ]] && [[ "$s" =~ $w2 ]]; then printf '%s' 'rclone-style copy to a remote (the program may be renamed)'; return 0; fi
+    if [[ "$s" =~ $r3 ]] && [[ "$s" =~ $w3 ]]; then printf '%s' 'restic-style backup of a file list (the program may be renamed)'; return 0; fi
+    if [[ "$s" =~ $r4 ]] && [[ "$s" =~ $w4 ]]; then printf '%s' 'restic-style repository created on remote storage'; return 0; fi
+    return 1
+}
+
+# dualuse_tool_label NAME -> prints the tool and exits 0 when a file NAME is
+# one intruders keep bringing: tunnels, spray and enumeration tools, rclone and
+# restic, miners. A copy in /tmp, /dev/shm or a user's Downloads is a lead; an
+# administrator can have a reason, so it is Review.
+dualuse_tool_label() {
+    case "${1,,}" in
+        rclone|rclone.conf) printf '%s' 'rclone (cloud copy, used to take data out)' ;;
+        restic) printf '%s' 'restic (backup to remote storage, used to take data out)' ;;
+        chisel|frpc|frps|gost|ligolo|ligolo-ng|agent.ligolo) printf '%s' 'a tunnel (chisel, frp, gost, ligolo)' ;;
+        kerbrute|nxc|netexec|crackmapexec|cme) printf '%s' 'a password spray or enumeration tool (Kerbrute, NetExec)' ;;
+        linpeas.sh|linpeas|pspy|pspy32|pspy64) printf '%s' 'a privilege escalation helper (linPEAS, pspy)' ;;
+        xmrig|xmrig.json) printf '%s' 'a cryptocurrency miner (XMRig)' ;;
+        *) return 1 ;;
+    esac
+    return 0
+}
+
 # kthread_spoof COMM PPID PID -> exits 0 when a process carries a kernel
 # thread's name but is not one. Kernel threads are children of kthreadd (PID 2)
 # and have no command line; malware renames itself kworker/... so that a
@@ -1997,7 +2033,7 @@ m_process() {
     # Read from /proc/PID/cmdline with shell matching, not from `ps | grep`: a grep
     # would match its own command line. The collector's own process tree is skipped
     # so the patterns in this file can never produce a finding about themselves.
-    local cpid cppid hop skip cl eul bip rsdev='/dev/'
+    local cpid cppid hop skip cl eul bip xtl rsdev='/dev/'
     # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for cpid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         [ "$cpid" -eq "$$" ] 2>/dev/null && continue
@@ -2019,10 +2055,34 @@ m_process() {
                 RULE_ID=LNX-PROC-KTHREAD-SPOOF add_finding "High" "process" "Process named like a kernel thread is an ordinary program (PID $cpid, $ccomm)" "parent PID $cppid; real kernel threads are children of kthreadd (PID 2) and have no command line | cmd: $cl" "T1036.005"
             fi ;;
         esac
+        # A thread can carry its own name (prctl PR_SET_NAME), and a process
+        # list that shows threads (ps -L, top -H) then shows a kworker that the
+        # main thread's name above never revealed. Only for an ordinary process
+        # with a command line; a real kernel thread has neither.
+        if [ -n "$cl" ] && [ -d "/proc/$cpid/task" ]; then
+            local ttid tcomm
+            for ttid in /proc/"$cpid"/task/*; do
+                ttid="${ttid##*/}"; [ "$ttid" = "$cpid" ] && continue
+                tcomm=$(cat "/proc/$cpid/task/$ttid/comm" 2>/dev/null) || continue
+                case "$tcomm" in kworker|kworker/*|ksoftirqd/*|kthreadd|kswapd*|migration/*|rcu_*|watchdog/*|jbd2/*|kauditd|kdevtmpfs|kblockd)
+                    cppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$cpid/status" 2>/dev/null)
+                    if kthread_spoof "$tcomm" "$cppid" "$cpid"; then
+                        echo "[!] PID $cpid has a thread named like a kernel thread (TID $ttid, $tcomm): $cl" >> "$REPORT"
+                        RULE_ID=LNX-PROC-KTHREAD-SPOOF add_finding "High" "process" "Thread of an ordinary program is named like a kernel thread (PID $cpid, TID $ttid, $tcomm)" "parent PID $cppid; kernel threads belong to kthreadd (PID 2), never to a program with a command line | cmd: $cl" "T1036.005"
+                        break
+                    fi ;;
+                esac
+            done
+        fi
         [ -n "$cl" ] || continue
         if ctl="$(cred_tool_label "$cl")"; then
             echo "[!] PID $cpid command line ($ctl): $cl" >> "$REPORT"
             RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "process" "Credential dump command line: $ctl (PID $cpid)" "cmd: $cl" "T1555.003"
+            continue
+        fi
+        if xtl="$(exfil_tool_label "$cl")"; then
+            echo "[!] PID $cpid command line ($xtl): $cl" >> "$REPORT"
+            RULE_ID=LNX-TEXT-EXFIL-TOOL add_finding "Review" "process" "Exfiltration tool command line: $xtl (PID $cpid)" "cmd: $cl | find what it copied and where; rclone keeps its remotes in rclone.conf" "T1567.002"
             continue
         fi
         if [[ "$cl" == *"${rsdev}tcp/"* || "$cl" == *"${rsdev}udp/"* ]] || [[ "$cl" =~ (^|[[:space:]/])(nc|ncat|netcat)[[:space:]].*-e[[:space:]] ]] \
@@ -2298,7 +2358,7 @@ m_sshkeys() {
 
 m_bashhistory() {
     section "11 Shell history"
-    local hf
+    local hf xtl
     for h in /root /home/*; do
         for hf in "$h/.bash_history" "$h/.zsh_history" "$h/.ash_history"; do
             if [ -r "$hf" ]; then
@@ -2310,6 +2370,13 @@ m_bashhistory() {
                 grep -hiE 'hack-browser-data' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
                     if ctl="$(cred_tool_label "$line")"; then
                         RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "bashhistory" "Credential dump command line: $ctl in ${hf##*/}" "$line" "T1555.003"
+                    fi
+                done
+                # rclone or restic copying to remote storage, also renamed.
+                grep -hiE 'rclone|restic|--files-from|--transfers|--include-from|--max-age|(-r|--repo)[[:space:]]+"?(s3|b2|azure|gs|sftp):' "$hf" 2>/dev/null | head -n 50 | while read -r line; do
+                    if xtl="$(exfil_tool_label "$line")"; then
+                        RULE_ID=LNX-TEXT-EXFIL-TOOL add_finding "Review" "bashhistory" "Exfiltration tool command line: $xtl in ${hf##*/}" "$line" "T1567.002"
+                        break
                     fi
                 done
                 # A URL written in hex or base64 needs no download word to be a lead.
@@ -2548,6 +2615,25 @@ m_indicators() {
         RULE_ID=LNX-FILE-TEMP-EXECUTABLES add_finding "Review" "indicators" "${tc} executable file(s) in /tmp,/dev/shm,/var/tmp" \
             "First ${shown} of ${tc}: $(printf '%s' "$tfirst" | tr '\n' ' ')| see report section 13 for all - legitimate installers also appear; validate"
     fi
+    # Tools intruders keep bringing, by file name, where they are dropped:
+    # the temp folders and the users' Downloads and Desktop (three levels).
+    # Names only (dualuse_tool_label); nothing is opened or run.
+    echo "-- attacker-favoured tools by name (temp folders, Downloads, Desktop) --" >> "$REPORT"
+    local troots=() th tn tt dn=0 tlist
+    for d in /tmp /dev/shm /var/tmp; do [ -d "$d" ] && troots+=("$d"); done
+    for th in /root /home/*; do for d in "$th/Downloads" "$th/Desktop"; do [ -d "$d" ] && troots+=("$d"); done; done
+    if [ "${#troots[@]}" -gt 0 ]; then
+        tlist="$(bounded 30 env LC_ALL=C find "${troots[@]}" -xdev -maxdepth 3 -type f \( -name rclone -o -name rclone.conf -o -name restic -o -name chisel -o -name frpc -o -name frps -o -name gost -o -name ligolo -o -name ligolo-ng -o -name agent.ligolo -o -name kerbrute -o -name nxc -o -name netexec -o -name crackmapexec -o -name cme -o -name linpeas.sh -o -name linpeas -o -name pspy -o -name pspy32 -o -name pspy64 -o -name xmrig -o -name xmrig.json \) ! -path "$OUTPUT_BASE/*" ! -path "$OUTDIR/*" 2>/dev/null | head -n 50)"
+        while IFS= read -r tn; do
+            [ -n "$tn" ] || continue
+            tt="$(dualuse_tool_label "${tn##*/}")" || continue
+            echo "$tn  ($tt)" >> "$REPORT"
+            dn=$((dn + 1)); [ "$dn" -le 10 ] || continue
+            RULE_ID=LNX-FILE-DUALUSE-TOOL add_finding "Review" "indicators" "Attacker-favoured tool in a temp or user folder: $tn ($tt)" \
+                "modified $(iso_mtime "$tn") | Intrusions keep leaving this tool behind; so do administrators. Find out who put it here, when, and whether it ran (shell history, process list)." "T1105"
+        done <<< "$tlist"
+    fi
+    [ "$dn" -gt 0 ] || report "(none)"
     echo "-- recently modified files in /etc (7 days) --" >> "$REPORT"
     find /etc -xdev -type f -mtime -7 2>/dev/null | head -n 200 >> "$REPORT"
     echo "-- immutable files (chattr +i) in /etc /root --" >> "$REPORT"
@@ -2756,6 +2842,47 @@ m_containers() {
     section "17 Containers & cloud context"
     if [ "$ENV_CONTAINER" = "true" ]; then
         RULE_ID=LNX-ENV-CONTAINER add_finding "Review" "context" "TATAR is running INSIDE a container ($ENV_RUNTIME)" "Collected artifacts reflect the container, not necessarily the host - correlate with host-level triage (T1610)"
+    fi
+    # The Docker socket is root on the host: whoever can write to it can start a
+    # privileged container with / mounted. Open to every user, or reachable from
+    # inside a container, it is a way out (T1611). Read with stat, never used.
+    local sock smode sgrp
+    for sock in /var/run/docker.sock /run/docker.sock /run/containerd/containerd.sock /run/podman/podman.sock; do
+        [ -S "$sock" ] || continue
+        [ "$sock" = /run/docker.sock ] && [ /var/run/docker.sock -ef /run/docker.sock ] 2>/dev/null && continue
+        smode="$(stat -c '%a' "$sock" 2>/dev/null)"; sgrp="$(stat -c '%G' "$sock" 2>/dev/null)"
+        report "container socket: $sock mode ${smode:-?} group ${sgrp:-?}"
+        if [ "$ENV_CONTAINER" = "true" ]; then
+            RULE_ID=LNX-CONTAINER-SOCK-INSIDE add_finding "High" "containers" "Container runtime socket reachable from inside a container: $sock" \
+                "mode ${smode:-?}, group ${sgrp:-?} | A process that can write to it can start a privileged container with the host's / mounted, which is the host. Some tools (CI runners, Portainer, Traefik) are given it on purpose; check that this one is." "T1611"
+        elif [ -n "$smode" ] && [ $(( 8#${smode} & 2 )) -ne 0 ]; then
+            RULE_ID=LNX-CONTAINER-SOCK-OPEN add_finding "High" "containers" "Container runtime socket is writable by every user: $sock (mode $smode)" \
+                "Any local account can control the runtime and so become root on this host. The default is 660, root and the docker group." "T1611"
+        fi
+    done
+    # Running containers that can reach the host: privileged, the host's PID
+    # namespace, or the host's / mounted. Asked of the daemon, so it needs root
+    # or the docker group; without that it is said, not skipped silently.
+    if have docker; then
+        local cids cid cinfo
+        if cids="$(bounded 15 docker ps -q 2>/dev/null)"; then
+            for cid in $cids; do
+                cinfo="$(bounded 10 docker inspect --format '{{.Name}}|{{.HostConfig.Privileged}}|{{.HostConfig.PidMode}}|{{range .Mounts}}{{.Source}}:{{.Destination}} {{end}}' "$cid" 2>/dev/null)" || continue
+                local cname="${cinfo%%|*}" rest="${cinfo#*|}" cpriv cpid cmnt why=""
+                cpriv="${rest%%|*}"; rest="${rest#*|}"; cpid="${rest%%|*}"; cmnt="${rest#*|}"
+                [ "$cpriv" = true ] && why="${why}privileged; "
+                [ "$cpid" = host ] && why="${why}host PID namespace; "
+                case " $cmnt" in *" /:"*) why="${why}the host's / mounted; " ;; esac
+                case "$cmnt" in *docker.sock*) why="${why}the Docker socket mounted; " ;; esac
+                [ -n "$why" ] || continue
+                local csev=Review
+                case "$why" in *"host's / mounted"*) csev=High ;; esac
+                RULE_ID=LNX-CONTAINER-ESCAPE-RISK add_finding "$csev" "containers" "Running container can reach the host: ${cname#/} (${why%; })" \
+                    "container $cid | mounts: ${cmnt:-none} | Any of these lets code in the container act on the host. Some infrastructure needs one (node agents, monitoring); an application container does not." "T1611 T1610"
+            done
+        else
+            add_note "running containers were NOT checked for privileged mode or host mounts: the Docker daemon did not answer this user (it needs root or the docker group)"
+        fi
     fi
     if have docker; then
         echo "-- docker ps -a --" >> "$REPORT"; docker ps -a --no-trunc >> "$REPORT" 2>/dev/null

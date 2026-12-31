@@ -146,6 +146,8 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `process` | Running process whose binary was DELETED on disk | T1620 Reflective Code Loading · T1070.004 File Deletion |
 | `process` | Process run from an anonymous memory file (`/memfd:`), with no file on disk (Review when its parent is a container runtime) | T1620 Reflective Code Loading |
 | `process` | Ordinary program carrying a kernel thread's name (`kworker/…` and others) whose parent is not kthreadd | T1036.005 Match Legitimate Resource Name or Location |
+| `process` | A thread of an ordinary program named like a kernel thread (`/proc/PID/task/*/comm`) | T1036.005 Match Legitimate Name or Location |
+| `process` · `bashhistory` | rclone or restic copying to remote storage, also renamed (told by the arguments) | T1567.002 Exfiltration to Cloud Storage |
 | `process` · `bashhistory` | HackBrowserData in a command line or the shell history | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts` custom entries (static host overrides) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` failed-logon volume, auth-log brute force | T1110 Brute Force |
@@ -165,10 +167,12 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `bashhistory` | Notable shell-history command (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | World-writable system file | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | Executables in `/tmp`, `/dev/shm`, `/var/tmp` | T1036 Masquerading |
+| `indicators` | Attacker-favoured tool by file name in a temp folder, Downloads or Desktop: tunnels (chisel, frp, gost, ligolo), Kerbrute and NetExec, linPEAS and pspy, rclone and restic, XMRig | T1105 Ingress Tool Transfer |
 | `indicators` | Machine-learning model file read as bytes, never loaded: a pickle that calls a command-running function, or a chat template that reaches Python internals or carries command text | T1195 Supply Chain Compromise · T1059.006 Python |
 | `process` · `bashhistory` | URL whose host is a bare public IP address in a command line or the shell history | T1105 Ingress Tool Transfer |
 | `kernelmods` | Force-loaded, out-of-tree or unsigned kernel module; a loaded module with no file under `/lib/modules` | T1547.006 Kernel Modules and Extensions · T1014 Rootkit |
 | `containers` | TATAR is running INSIDE a container (finding category `context`) | T1610 Deploy Container |
+| `containers` | A container runtime socket writable by every user, or reachable from inside a container; a running container that is privileged, shares the host PID namespace, or mounts the host root or the Docker socket | T1611 Escape to Host |
 
 Evidence-only Linux modules (no findings raised): `sysinfo`, `services`,
 `apps`, `hashes`, `logs`, `timeline`, `integrity`.
@@ -366,6 +370,8 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `process` | Дискнээс УСТГАГДСАН binary-тай ажиллаж буй процесс | T1620 Reflective Code Loading · T1070.004 File Deletion |
 | `process` | Нэргүй санах ойн файлаас (`/memfd:`) ажиллаж буй, диск дээр файлгүй процесс (эцэг нь container runtime бол Review) | T1620 Reflective Code Loading |
 | `process` | Kernel thread-ийн нэртэй (`kworker/…` гэх мэт) атлаа эцэг нь kthreadd биш энгийн програм | T1036.005 Match Legitimate Resource Name or Location |
+| `process` | Энгийн програмын kernel thread шиг нэртэй thread (`/proc/PID/task/*/comm`) | T1036.005 Match Legitimate Name or Location |
+| `process` · `bashhistory` | Алсын storage руу хуулж буй rclone эсвэл restic, нэрийг нь сольсон ч аргументаар нь | T1567.002 Exfiltration to Cloud Storage |
 | `process` · `bashhistory` | Командын мөр эсвэл shell-ийн түүх дэх HackBrowserData | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts`-ийн нэмэлт бичлэг (статик host даралт) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` амжилтгүй нэвтрэлтийн хэмжээ, auth-log дахь brute force | T1110 Brute Force |
@@ -385,10 +391,12 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `bashhistory` | Анхаарал татах shell-ийн түүхийн команд (`curl`, `chattr`, `history -c`…) | T1552.003 Bash History |
 | `indicators` | Бүх хэрэглэгч бичиж чадах системийн файл | T1222.002 Linux and Mac File and Directory Permissions Modification |
 | `indicators` | `/tmp`, `/dev/shm`, `/var/tmp` доторх гүйцэтгэх файл | T1036 Masquerading |
+| `indicators` | Temp хавтас, Downloads эсвэл Desktop дахь халдагчдын ашигладаг хэрэгсэл файлын нэрээр: tunnel (chisel, frp, gost, ligolo), Kerbrute ба NetExec, linPEAS ба pspy, rclone ба restic, XMRig | T1105 Ingress Tool Transfer |
 | `indicators` | Байтаар уншсан, хэзээ ч ачаалагдаагүй machine-learning model файл: команд ажиллуулах функц дууддаг pickle, эсвэл Python-ийн дотоод бүтэц рүү хүрдэг эсвэл команд агуулсан chat template | T1195 Supply Chain Compromise · T1059.006 Python |
 | `process` · `bashhistory` | Command line эсвэл shell-ийн түүх дэх host нь шууд нийтийн IP хаяг болох URL | T1105 Ingress Tool Transfer |
 | `kernelmods` | Хүчээр ачаалсан, tree-ээс гадуурх эсвэл гарын үсэггүй kernel module; `/lib/modules`-д файлгүй ачаалагдсан module | T1547.006 Kernel Modules and Extensions · T1014 Rootkit |
 | `containers` | TATAR container ДОТОР ажиллаж байна (finding-ийн ангилал `context`) | T1610 Deploy Container |
+| `containers` | Бүх хэрэглэгч бичиж чадах, эсвэл container дотроос хүрч болох container runtime socket; privileged, host-ийн PID namespace-ийг хуваалцдаг, эсвэл host-ийн root болон Docker socket-ийг mount хийсэн ажиллаж буй container | T1611 Escape to Host |
 
 Зөвхөн нотолгоо цуглуулдаг (finding үүсгэдэггүй) Linux модулиуд: `sysinfo`,
 `services`, `apps`, `hashes`, `logs`, `timeline`, `integrity`.

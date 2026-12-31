@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.22.0] — 2026-12-31
+
+### Added
+- **Linux: rclone and restic by their arguments (`LNX-TEXT-EXFIL-TOOL`, Review):** in running command lines and the shell history, also when the program was renamed (`copy SRC remote: --transfers`, `backup --files-from`, a repository on `s3:` or `b2:`). The same rules as the Windows edition; the shared case table now holds both editions to them.
+- **Linux: attacker tools by file name (`LNX-FILE-DUALUSE-TOOL`, Review):** tunnels (chisel, frp, gost, ligolo), Kerbrute and NetExec, linPEAS and pspy, rclone and restic, XMRig, in `/tmp`, `/dev/shm`, `/var/tmp` and the users' Downloads and Desktop.
+- **Linux: container escape paths:** a Docker, containerd or podman socket writable by every user (`LNX-CONTAINER-SOCK-OPEN`, High) or reachable from inside a container (`LNX-CONTAINER-SOCK-INSIDE`, High); a running container that is privileged, shares the host PID namespace, or mounts the host root or the Docker socket (`LNX-CONTAINER-ESCAPE-RISK`, High when the host root is mounted). Asking the daemon needs root or the docker group; without it the run says so.
+- **Linux: a thread named like a kernel thread:** `/proc/PID/task/*/comm` is read too, so a program that names one thread `kworker/...` is caught as well as one that renames itself.
+
+### Validation
+- Linux detections: the three new checks run against a live sleeper with rclone arguments, a Python thread renamed `kworker/0:9` and a file named `chisel` in `/tmp`; all raised, and the control runs stayed quiet.
+
 ## [1.21.0] — 2026-12-31
 
 ### Added

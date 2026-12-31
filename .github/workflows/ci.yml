@@ -144,6 +144,8 @@ jobs:
       # history, held to one case table shared with the Windows edition.
       - name: Text indicator unit tests
         run: bash tests/test-text-indicator.sh
+      - name: Attacker-favoured tools by file name
+        run: bash tests/test-dualuse-tool.sh
 
       # Machine-learning model files read as bytes: pickle calls and chat
       # templates, one case table shared with the Windows edition.

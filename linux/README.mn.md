@@ -3,7 +3,7 @@
 [English](README.md) · **Монгол**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.21.0-blue" alt="v1.21.0">
+  <img src="https://img.shields.io/badge/version-1.22.0-blue" alt="v1.22.0">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -182,6 +182,9 @@ Windows хувилбар мөн `COR-01` (download-then-execute) авч явах
 | `sshkeys` (authorized_keys) | T1098.004 |
 | `bashhistory` | T1552.003 |
 | `indicators` (бүх хэрэглэгч бичиж болох файл, `/tmp` доторх exec) | T1036 · T1222 |
+| `indicators` (файлын нэрээр танигдсан халдагчийн хэрэгсэл) | T1105 |
+| `process` · `bashhistory` (алсын storage руу хуулж буй rclone, restic) | T1567.002 |
+| `containers` (нээлттэй runtime socket, privileged эсвэл host-ийг mount хийсэн container) | T1611 |
 | `network` / `/etc/hosts` | T1071 · T1565.001 |
 
 ---

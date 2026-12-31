@@ -72,7 +72,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Persistence | systemd services and timers | Report, and Judged for a unit that starts a program from a temp folder or hands a script there to a shell |
 | Persistence | `rc.local`, shell profile scripts | Report (profile scripts: names and times, not content) |
 | Persistence | `at` jobs, anacron, XDG autostart, SysV init | No |
-| History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands and a URL to a bare public IP address |
+| History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands, rclone or restic copying to remote storage, and a URL to a bare public IP address |
 | Applications | Machine-learning model files (Downloads, Desktop, Hugging Face, Ollama and LM Studio caches) | Judged from the bytes: a pickle that calls a command-running function, a chat template that reaches Python internals or carries command text; never loaded |
 | History | viminfo, Python, MySQL and other tool histories | No |
 | User configuration | `authorized_keys` | Report, and Judged for root |
@@ -93,6 +93,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Network | hosts, resolver, sockets, routes, neighbours | Report, hosts overrides Judged |
 | Network | firewall configuration files (ufw, nftables, iptables-persistent, firewalld) | Report, as far as the account may read them; the live ruleset is not queried, because the collector runs no firewall-control program |
 | Network | forwarding and redirect settings | No |
+| Applications | Container runtime sockets and running containers | Judged: a runtime socket writable by every user or reachable from inside a container; a running container that is privileged, shares the host PID namespace, or mounts the host root or the Docker socket (asking the daemon needs root or the docker group) |
 | Applications | Web server, database and container logs and configuration | Container and cloud context only |
 | Other | SUID and SGID files | Judged |
 
