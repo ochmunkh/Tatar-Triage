@@ -146,6 +146,8 @@ jobs:
         run: bash tests/test-text-indicator.sh
       - name: Attacker-favoured tools by file name
         run: bash tests/test-dualuse-tool.sh
+      - name: Destinations (shared cases with Windows)
+        run: bash tests/test-destination.sh
 
       # Machine-learning model files read as bytes: pickle calls and chat
       # templates, one case table shared with the Windows edition.
@@ -488,6 +490,12 @@ jobs:
       - name: Server processes starting a shell, SQL Server logons
         shell: pwsh
         run: pwsh -File tests/Test-ServerShell.ps1
+      - name: Destinations (mining pools, file drops, tunnels, Tor)
+        shell: pwsh
+        run: pwsh -File tests/Test-Destination.ps1
+      - name: Where a WSL distribution is kept
+        shell: pwsh
+        run: pwsh -File tests/Test-Wsl.ps1
       - name: ClickFix and Defender action unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ClickFix.ps1
@@ -765,6 +773,12 @@ jobs:
       - name: Server processes starting a shell, SQL Server logons
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ServerShell.ps1
+      - name: Destinations (mining pools, file drops, tunnels, Tor)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-Destination.ps1
+      - name: Where a WSL distribution is kept
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-Wsl.ps1
       - name: ClickFix and Defender action unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFix.ps1

@@ -30,7 +30,7 @@ for a local collector are listed, and each is matched to a concrete test.
 
 A test that cannot run is reported as `SKIP`, never as `PASS`.
 
-## Result at v1.23 (local runs before the v1.23.0 release; the CI runner repeats them on every push)
+## Result at v1.24 (local runs before the v1.24.0 release; the CI runner repeats them on every push)
 
 | Suite | Result |
 |---|---|

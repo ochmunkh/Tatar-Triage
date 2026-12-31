@@ -102,6 +102,11 @@ technique without raising a finding for it.
 | `process` · `services` | A tunnel out of the network: cloudflared (also as a service), ngrok, ssh or plink -R, chisel, frp, a ligolo-style agent | T1572 Protocol Tunneling |
 | `process` | A web or database server (w3wp, sqlservr, Tomcat, httpd, nginx, PHP; java as Review) starting a shell or a reconnaissance tool, live or in 4688 | T1505.003 Web Shell · T1505.001 SQL Stored Procedures · T1190 |
 | `eventlogs` | Twenty or more failed SQL Server logons (18456) from one client | T1110 Brute Force |
+| `network` | A mining pool in the DNS cache, or an established connection to a mining-pool port | T1496 Resource Hijacking |
+| `network` | The Telegram bot API or an anonymous paste or file-drop site in the DNS cache | T1567 Exfiltration Over Web Service |
+| `network` | A tunnel service endpoint (trycloudflare, ngrok) in the DNS cache | T1572 Protocol Tunneling |
+| `network` | An onion name or Tor gateway in the DNS cache, or a Tor client listening on 9050 or 9150 | T1090.003 Multi-hop Proxy |
+| `apps` | A WSL distribution kept outside the user's own folders; WSL 1 shell histories judged with the text rules | T1202 Indirect Command Execution · T1564.006 Run Virtual Instance |
 | `indicators` | Attacker-favoured tool by name in a user or staging folder: SoftPerfect NetScan, Advanced IP Scanner / AdFind, SharpHound / rclone, restic / NetExec | T1046 Network Service Discovery / T1087.002 Domain Account / T1567.002 Exfiltration to Cloud Storage / T1021.002 SMB/Windows Admin Shares |
 | `indicators` | Programs or scripts in a staging folder (PerfLogs, Intel, C:\temp, the root of ProgramData, Users\Public) | T1074.001 Local Data Staging |
 | `browser` | Login Data / credential store metadata | T1555.003 Credentials from Web Browsers |
@@ -153,6 +158,7 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `process` · `bashhistory` | rclone or restic copying to remote storage, also renamed (told by the arguments) | T1567.002 Exfiltration to Cloud Storage |
 | `process` · `bashhistory` | A tunnel out of the network (cloudflared, ngrok, ssh -R, chisel, frp, ligolo) | T1572 Protocol Tunneling |
 | `process` | A web or database server (nginx, Apache, PHP, java, PostgreSQL, MySQL) starting a shell or a reconnaissance tool | T1505.003 Web Shell · T1190 |
+| `network` · `bashhistory` | A connection to a mining-pool port, a Tor client listening; a mining pool, the Telegram bot API, a file-drop site, a tunnel endpoint or Tor named in the shell history | T1496 · T1567 · T1572 · T1090.003 |
 | `process` · `bashhistory` | HackBrowserData in a command line or the shell history | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts` custom entries (static host overrides) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` failed-logon volume, auth-log brute force | T1110 Brute Force |
@@ -331,6 +337,11 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `process` · `services` | Сүлжээнээс гарах tunnel: cloudflared (service болгосон ч), ngrok, ssh эсвэл plink -R, chisel, frp, ligolo маягийн agent | T1572 Protocol Tunneling |
 | `process` | Shell эсвэл тагнуулын хэрэгсэл эхлүүлсэн web эсвэл өгөгдлийн сангийн сервер (w3wp, sqlservr, Tomcat, httpd, nginx, PHP; java нь Review), ажиллаж буй эсвэл 4688-д | T1505.003 Web Shell · T1505.001 SQL Stored Procedures · T1190 |
 | `eventlogs` | Нэг client-ээс 20 ба түүнээс дээш амжилтгүй SQL Server нэвтрэлт (18456) | T1110 Brute Force |
+| `network` | DNS cache дахь mining pool, эсвэл mining pool-ийн порт руу тогтсон холболт | T1496 Resource Hijacking |
+| `network` | DNS cache дахь Telegram bot API эсвэл нэргүй paste, файл байршуулах сайт | T1567 Exfiltration Over Web Service |
+| `network` | DNS cache дахь tunnel үйлчилгээний endpoint (trycloudflare, ngrok) | T1572 Protocol Tunneling |
+| `network` | DNS cache дахь onion нэр эсвэл Tor gateway, эсвэл 9050, 9150 дээр сонсож буй Tor client | T1090.003 Multi-hop Proxy |
+| `apps` | Хэрэглэгчийн өөрийн хавтаснаас гадна хадгалсан WSL distro; WSL 1-ийн shell түүхийг text дүрмээр шалгана | T1202 Indirect Command Execution · T1564.006 Run Virtual Instance |
 | `indicators` | Хэрэглэгчийн эсвэл staging хавтас дахь халдагчдын ашигладаг хэрэгсэл нэрээрээ: SoftPerfect NetScan, Advanced IP Scanner / AdFind, SharpHound / rclone, restic / NetExec | T1046 Network Service Discovery / T1087.002 Domain Account / T1567.002 Exfiltration to Cloud Storage / T1021.002 SMB/Windows Admin Shares |
 | `indicators` | Staging хавтас дахь програм эсвэл script (PerfLogs, Intel, C:\temp, ProgramData-ийн root, Users\Public) | T1074.001 Local Data Staging |
 | `browser` | Login Data / нууц үгийн сангийн metadata | T1555.003 Credentials from Web Browsers |
@@ -382,6 +393,7 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `process` · `bashhistory` | Алсын storage руу хуулж буй rclone эсвэл restic, нэрийг нь сольсон ч аргументаар нь | T1567.002 Exfiltration to Cloud Storage |
 | `process` · `bashhistory` | Сүлжээнээс гарах tunnel (cloudflared, ngrok, ssh -R, chisel, frp, ligolo) | T1572 Protocol Tunneling |
 | `process` | Shell эсвэл тагнуулын хэрэгсэл эхлүүлсэн web эсвэл өгөгдлийн сангийн сервер (nginx, Apache, PHP, java, PostgreSQL, MySQL) | T1505.003 Web Shell · T1190 |
+| `network` · `bashhistory` | Mining pool-ийн порт руу холболт, сонсож буй Tor client; shell түүхэд нэрлэгдсэн mining pool, Telegram bot API, файл байршуулах сайт, tunnel endpoint эсвэл Tor | T1496 · T1567 · T1572 · T1090.003 |
 | `process` · `bashhistory` | Командын мөр эсвэл shell-ийн түүх дэх HackBrowserData | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts`-ийн нэмэлт бичлэг (статик host даралт) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` амжилтгүй нэвтрэлтийн хэмжээ, auth-log дахь brute force | T1110 Brute Force |

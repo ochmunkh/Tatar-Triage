@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.24.0] — 2027-01-01
+
+### Added
+- **Destinations that mean something on their own (`WIN-NET-*`, `LNX-NET-*`, Review):** mining pools (T1496), the Telegram bot API and anonymous paste or file-drop sites (T1567), tunnel endpoints such as trycloudflare and ngrok (T1572), and Tor (T1090.003). Windows reads them from the DNS cache (as words, so a localized ipconfig reads the same); Linux from the shell history. Both editions also judge established connections to mining-pool ports and a Tor client listening on 9050 or 9150. One case table holds both editions to the same names.
+- **WSL (`WIN-WSL-UNUSUAL-PATH`, Review):** the distributions registered for the user are listed with their folder and file system; one kept outside the user's own folders is a lead. WSL 1 shell histories are judged with the text rules. A WSL 2 `ext4.vhdx` is not opened, because that would start the distribution or mount a disk, and the run says so. Nothing starts wsl.exe.
+
+### Fixed
+- **Linux: `authorized_keys2` was not read.** OpenSSH's default `AuthorizedKeysFile` still honours it, so a key planted there (also by Redis) opened SSH unseen. Found by the Linux stand-in lab.
+
+### Validation
+- **Linux stand-in lab:** twenty-five stand-ins in a disposable container, 25 of 25 raised after the fix above. Destinations and WSL on an ordinary Windows desktop: nothing raised. See VALIDATION.
+
 ## [1.23.0] — 2026-12-31
 
 ### Added

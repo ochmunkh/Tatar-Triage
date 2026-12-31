@@ -54,6 +54,8 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | File system | NTFS volume information, USN journal state | Report |
 | File system | `$MFT` and `$LogFile` | No (an offline tool reads these from an image or a shadow copy) |
 | Network | hosts file, firewall rules | Report, hosts overrides Judged |
+| Network | DNS cache, connections | Report, and Judged for mining pools, the Telegram bot API and file-drop sites, tunnel endpoints and Tor in the DNS cache, connections to mining-pool ports and a Tor client listening |
+| Applications | WSL distributions | Report, and Judged for a distribution kept outside the user's folders; WSL 1 shell histories judged with the text rules; a WSL 2 `ext4.vhdx` is not opened |
 | Network | Firewall log | No |
 | Security agents | Microsoft Defender detections (events 1116 to 1119) | Judged: one finding per threat and file, High when Defender did not stop it, Review when it quarantined, removed, cleaned or blocked it; all in `evt_defender_detections.csv` |
 | Security agents | Other antivirus logs, Defender quarantine contents | No |
@@ -90,7 +92,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | System logs | systemd journal | Report: bounded extracts |
 | System logs | lastlog | Report |
 | System logs | utmp, audit logs, kernel log | No (wtmp is copied) |
-| Network | hosts, resolver, sockets, routes, neighbours | Report, hosts overrides Judged |
+| Network | hosts, resolver, sockets, routes, neighbours | Report, hosts overrides Judged; connections to mining-pool ports and a Tor client listening Judged |
 | Network | firewall configuration files (ufw, nftables, iptables-persistent, firewalld) | Report, as far as the account may read them; the live ruleset is not queried, because the collector runs no firewall-control program |
 | Network | forwarding and redirect settings | No |
 | Applications | Container runtime sockets and running containers | Judged: a runtime socket writable by every user or reachable from inside a container; a running container that is privileged, shares the host PID namespace, or mounts the host root or the Docker socket (asking the daemon needs root or the docker group) |

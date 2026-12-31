@@ -157,11 +157,39 @@
       "title": "ML model chat template carries command or instruction text"
     },
     {
+      "id": "LNX-NET-EXFIL-SITE",
+      "edition": "linux",
+      "category": "bashhistory",
+      "severity": "Review",
+      "title": "The Telegram bot API or an anonymous paste or file-drop site named in the shell history"
+    },
+    {
       "id": "LNX-NET-HOSTS-CUSTOM",
       "edition": "linux",
       "category": "network",
       "severity": "varies",
       "title": "/etc/hosts has custom entries"
+    },
+    {
+      "id": "LNX-NET-MINING",
+      "edition": "linux",
+      "category": "network",
+      "severity": "Review",
+      "title": "A connection to a mining-pool port, or a mining pool named in the shell history"
+    },
+    {
+      "id": "LNX-NET-TOR",
+      "edition": "linux",
+      "category": "network",
+      "severity": "Review",
+      "title": "A Tor client running, or an onion name or gateway in the shell history"
+    },
+    {
+      "id": "LNX-NET-TUNNEL-SITE",
+      "edition": "linux",
+      "category": "bashhistory",
+      "severity": "Review",
+      "title": "A tunnel service endpoint named in the shell history"
     },
     {
       "id": "LNX-PROC-DELETED",
@@ -668,11 +696,39 @@
       "title": "Office document with a macro"
     },
     {
+      "id": "WIN-NET-EXFIL-SITE",
+      "edition": "windows",
+      "category": "network",
+      "severity": "Review",
+      "title": "The Telegram bot API or an anonymous paste or file-drop site in the DNS cache"
+    },
+    {
       "id": "WIN-NET-HOSTS-CUSTOM",
       "edition": "windows",
       "category": "network",
       "severity": "varies",
       "title": "hosts file has custom entries"
+    },
+    {
+      "id": "WIN-NET-MINING",
+      "edition": "windows",
+      "category": "network",
+      "severity": "Review",
+      "title": "A cryptocurrency mining pool in the DNS cache, or a connection to a mining-pool port"
+    },
+    {
+      "id": "WIN-NET-TOR",
+      "edition": "windows",
+      "category": "network",
+      "severity": "Review",
+      "title": "Tor: an onion name or gateway in the DNS cache, or a Tor client running"
+    },
+    {
+      "id": "WIN-NET-TUNNEL-SITE",
+      "edition": "windows",
+      "category": "network",
+      "severity": "Review",
+      "title": "A tunnel service endpoint (trycloudflare, ngrok) in the DNS cache"
     },
     {
       "id": "WIN-NETSH-HELPER",
@@ -974,6 +1030,13 @@
       "category": "lateral",
       "severity": "Review",
       "title": "WMI event subscription consumer found"
+    },
+    {
+      "id": "WIN-WSL-UNUSUAL-PATH",
+      "edition": "windows",
+      "category": "apps",
+      "severity": "Review",
+      "title": "A WSL distribution kept outside the user's own folders"
     }
   ]
 }

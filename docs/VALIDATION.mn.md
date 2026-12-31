@@ -381,6 +381,24 @@ Eventlogs модулийг нийтэд нээлттэй EVTX-ATTACK-SAMPLES ц�
 
 Цэвэр логоос нэг ч High finding гараагүй. Олон удаагийн амжилтгүй нэвтрэлтийг (4625 x 2000) sessions модуль гаргадаг бөгөөд үүнийг хоёр дахь богино run баталсан (Review). Алдсан, бодит цоорхой: Kerberoasting (4769) ба AS-REP roasting (4768), Zerologon (4742), тодорхой credential-ээр хийсэн password spray (4648), PowerShell 2.0 руу буулгалт (event 400), RDP session hijack (4778), Bits-Client лог дахь BITS job, 4688 дахь PowerSploit-ийн командын мөр, Invoke-Obfuscation-ийн encoding горим. Ихэнх нь domain controller-ийн event бөгөөд feature freeze-ийн дараа DC модуль хийхэд оролт болно; тус бүр нарийвчлалын gate-ээр дамжина.
 
+## Очих газар, WSL, Linux stand-in лаб (1.24.0)
+
+**Очих газар.** Өөрөө утга агуулдаг host нэрийг (mining pool, Telegram bot API, нэргүй paste болон файл байршуулах сайт, tunnel endpoint, Tor) Windows-ийн DNS cache болон Linux-ийн shell түүхээс, mining pool-ийн порт болон Tor listener-ийг холболтын хүснэгтээс тулгадаг. Нэг тохиолдлын хүснэгт (`telegram.org`, `notpastebin.com`, `mypool.com` зэрэг төстэй нэрсийг оролцуулсан 22 нэр) хоёр хувилбарыг ижил хариунд барьдаг. Ердийн Windows desktop дээрх run эдгээр дүрмээс юу ч гаргаагүй. Windows Sandbox-д W73 (`api.telegram.org`-ийг DNS cache-д оруулдаг hosts мөр) `WIN-NET-EXFIL-SITE`, W74 (127.0.0.1:9050 дээрх listener) `WIN-NET-TOR` гаргасан.
+
+**WSL.** Хэрэглэгчийн бүртгэсэн distro-г registry-ээс уншдаг; хэрэглэгчийн өөрийн хавтаснаас гадна хадгалсан нь Review, WSL 1-ийн shell түүхийг text дүрмээр шалгадаг. WSL 2-ийн `ext4.vhdx`-ийг нээхгүй бөгөөд run үүнийг тэмдэглэнэ. Ubuntu болон Docker Desktop-ийн distro-г Windows-ийн тавьдаг газарт суулгасан мөн тэр desktop дээр юу ч гараагүй, хоёр WSL 2-ийн файлын системийг уншаагүй гэж нэрлэсэн. Байршлын арван тохиолдол tests/Test-Wsl.ps1-д байна. Windows Sandbox-д W75 (түүхэндээ rclone мөртэй, ProgramData дор бүртгэсэн WSL 1 distro) `WIN-WSL-UNUSUAL-PATH` болон тэр түүхийн мөрийн exfiltration хэрэгслийн finding гаргасан.
+
+**Linux stand-in лаб.** Устгаж болох Ubuntu 24.04 container-т root-оор хорин таван stand-in суулгаж, нэг удаа `--all` ажиллуулсан (22 секунд, exit 0):
+
+| Stand-in | Үр дүн |
+|---|---|
+| cron-ийн татаж ажиллуулах, /tmp-ээс эхэлдэг cron, /dev/shm-ээс эхэлдэг systemd unit, `ld.so.preload`, bashrc-ийн татах мөр, нууц хавтас дахь XDG autostart | бүгд илэрсэн (`ld.so.preload` High) |
+| sudoers NOPASSWD, хоёр дахь UID 0, /tmp дахь гүйцэтгэх файл, /usr/local/bin дахь бүх хэрэглэгч бичиж болох файл, hosts redirect | бүгд илэрсэн (UID 0 High) |
+| kworker нэртэй програм, санах ойн файлаас ажилласан програм, reverse shell-ийн command line, алсын storage руу rclone, `ssh -R`, /tmp дахь chisel, sh эхлүүлсэн nginx, container доторх docker socket | бүгд илэрсэн (kworker, memfd, socket нь High) |
+| shell түүх дэх HackBrowserData, base64 URL, mining pool, Telegram bot API; 9050 дээрх Tor listener | бүгд илэрсэн (HackBrowserData High) |
+| Redis-ийн бичсэн `authorized_keys2` | эхний run-д **илрээгүй**: зөвхөн `authorized_keys`-ийг уншдаг байсан. Засаж, дахин ажиллуулахад High гарсан |
+
+Засварын дараа 25-аас 25.
+
 ## Tunnel, халдлагад өртсөн сервер, SQL Server-ийн нэвтрэлт (1.23.0)
 
 The DFIR Report-той тулгахад алдсан сүүлийн хоёр төрөл (tunnel; shell эхлүүлсэн сервер), мөн амжилтгүй SQL Server нэвтрэлт. Windows Sandbox-д W69-өөс W72 stand-in, дараа нь цэвэр Sandbox run; Linux дээр tests/test-linux-detections.sh дахь ажиллаж буй stand-in.

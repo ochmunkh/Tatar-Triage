@@ -1,0 +1,25 @@
+# name	expect	note
+# Shared by tests/Test-Destination.ps1 and tests/test-destination.sh.
+# expect: mining | exfil | tunnel | tor | none.
+pool.supportxmr.com	mining	Monero pool
+gulf.moneroocean.stream	mining	MoneroOcean
+xmr-eu1.nanopool.org	mining	Nanopool
+c3pool.com	mining	C3Pool apex
+api.telegram.org	exfil	Telegram bot API
+API.TELEGRAM.ORG.	exfil	upper case with the root dot
+transfer.sh	exfil	file drop
+gofile.io	exfil	file drop
+store1.gofile.io	exfil	file drop subdomain
+pastebin.com	exfil	paste site
+abc-def.trycloudflare.com	tunnel	quick Cloudflare tunnel
+1a2b.ngrok-free.app	tunnel	ngrok
+x.loca.lt	tunnel	localtunnel
+duskgytldkxiuqc6.onion	tor	onion address
+example.onion.ws	tor	Tor gateway
+telegram.org	none	the Telegram website is not the bot API
+web.telegram.org	none	Telegram web client
+notpastebin.com	none	a name that only ends like one
+mypool.com	none	a pool word alone is not a known pool
+github.com	none	ordinary
+cloudflare.com	none	ordinary
+localhost	none	no dot

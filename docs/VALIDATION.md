@@ -383,6 +383,24 @@ The same method (the eventlogs module, `Get-WinEvent` pointed at each file), run
 
 No High finding came from the clean logs. A burst of failed logons (4625 x 2000) is raised by the sessions module, which a second, short run confirmed (Review). Missed, and real gaps: Kerberoasting (4769) and AS-REP roasting (4768), Zerologon (4742), password spraying with explicit credentials (4648), a PowerShell 2.0 downgrade (event 400), RDP session hijacking (4778), a BITS job in the Bits-Client log, PowerSploit command lines in 4688 and the encoding menu of Invoke-Obfuscation. Most are domain controller events; they are the input for a DC module after the feature freeze, each behind the precision gate.
 
+## Destinations, WSL and a Linux stand-in lab (1.24.0)
+
+**Destinations.** Host names that mean something on their own (mining pools, the Telegram bot API, anonymous paste and file-drop sites, tunnel endpoints, Tor) are matched in the Windows DNS cache and the Linux shell history, and mining-pool ports and a Tor listener in the connection tables. One case table (22 names, including look-alikes such as `telegram.org`, `notpastebin.com` and `mypool.com`) holds both editions to the same answer. A run on an ordinary Windows desktop raised nothing from these rules. In Windows Sandbox, W73 (a hosts entry that puts `api.telegram.org` in the DNS cache) raised `WIN-NET-EXFIL-SITE` and W74 (a listener on 127.0.0.1:9050) raised `WIN-NET-TOR`.
+
+**WSL.** The distributions registered for the user are read from the registry; one kept outside the user's own folders is Review, and WSL 1 shell histories are judged with the text rules. A WSL 2 `ext4.vhdx` is not opened, and the run says so. On the same desktop, with Ubuntu and Docker Desktop's distribution installed where Windows puts them, nothing was raised and the two WSL 2 file systems were named as not read. Ten placement cases are in tests/Test-Wsl.ps1. In Windows Sandbox, W75 (a WSL 1 distribution registered under ProgramData, with an rclone line in its history) raised `WIN-WSL-UNUSUAL-PATH` and the exfiltration-tool finding for that history line.
+
+**Linux stand-in lab.** Twenty-five stand-ins planted in a disposable Ubuntu 24.04 container as root, then one `--all` run (22 seconds, exit 0):
+
+| Stand-ins | Result |
+|---|---|
+| cron download-and-run, cron from /tmp, a systemd unit from /dev/shm, `ld.so.preload`, a bashrc download, an XDG autostart in a hidden folder | all raised (`ld.so.preload` High) |
+| sudoers NOPASSWD, a second UID 0, an executable in /tmp, a world-writable file in /usr/local/bin, a hosts redirect | all raised (UID 0 High) |
+| a kworker-named program, a program run from a memory file, a reverse-shell command line, rclone to a remote, `ssh -R`, chisel in /tmp, nginx starting sh, a docker socket inside the container | all raised (kworker, memfd and the socket High) |
+| HackBrowserData, a base64 URL, a mining pool and the Telegram bot API in the shell history; a Tor listener on 9050 | all raised (HackBrowserData High) |
+| an `authorized_keys2` written by Redis | **missed** on the first run: only `authorized_keys` was read. Fixed; raised High on the re-run |
+
+25 of 25 after the fix.
+
 ## Tunnels, exploited servers and SQL Server logons (1.23.0)
 
 The last two kinds of artifact the cross-check with The DFIR Report found missing (tunnels; a server starting a shell), plus failed SQL Server logons. Windows Sandbox stand-ins W69 to W72, then a clean Sandbox run; on Linux, live stand-ins in tests/test-linux-detections.sh.

@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.23.0'
+$script:ToolVersion = '1.24.0'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -2362,6 +2362,7 @@ function Collect-Network {
         # machine. The collector itself looks nothing up.
         $extRows = New-Object 'System.Collections.Generic.HashSet[string]'
         $extAddr = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        $mineConn = New-Object System.Collections.Generic.List[string]; $torSeen = ''
         try {
             foreach ($c0 in (Get-CimList 'root/StandardCimv2' 'MSFT_NetTCPConnection' -Stop)) {
                 $c = [pscustomobject]@{ LocalAddress = $c0.LocalAddress; LocalPort = $c0.LocalPort; RemoteAddress = $c0.RemoteAddress; RemotePort = $c0.RemotePort; State = (Get-CimEnumName 'TcpState' $c0.State); OwningProcess = $c0.OwningProcess }
@@ -2369,7 +2370,9 @@ function Collect-Network {
                 elseif ($c.State -eq 'Established') { $estabCount++ }
                 $pn = if ($procMap.ContainsKey([int]$c.OwningProcess)) { $procMap[[int]$c.OwningProcess] } else { '' }
                 ("{0}:{1} -> {2}:{3} [{4}] PID:{5} {6}" -f $c.LocalAddress,$c.LocalPort,$c.RemoteAddress,$c.RemotePort,$c.State,$c.OwningProcess,$pn) | Out-FileNoBom $script:ReportFile -Append
+                if ($c.State -eq 'Listen' -and [int]$c.LocalPort -in @(9050, 9150) -and -not $torSeen) { $torSeen = ("listening on {0}:{1} ({2})" -f $c.LocalAddress, $c.LocalPort, $(if ($pn) { $pn } else { "PID $($c.OwningProcess)" })) }
                 if ($c.State -eq 'Established' -and (Test-PublicAddress ([string]$c.RemoteAddress))) {
+                    if ([int]$c.RemotePort -in $script:MiningPorts -and $mineConn.Count -lt 5) { $mineConn.Add(("{0}:{1} ({2})" -f $c.RemoteAddress, $c.RemotePort, $(if ($pn) { $pn } else { "PID $($c.OwningProcess)" }))) }
                     [void]$extAddr.Add([string]$c.RemoteAddress)
                     [void]$extRows.Add(("{0}`t{1}`t{2} (PID {3})" -f $c.RemoteAddress, $c.RemotePort, $(if ($pn) { $pn } else { '?' }), $c.OwningProcess))
                 }
@@ -2407,6 +2410,38 @@ function Collect-Network {
         Invoke-Bounded 'arp.exe' '-a' | Out-FileNoBom (Join-Path $script:OutDir 'arp.txt')
         Invoke-Bounded 'route.exe' 'print' | Out-FileNoBom (Join-Path $script:OutDir 'routes.txt')
         Invoke-Bounded 'ipconfig.exe' '/displaydns' 60 | Out-FileNoBom (Join-Path $script:OutDir 'dns_cache.txt')
+        # Destinations that mean something on their own, from the DNS cache and
+        # the connections read above (W5). Host names are taken from the cache
+        # as words, so a localized ipconfig reads the same.
+        try {
+            $byKind = @{}
+            $dnsText = ''
+            try { $dnsText = [IO.File]::ReadAllText((Join-Path $script:OutDir 'dns_cache.txt')) } catch { }
+            foreach ($m in [regex]::Matches($dnsText, '(?i)(?<![\w.-])([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?![\w.-])')) {
+                $dl = Get-DestinationLabel $m.Groups[1].Value
+                if (-not $dl) { continue }
+                if (-not $byKind.ContainsKey($dl.Label)) { $byKind[$dl.Label] = @{ Kind = $dl.Kind; Names = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase) } }
+                [void]$byKind[$dl.Label].Names.Add($m.Groups[1].Value.ToLowerInvariant())
+            }
+            foreach ($lb in @($byKind.Keys | Sort-Object)) {
+                $nm = @($byKind[$lb].Names | Sort-Object | Select-Object -First 5)
+                Add-Finding -RuleId (Get-DestinationRuleId $byKind[$lb].Kind) -Severity 'Review' -Category 'network' -ArtifactClass 'dns-cache' -Technique (Get-DestinationTechnique $byKind[$lb].Kind) `
+                    -Message ("DNS cache holds {0}: {1}" -f $lb, ($nm -join ', ')) `
+                    -Detail 'Something on this host looked the name up recently. A browser visit does the same; find the process that talks to it (external_ips.txt, the process list) and when. | See dns_cache.txt'
+            }
+            if ($mineConn.Count -gt 0) {
+                Add-Finding -RuleId 'WIN-NET-MINING' -Severity 'Review' -Category 'network' -ArtifactClass 'network-connection' -Technique @('T1496') `
+                    -Message ("Connection to a port mining pools use: {0}" -f ($mineConn -join ', ')) `
+                    -Detail ("Ports {0} are the usual mining-pool (stratum) ports; 4444 and 9999 are also default ports of some remote-access tools. Check the process and the address." -f ($script:MiningPorts -join ', '))
+            }
+            $torProc = @(Get-Process -Name 'tor' -ErrorAction SilentlyContinue | Select-Object -First 1)
+            if ($torSeen -or $torProc.Count -gt 0) {
+                $tw = if ($torSeen) { $torSeen } else { "process tor (PID $($torProc[0].Id))" }
+                Add-Finding -RuleId 'WIN-NET-TOR' -Severity 'Review' -Category 'network' -ArtifactClass 'network-connection' -Technique @('T1090.003') `
+                    -Message ("Tor client running: {0}" -f $tw) `
+                    -Detail 'Tor hides where traffic goes; malware bundles it for command and control. The Tor Browser runs the same client, so check what started it.'
+            }
+        } catch { Add-Err "Destination checks failed: $_" }
         Invoke-Bounded 'ipconfig.exe' '/all' | Out-FileNoBom (Join-Path $script:OutDir 'ipconfig.txt')
         $hostsFile = Join-WinPath $script:SysRoot 'System32\drivers\etc\hosts'
         Get-Content $hostsFile -ErrorAction SilentlyContinue | Out-FileNoBom (Join-Path $script:OutDir 'hosts.txt')
@@ -2730,6 +2765,37 @@ function Invoke-SqlLogonCheck {
     $specs = @(Get-SqlFailedLogonSpecs -Records $recs)
     Add-Report ("SQL Server failed logons (18456): {0} event(s) read, {1} finding(s)." -f $recs.Count, $specs.Count)
     foreach ($s in $specs) { Add-Finding -RuleId $s.RuleId -Severity $s.Severity -Category 'eventlogs' -ArtifactClass 'event-log' -Technique $s.Technique -Message $s.Message -Detail $s.Detail }
+}
+
+# Destinations that mean something on their own (W5): mining pools, the
+# Telegram bot API and anonymous file-drop sites (where stealers send what
+# they took), tunnel endpoints, and Tor. Matched on host names from the DNS
+# cache and on remote ports of established connections; nothing is looked up.
+# Review: a person can visit any of these in a browser. The same rules are in
+# the Linux edition (dest_label); tests/fixtures/destination-cases.tsv holds
+# both to them.
+$script:DestRules = @(
+    @{ Kind = 'mining'; Re = '(^|\.)(supportxmr\.com|moneroocean\.stream|nanopool\.org|minexmr\.com|hashvault\.pro|2miners\.com|f2pool\.com|c3pool\.com|herominers\.com|unmineable\.com|nicehash\.com|ethermine\.org|viabtc\.com|antpool\.com|poolin\.com|kryptex\.network|zpool\.ca|xmrpool\.eu|monerohash\.com|minergate\.com|gulf\.moneroocean\.stream|pool\.hashvault\.pro)$'; Label = 'a cryptocurrency mining pool' },
+    @{ Kind = 'exfil'; Re = '(^|\.)api\.telegram\.org$'; Label = 'the Telegram bot API (stealers send what they take there)' },
+    @{ Kind = 'exfil'; Re = '(^|\.)(transfer\.sh|temp\.sh|file\.io|0x0\.st|gofile\.io|bashupload\.com|catbox\.moe|litterbox\.catbox\.moe|oshi\.at|tmpfiles\.org|pastebin\.com|paste\.ee|rentry\.co|ghostbin\.site|hastebin\.com|webhook\.site|pipedream\.net)$'; Label = 'an anonymous paste or file-drop site' },
+    @{ Kind = 'tunnel'; Re = '(^|\.)(trycloudflare\.com|ngrok\.io|ngrok-free\.app|ngrok\.app|loca\.lt|serveo\.net|localhost\.run|pinggy\.io|bore\.pub|localtunnel\.me)$'; Label = 'a tunnel service endpoint' },
+    @{ Kind = 'tor'; Re = '(\.onion$|(^|\.)(onion\.ws|onion\.ly|onion\.pet|tor2web\.org|torproject\.org)$)'; Label = 'Tor (an onion address or a Tor gateway)' }
+)
+$script:MiningPorts = @(3333, 4444, 5555, 7777, 9999, 14433, 14444, 45560, 45700)
+function Get-DestinationLabel {
+    param([string]$Name)
+    $n = ([string]$Name).Trim().TrimEnd('.').ToLowerInvariant()
+    if (-not $n -or $n -notmatch '\.') { return $null }
+    foreach ($r in $script:DestRules) { if ($n -match $r.Re) { return [pscustomobject]@{ Kind = $r.Kind; Label = $r.Label } } }
+    $null
+}
+function Get-DestinationRuleId {
+    param([string]$Kind)
+    switch ($Kind) { 'mining' { 'WIN-NET-MINING' } 'exfil' { 'WIN-NET-EXFIL-SITE' } 'tunnel' { 'WIN-NET-TUNNEL-SITE' } 'tor' { 'WIN-NET-TOR' } default { 'WIN-NET-TOR' } }
+}
+function Get-DestinationTechnique {
+    param([string]$Kind)
+    switch ($Kind) { 'mining' { @('T1496') } 'exfil' { @('T1567') } 'tunnel' { @('T1572') } 'tor' { @('T1090.003') } default { @('T1071') } }
 }
 
 function Collect-Process {
@@ -3984,12 +4050,87 @@ function Collect-Drivers {
     } catch { Add-Err "Drivers failed: $_" }
 }
 
+# WSL (W8): a Linux distribution has its own file system, so a payload or a
+# tool kept there never shows in a Windows folder walk. The distributions this
+# user registered are read from HKCU\...\Lxss; a WSL 1 distribution keeps its
+# files in a rootfs folder, whose shell histories are read and judged with the
+# same text rules as the Windows ones. A WSL 2 distribution lives in an
+# ext4.vhdx that is not opened (that would start the distribution or mount a
+# disk); its size and time are reported and the limit is said. Nothing starts
+# wsl.exe.
+function Test-WslUsualPath {
+    # True when a distribution's folder is where Windows or the Store put it:
+    # %LOCALAPPDATA%\Packages\..., %LOCALAPPDATA%\wsl\..., or the user's own
+    # profile (wsl --import into a folder of the user's). Elsewhere (ProgramData,
+    # Users\Public, a temp folder, another drive's root) is a lead: a distribution
+    # imported where its owner would not look.
+    param([string]$BasePath, [string]$LocalAppData, [string]$UserProfile)
+    $b = ([string]$BasePath).TrimStart('\', '?').ToLowerInvariant().TrimEnd('\')
+    if (-not $b) { return $true }
+    foreach ($ok in @($LocalAppData, $UserProfile)) {
+        $o = ([string]$ok).ToLowerInvariant().TrimEnd('\')
+        if ($o -and ($b -eq $o -or $b.StartsWith($o + '\'))) {
+            if ($b -match '\\(appdata\\local\\temp|temp|tmp)(\\|$)') { return $false }
+            return $true
+        }
+    }
+    $false
+}
+function Invoke-WslCheck {
+    $lx = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
+    if (-not (Test-PathSafe $lx)) { Add-Report 'WSL: no distribution registered for this user.'; return }
+    $n = 0
+    foreach ($k in @(Get-ChildItem -LiteralPath $lx -ErrorAction SilentlyContinue)) {
+        $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+        if (-not $p -or -not $p.DistributionName) { continue }
+        $n++
+        $base = ([string]$p.BasePath) -replace '^\\\\\?\\', ''
+        $ver = if ($p.Flags -band 8) { 2 } else { 1 }
+        $vhd = Join-Path $base 'ext4.vhdx'
+        $vhdInfo = ''
+        if (Test-PathSafe $vhd) { try { $vi = Get-Item -LiteralPath $vhd -Force -ErrorAction Stop; $vhdInfo = (' | ext4.vhdx {0:N0} MB, created {1}, written {2}' -f ($vi.Length / 1MB), (Get-IsoUtc $vi.CreationTimeUtc), (Get-IsoUtc $vi.LastWriteTimeUtc)) } catch { } }
+        Add-Report ("WSL distribution {0}: WSL {1}, folder {2}{3}" -f $p.DistributionName, $ver, $base, $vhdInfo)
+        if (-not (Test-WslUsualPath -BasePath $base -LocalAppData $env:LOCALAPPDATA -UserProfile $env:USERPROFILE)) {
+            Add-Finding -RuleId 'WIN-WSL-UNUSUAL-PATH' -Severity 'Review' -Category 'apps' -ArtifactClass 'unknown' -Technique @('T1202', 'T1564.006') `
+                -Message ("WSL distribution {0} is kept outside the user's folders: {1}" -f $p.DistributionName, $base) `
+                -Detail ("WSL {0}{1} | A distribution imported (wsl --import) into a shared or temporary folder runs Linux code no Windows folder walk sees. Check who registered it and what it runs at start (/etc/wsl.conf, the shell's startup files)." -f $ver, $vhdInfo)
+        }
+        $rootfs = Join-Path $base 'rootfs'
+        if (Test-PathSafe $rootfs) {
+            $hfs = @()
+            foreach ($h in @('root\.bash_history', 'root\.zsh_history')) { $hfs += (Join-Path $rootfs $h) }
+            foreach ($hd in @(Get-ChildItem -LiteralPath (Join-Path $rootfs 'home') -Directory -ErrorAction SilentlyContinue | Select-Object -First 20)) {
+                $hfs += (Join-Path $hd.FullName '.bash_history'); $hfs += (Join-Path $hd.FullName '.zsh_history')
+            }
+            $hits = 0
+            foreach ($hf in $hfs) {
+                if (-not (Test-PathSafe $hf)) { continue }
+                $ln = 0
+                foreach ($line in @(Get-Content -LiteralPath $hf -TotalCount 5000 -ErrorAction SilentlyContinue)) {
+                    $ln++
+                    $ti = Get-TextIndicator ([string]$line)
+                    if (-not $ti -or $hits -ge 10) { continue }
+                    $hits++
+                    $rel = $hf.Substring($rootfs.Length).Replace('\', '/')
+                    Add-Finding -RuleId (Get-TextRuleId $ti) -Severity $ti.Severity -Category 'process' -ArtifactClass 'unknown' `
+                        -Message (Format-TextIndicatorMessage $ti ("WSL {0} shell history {1}, line {2}" -f $p.DistributionName, $rel, $ln)) `
+                        -Detail ("{0} | {1}" -f ([string]$line).Trim(), $hf)
+                }
+            }
+        } elseif ($ver -eq 2) {
+            Add-Note ("WSL 2 distribution {0}: its file system (ext4.vhdx) was NOT read; opening it would start the distribution or mount a disk" -f $p.DistributionName)
+        }
+    }
+    Add-Report ("WSL: {0} distribution(s) registered for this user." -f $n)
+}
+
 function Collect-InstalledApps {
     Add-Section '13 Installed applications'
     try {
         $paths = @('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
         $apps = foreach ($p in $paths) { Get-ItemProperty $p -ErrorAction SilentlyContinue | Select-Object DisplayName, DisplayVersion, Publisher, InstallDate }
         $apps | Where-Object DisplayName | Sort-Object DisplayName | Format-Table -AutoSize | Out-String -Width 4096 | Out-FileNoBom $script:ReportFile -Append
+        try { Invoke-WslCheck } catch { Add-Err "WSL check failed: $_" }
     } catch { Add-Err "InstalledApps failed: $_" }
 }
 

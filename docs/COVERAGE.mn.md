@@ -55,6 +55,8 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | File system | NTFS volume-ийн мэдээлэл, USN journal-ийн төлөв | Тайлан |
 | File system | `$MFT` болон `$LogFile` | Үгүй (offline хэрэгсэл image эсвэл shadow copy-оос уншина) |
 | Network | hosts файл, firewall-ийн дүрэм | Тайлан, hosts override-ийг Дүгнэдэг |
+| Network | DNS cache, холболт | Тайлан, мөн DNS cache дахь mining pool, Telegram bot API ба файл байршуулах сайт, tunnel endpoint, Tor, mining pool-ийн порт руу холболт, сонсож буй Tor client-ийг Дүгнэдэг |
+| Applications | WSL distro | Тайлан, мөн хэрэглэгчийн хавтаснаас гадна хадгалсан distro-г Дүгнэдэг; WSL 1-ийн shell түүхийг text дүрмээр шалгана; WSL 2-ийн `ext4.vhdx`-ийг нээхгүй |
 | Network | Firewall лог | Үгүй |
 | Security agents | Microsoft Defender-ийн илрүүлэлт (event 1116-аас 1119) | Дүгнэдэг: аюул, файл тус бүрд нэг finding, Defender зогсоож чадаагүй бол High, quarantine хийсэн, устгасан, цэвэрлэсэн эсвэл хаасан бол Review; бүгд `evt_defender_detections.csv`-д |
 | Security agents | Бусад антивирусын лог, Defender quarantine-ийн агуулга | Үгүй |
@@ -91,7 +93,7 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | System logs | systemd journal | Тайлан: хязгаартай хэсэглэл |
 | System logs | lastlog | Тайлан |
 | System logs | utmp, audit лог, kernel лог | Үгүй (wtmp-ийг хуулдаг) |
-| Network | hosts, resolver, socket, route, neighbour | Тайлан, hosts override-ийг Дүгнэдэг |
+| Network | hosts, resolver, socket, route, neighbour | Тайлан, hosts override-ийг Дүгнэдэг; mining pool-ийн порт руу холболт, сонсож буй Tor client-ийг Дүгнэдэг |
 | Network | Firewall-ийн тохиргооны файл (ufw, nftables, iptables-persistent, firewalld) | Тайлан, account унших эрхтэй хэмжээгээр; цуглуулагч firewall удирдах програм ажиллуулдаггүй тул live ruleset-ээс асуухгүй |
 | Network | Forwarding болон redirect тохиргоо | Үгүй |
 | Applications | Container runtime-ийн socket болон ажиллаж буй container | Дүгнэдэг: бүх хэрэглэгч бичиж чадах эсвэл container дотроос хүрч болох runtime socket; privileged, host-ийн PID namespace-ийг хуваалцдаг, эсвэл host-ийн root болон Docker socket-ийг mount хийсэн ажиллаж буй container (daemon-оос асуухад root эсвэл docker бүлэг хэрэгтэй) |

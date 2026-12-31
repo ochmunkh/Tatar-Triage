@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jFAkJFPVfiegEGpCuJ2ueklhHobmYpb2pILun71B6kM='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mquBg6ZHgRvQn4XHdznqwnQnFF7HWrBpXPHvEsPTojc='; style-src 'sha256-d19X0I9+WMdaBu44cWeZUk/uqf+tcdJs2Epu6WP6Fd8='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TATAR findings viewer</title>
@@ -690,9 +690,9 @@ button.bar:hover .bn{color:var(--ac)}
     ['Discovery', ['T1046', 'T1087']],
     ['Lateral movement', ['T1021', 'T1210']],
     ['Collection', ['T1074']],
-    ['Command and control', ['T1071', 'T1105', 'T1219', 'T1572']],
+    ['Command and control', ['T1071', 'T1105', 'T1219', 'T1572', 'T1090']],
     ['Exfiltration', ['T1567']],
-    ['Impact', ['T1565', 'T1490']]
+    ['Impact', ['T1565', 'T1490', 'T1496']]
   ];
   function tacticOf(it) {
     var tl = Array.isArray(it.raw.technique) ? it.raw.technique : [];

@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.23.0"
+VERSION="1.24.0"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -1760,6 +1760,20 @@ m_network() {
             RULE_ID=LNX-NET-HOSTS-CUSTOM add_finding "$hsev" "network" "/etc/hosts has $hx custom entries ($hred redirect to a routable address, $hblk only block a name)" "${hstxt}First $hn of $hx, redirects first: $hsum | A blocking entry (0.0.0.0, 127.x, ::1) only stops a name resolving, which is what an ad-blocking hosts file does - but it also stops a machine reaching its own update server, so read them too. An entry pointing a name at a routable address is a redirect (T1565.001). Review /etc/hosts in report."
         fi
     fi
+    # Mining-pool ports on established connections and a Tor client listening
+    # (W5), read from /proc/net, which needs no binary and no root.
+    local dpf="$TATAR_TMP/destnet.tsv" dmine dtor
+    : > "$dpf"
+    for f in tcp tcp6; do proc_net_decode "/proc/net/$f" "$f" >> "$dpf" 2>/dev/null; done
+    dmine="$(awk -F '\t' '$6 == "ESTABLISHED" && ($5 == 3333 || $5 == 4444 || $5 == 5555 || $5 == 7777 || $5 == 9999 || $5 == 14433 || $5 == 14444 || $5 == 45560 || $5 == 45700) { print $4 "\t" $5 }' "$dpf" | while IFS=$'\t' read -r ra rp; do [ -n "$(printf '%s\n' "$ra" | public_addr_filter)" ] && printf '%s:%s ' "$ra" "$rp"; done | head -c 400)"
+    if [ -n "$dmine" ]; then
+        RULE_ID=LNX-NET-MINING add_finding "Review" "network" "Connection to a port mining pools use: ${dmine% }" "Ports 3333, 4444, 5555, 7777, 9999, 14433, 14444, 45560 and 45700 are the usual mining-pool (stratum) ports; 4444 and 9999 are also default ports of some remote-access tools. Find the process (report section 02) and the address." "T1496"
+    fi
+    dtor="$(awk -F '\t' '$6 == "LISTEN" && ($3 == 9050 || $3 == 9150) { print $2 ":" $3; exit }' "$dpf")"
+    [ -z "$dtor" ] && pgrep -x tor >/dev/null 2>&1 && dtor="process tor (PID $(pgrep -x tor | head -n1))"
+    if [ -n "$dtor" ]; then
+        RULE_ID=LNX-NET-TOR add_finding "Review" "network" "Tor client running: $dtor" "Tor hides where traffic goes; malware and miners bundle it. A Tor relay or a user's Tor Browser runs the same client, so check what started it." "T1090.003"
+    fi
     report "Sockets, addresses, routes, neighbours, resolver and hosts are in this report (no separate files)."
     return $rc
 }
@@ -1869,6 +1883,27 @@ server_shell_label() {
         *) return 1 ;;
     esac
     return 0
+}
+
+# dest_label NAME -> prints "KIND|label" and exits 0 when a host NAME means
+# something on its own: a mining pool, the Telegram bot API or an anonymous
+# file-drop site, a tunnel endpoint, Tor. The same rules as $script:DestRules
+# in Tatar.ps1; tests/fixtures/destination-cases.tsv holds both to them.
+dest_label() {
+    local n="${1,,}"; n="${n%.}"
+    case "$n" in *.*) : ;; *) return 1 ;; esac
+    local b='(^|\.)'
+    local mine="${b}(supportxmr\.com|moneroocean\.stream|nanopool\.org|minexmr\.com|hashvault\.pro|2miners\.com|f2pool\.com|c3pool\.com|herominers\.com|unmineable\.com|nicehash\.com|ethermine\.org|viabtc\.com|antpool\.com|poolin\.com|kryptex\.network|zpool\.ca|xmrpool\.eu|monerohash\.com|minergate\.com|gulf\.moneroocean\.stream|pool\.hashvault\.pro)$"
+    local tg="${b}api\.telegram\.org$"
+    local drop="${b}(transfer\.sh|temp\.sh|file\.io|0x0\.st|gofile\.io|bashupload\.com|catbox\.moe|litterbox\.catbox\.moe|oshi\.at|tmpfiles\.org|pastebin\.com|paste\.ee|rentry\.co|ghostbin\.site|hastebin\.com|webhook\.site|pipedream\.net)$"
+    local tun="${b}(trycloudflare\.com|ngrok\.io|ngrok-free\.app|ngrok\.app|loca\.lt|serveo\.net|localhost\.run|pinggy\.io|bore\.pub|localtunnel\.me)$"
+    local tor="(\.onion$|${b}(onion\.ws|onion\.ly|onion\.pet|tor2web\.org|torproject\.org)$)"
+    if [[ "$n" =~ $mine ]]; then printf '%s' 'mining|a cryptocurrency mining pool'; return 0; fi
+    if [[ "$n" =~ $tg ]]; then printf '%s' 'exfil|the Telegram bot API (stealers send what they take there)'; return 0; fi
+    if [[ "$n" =~ $drop ]]; then printf '%s' 'exfil|an anonymous paste or file-drop site'; return 0; fi
+    if [[ "$n" =~ $tun ]]; then printf '%s' 'tunnel|a tunnel service endpoint'; return 0; fi
+    if [[ "$n" =~ $tor ]]; then printf '%s' 'tor|Tor (an onion address or a Tor gateway)'; return 0; fi
+    return 1
 }
 
 # dualuse_tool_label NAME -> prints the tool and exits 0 when a file NAME is
@@ -2401,17 +2436,21 @@ m_sshkeys() {
     echo "-- sshd_config (key settings) --" >> "$REPORT"
     grep -iE 'permitrootlogin|passwordauthentication|authorizedkeysfile|^port |permitemptypasswords' /etc/ssh/sshd_config 2>/dev/null >> "$REPORT"
     echo "-- authorized_keys across homes --" >> "$REPORT"
-    local ak
+    local ak akn
     for h in /root /home/*; do
-        ak="$h/.ssh/authorized_keys"
+        # authorized_keys2 is still read by OpenSSH's default AuthorizedKeysFile;
+        # a key planted there opens SSH as well and is easy to overlook.
+        for akn in authorized_keys authorized_keys2; do
+        ak="$h/.ssh/$akn"
         if [ -r "$ak" ]; then
             echo "[$ak] ($(wc -l < "$ak" 2>/dev/null) keys, modified $(iso_mtime "$ak"))" >> "$REPORT"
             cat "$ak" >> "$REPORT" 2>/dev/null
-            [ "$h" = "/root" ] && RULE_ID=LNX-SSH-ROOT-KEYS add_finding "Review" "sshkeys" "root has authorized_keys ($(wc -l < "$ak" 2>/dev/null) entries)" "Verify these keys are expected - unexpected key = remote backdoor (T1098.004)"
+            [ "$h" = "/root" ] && RULE_ID=LNX-SSH-ROOT-KEYS add_finding "Review" "sshkeys" "root has $akn ($(wc -l < "$ak" 2>/dev/null) entries)" "Verify these keys are expected - unexpected key = remote backdoor (T1098.004)"
             if rdb_header "$ak"; then
-                RULE_ID=LNX-SSH-REDIS add_finding "High" "sshkeys" "authorized_keys was written by Redis (it starts with a Redis database header)" "$ak (modified $(iso_mtime "$ak")) | an unauthenticated Redis was told to save its database as this file (CONFIG SET dir / dbfilename, then SAVE) so that a key planted in it opens SSH; check the Redis log and who can reach its port" "T1098.004"
+                RULE_ID=LNX-SSH-REDIS add_finding "High" "sshkeys" "$akn was written by Redis (it starts with a Redis database header)" "$ak (modified $(iso_mtime "$ak")) | an unauthenticated Redis was told to save its database as this file (CONFIG SET dir / dbfilename, then SAVE) so that a key planted in it opens SSH; check the Redis log and who can reach its port" "T1098.004"
             fi
         fi
+        done
     done
     return 0
 }
@@ -2431,6 +2470,19 @@ m_bashhistory() {
                     if ctl="$(cred_tool_label "$line")"; then
                         RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "bashhistory" "Credential dump command line: $ctl in ${hf##*/}" "$line" "T1555.003"
                     fi
+                done
+                # Host names that mean something on their own: mining pools,
+                # the Telegram bot API and file-drop sites, tunnel endpoints, Tor.
+                local dnm dlb dmsg ddet
+                grep -ohiE '[a-z0-9-]+(\.[a-z0-9-]+)+' "$hf" 2>/dev/null | tr '[:upper:]' '[:lower:]' | sort -u | head -n 2000 | while read -r dnm; do
+                    dlb="$(dest_label "$dnm")" || continue
+                    dmsg="Shell history names ${dlb#*|}: $dnm in ${hf##*/}"; ddet="$(grep -iF -m1 "$dnm" "$hf" 2>/dev/null | cut -c1-300)"
+                    case "${dlb%%|*}" in
+                        mining) RULE_ID=LNX-NET-MINING add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1496" ;;
+                        exfil)  RULE_ID=LNX-NET-EXFIL-SITE add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1567" ;;
+                        tunnel) RULE_ID=LNX-NET-TUNNEL-SITE add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1572" ;;
+                        *)      RULE_ID=LNX-NET-TOR add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1090.003" ;;
+                    esac
                 done
                 # A tunnel out of the network (cloudflared, ngrok, ssh -R, chisel, frp).
                 grep -hiE 'cloudflared|ngrok|ssh|plink|chisel|frpc|-connect' "$hf" 2>/dev/null | head -n 50 | while read -r line; do
