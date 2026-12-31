@@ -64,6 +64,9 @@ Check 'High without -FailOn: unchanged 0'     ((Get-RunExitCode -Errors 0 -FailO
 Check 'High with -FailOn High: 3'             ((Get-RunExitCode -Errors 0 -FailOn 'High' -ActiveHigh 1) -eq 3)
 Check '-FailOn High outranks errors: 3'       ((Get-RunExitCode -Errors 4 -FailOn 'High' -ActiveHigh 1) -eq 3)
 Check '-FailOn High, no High, errors: 2'      ((Get-RunExitCode -Errors 4 -FailOn 'High' -ActiveHigh 0) -eq 2)
+Check '-FailOn Correlated, a lone High: 0'    ((Get-RunExitCode -Errors 0 -FailOn 'Correlated' -ActiveHigh 2 -ActiveCorrelatedHigh 0) -eq 0)
+Check '-FailOn Correlated, a backed High: 3'  ((Get-RunExitCode -Errors 0 -FailOn 'Correlated' -ActiveHigh 2 -ActiveCorrelatedHigh 1) -eq 3)
+Check '-FailOn Correlated, lone High, errors: 2' ((Get-RunExitCode -Errors 2 -FailOn 'Correlated' -ActiveHigh 1 -ActiveCorrelatedHigh 0) -eq 2)
 
 Write-Host 'End to end (-DryRun writes nothing)'
 $work = Join-Path ([IO.Path]::GetTempPath()) ("tatar-selfcheck-" + [guid]::NewGuid().ToString('N'))
@@ -85,9 +88,11 @@ try {
     # that into a terminating error before the exit code can be read.
     $ErrorActionPreference = 'Continue'
     & $exe -NoProfile -File $copy -Quick -DryRun -FailOn Low *> $null
-    Check '-FailOn with anything but High: usage error, exit 1' ($LASTEXITCODE -eq 1) "$LASTEXITCODE"
+    Check '-FailOn with anything but High or Correlated: usage error, exit 1' ($LASTEXITCODE -eq 1) "$LASTEXITCODE"
     & $exe -NoProfile -File $copy -Quick -DryRun -FailOn high -NormalPriority *> $null
     Check '-FailOn high (any case) and -NormalPriority are accepted' ($LASTEXITCODE -eq 0) "$LASTEXITCODE"
+    & $exe -NoProfile -File $copy -Quick -DryRun -FailOn correlated *> $null
+    Check '-FailOn correlated (any case) is accepted' ($LASTEXITCODE -eq 0) "$LASTEXITCODE"
     $ErrorActionPreference = 'Stop'
 } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 

@@ -99,6 +99,9 @@ technique without raising a finding for it.
 | `process` | Ransomware preparation: shadow copies or backups deleted (vssadmin, wmic, Win32_ShadowCopy, wbadmin), recovery turned off (bcdedit) | T1490 Inhibit System Recovery |
 | `process` | Ransomware preparation: event logs cleared (wevtutil cl, Clear-EventLog) | T1070.001 Clear Windows Event Logs |
 | `process` | rclone or restic copying to remote storage, also when renamed (told by the arguments) | T1567.002 Exfiltration to Cloud Storage |
+| `process` · `services` | A tunnel out of the network: cloudflared (also as a service), ngrok, ssh or plink -R, chisel, frp, a ligolo-style agent | T1572 Protocol Tunneling |
+| `process` | A web or database server (w3wp, sqlservr, Tomcat, httpd, nginx, PHP; java as Review) starting a shell or a reconnaissance tool, live or in 4688 | T1505.003 Web Shell · T1505.001 SQL Stored Procedures · T1190 |
+| `eventlogs` | Twenty or more failed SQL Server logons (18456) from one client | T1110 Brute Force |
 | `indicators` | Attacker-favoured tool by name in a user or staging folder: SoftPerfect NetScan, Advanced IP Scanner / AdFind, SharpHound / rclone, restic / NetExec | T1046 Network Service Discovery / T1087.002 Domain Account / T1567.002 Exfiltration to Cloud Storage / T1021.002 SMB/Windows Admin Shares |
 | `indicators` | Programs or scripts in a staging folder (PerfLogs, Intel, C:\temp, the root of ProgramData, Users\Public) | T1074.001 Local Data Staging |
 | `browser` | Login Data / credential store metadata | T1555.003 Credentials from Web Browsers |
@@ -148,6 +151,8 @@ The Linux edition raises findings from its own module set. Mapping lives in
 | `process` | Ordinary program carrying a kernel thread's name (`kworker/…` and others) whose parent is not kthreadd | T1036.005 Match Legitimate Resource Name or Location |
 | `process` | A thread of an ordinary program named like a kernel thread (`/proc/PID/task/*/comm`) | T1036.005 Match Legitimate Name or Location |
 | `process` · `bashhistory` | rclone or restic copying to remote storage, also renamed (told by the arguments) | T1567.002 Exfiltration to Cloud Storage |
+| `process` · `bashhistory` | A tunnel out of the network (cloudflared, ngrok, ssh -R, chisel, frp, ligolo) | T1572 Protocol Tunneling |
+| `process` | A web or database server (nginx, Apache, PHP, java, PostgreSQL, MySQL) starting a shell or a reconnaissance tool | T1505.003 Web Shell · T1190 |
 | `process` · `bashhistory` | HackBrowserData in a command line or the shell history | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts` custom entries (static host overrides) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` failed-logon volume, auth-log brute force | T1110 Brute Force |
@@ -323,6 +328,9 @@ finding үүсгэхгүйгээр техникийн *нотолгоог* л б
 | `process` | Ransomware-ийн бэлтгэл: shadow copy эсвэл backup устгасан (vssadmin, wmic, Win32_ShadowCopy, wbadmin), recovery унтраасан (bcdedit) | T1490 Inhibit System Recovery |
 | `process` | Ransomware-ийн бэлтгэл: event log цэвэрлэсэн (wevtutil cl, Clear-EventLog) | T1070.001 Clear Windows Event Logs |
 | `process` | Алсын storage руу хуулж буй rclone эсвэл restic, нэрийг нь сольсон ч аргументаар нь | T1567.002 Exfiltration to Cloud Storage |
+| `process` · `services` | Сүлжээнээс гарах tunnel: cloudflared (service болгосон ч), ngrok, ssh эсвэл plink -R, chisel, frp, ligolo маягийн agent | T1572 Protocol Tunneling |
+| `process` | Shell эсвэл тагнуулын хэрэгсэл эхлүүлсэн web эсвэл өгөгдлийн сангийн сервер (w3wp, sqlservr, Tomcat, httpd, nginx, PHP; java нь Review), ажиллаж буй эсвэл 4688-д | T1505.003 Web Shell · T1505.001 SQL Stored Procedures · T1190 |
+| `eventlogs` | Нэг client-ээс 20 ба түүнээс дээш амжилтгүй SQL Server нэвтрэлт (18456) | T1110 Brute Force |
 | `indicators` | Хэрэглэгчийн эсвэл staging хавтас дахь халдагчдын ашигладаг хэрэгсэл нэрээрээ: SoftPerfect NetScan, Advanced IP Scanner / AdFind, SharpHound / rclone, restic / NetExec | T1046 Network Service Discovery / T1087.002 Domain Account / T1567.002 Exfiltration to Cloud Storage / T1021.002 SMB/Windows Admin Shares |
 | `indicators` | Staging хавтас дахь програм эсвэл script (PerfLogs, Intel, C:\temp, ProgramData-ийн root, Users\Public) | T1074.001 Local Data Staging |
 | `browser` | Login Data / нууц үгийн сангийн metadata | T1555.003 Credentials from Web Browsers |
@@ -372,6 +380,8 @@ Linux хувилбар нь өөрийн модулийн багцаас finding
 | `process` | Kernel thread-ийн нэртэй (`kworker/…` гэх мэт) атлаа эцэг нь kthreadd биш энгийн програм | T1036.005 Match Legitimate Resource Name or Location |
 | `process` | Энгийн програмын kernel thread шиг нэртэй thread (`/proc/PID/task/*/comm`) | T1036.005 Match Legitimate Name or Location |
 | `process` · `bashhistory` | Алсын storage руу хуулж буй rclone эсвэл restic, нэрийг нь сольсон ч аргументаар нь | T1567.002 Exfiltration to Cloud Storage |
+| `process` · `bashhistory` | Сүлжээнээс гарах tunnel (cloudflared, ngrok, ssh -R, chisel, frp, ligolo) | T1572 Protocol Tunneling |
+| `process` | Shell эсвэл тагнуулын хэрэгсэл эхлүүлсэн web эсвэл өгөгдлийн сангийн сервер (nginx, Apache, PHP, java, PostgreSQL, MySQL) | T1505.003 Web Shell · T1190 |
 | `process` · `bashhistory` | Командын мөр эсвэл shell-ийн түүх дэх HackBrowserData | T1555.003 Credentials from Web Browsers |
 | `network` | `/etc/hosts`-ийн нэмэлт бичлэг (статик host даралт) | T1565.001 Stored Data Manipulation |
 | `sessions` | `lastb` амжилтгүй нэвтрэлтийн хэмжээ, auth-log дахь brute force | T1110 Brute Force |

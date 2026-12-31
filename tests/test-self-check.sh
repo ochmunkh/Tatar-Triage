@@ -45,6 +45,9 @@ check "High without --fail-on: unchanged 0" "$([ "$(run_exit_code 0 "" 2)" = 0 ]
 check "High with --fail-on high: 3" "$([ "$(run_exit_code 0 High 1)" = 3 ] && echo 1)"
 check "--fail-on high outranks errors: 3" "$([ "$(run_exit_code 4 High 1)" = 3 ] && echo 1)"
 check "--fail-on high, no High, errors: 2" "$([ "$(run_exit_code 4 High 0)" = 2 ] && echo 1)"
+check "--fail-on correlated, a lone High: 0" "$([ "$(run_exit_code 0 Correlated 2 0)" = 0 ] && echo 1)"
+check "--fail-on correlated, a backed High: 3" "$([ "$(run_exit_code 0 Correlated 2 1)" = 3 ] && echo 1)"
+check "--fail-on correlated, lone High, errors: 2" "$([ "$(run_exit_code 2 Correlated 1 0)" = 2 ] && echo 1)"
 
 echo "End to end"
 cp "$COLLECTOR" "$W/tatar-linux.sh"

@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.22.0'
+$script:ToolVersion = '1.23.0'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -173,12 +173,15 @@ for ($k = 0; $k -lt $args.Count; $k++) {
         { $_ -in 'iocfile','ioc','iocs' } { $IOCFile = Read-ArgValue $tok $next; $k++ }
         'normalpriority' { $NormalPriority = $true }
         # -FailOn High: exit 3 when an active High finding was raised, for an
-        # RMM / SOAR caller that branches on the exit code. Opt-in, so the
-        # documented 0 / 1 / 2 of every existing caller is unchanged.
+        # RMM / SOAR caller that branches on the exit code. -FailOn Correlated:
+        # exit 3 only when an active High is backed by another finding (a
+        # correlation or chain rule linked it), for a caller that pages someone
+        # and wants fewer, stronger alarms. Opt-in, so the documented 0 / 1 / 2
+        # of every existing caller is unchanged.
         'failon'       {
             $FailOn = Read-ArgValue $tok $next; $k++
-            if ($FailOn -ne 'High') { [Console]::Error.WriteLine("[x] FATAL: $tok takes High, not '$FailOn'"); exit 1 }
-            $FailOn = 'High'
+            if ($FailOn -notin @('High', 'Correlated')) { [Console]::Error.WriteLine("[x] FATAL: $tok takes High or Correlated, not '$FailOn'"); exit 1 }
+            $FailOn = if ($FailOn -eq 'High') { 'High' } else { 'Correlated' }
         }
         default        { $UnknownOpts += $tok }
     }
@@ -325,6 +328,7 @@ function Get-Technique {
             elseif ($Message -match 'Ransomware preparation command: event log cleared') { return @('T1070.001') }
             elseif ($Message -match 'Ransomware preparation command') { return @('T1490') }
             elseif ($Message -match 'Exfiltration tool command line') { return @('T1567.002') }
+            elseif ($Message -match 'Tunnel command line') { return @('T1572') }
             elseif ($Message -match 'Encoded and compressed script run') { return @('T1059.001','T1027','T1140') }
             elseif ($Message -match 'URL written in (hex|base64)') { return @('T1027','T1140') }
             elseif ($Message -match 'bare public IP') { return @('T1105') }
@@ -1073,12 +1077,14 @@ function Get-FreeSpaceNote {
     'the evidence volume ({0}) has only {1} MB free; a run that fills it stops writing evidence midway (a memory image needs as much free space as the RAM)' -f $Where, [math]::Floor($FreeBytes / 1MB)
 }
 function Get-RunExitCode {
-    # 3 only when -FailOn High was given and an active (not suppressed) High
-    # finding was raised; it outranks 2 because it is the reason the caller
-    # asked to be told. Otherwise 2 when a step logged an error, else 0.
+    # 3 when -FailOn High was given and an active (not suppressed) High
+    # finding was raised, or -FailOn Correlated and an active High that another
+    # finding backs (relatedIds); it outranks 2 because it is the reason the
+    # caller asked to be told. Otherwise 2 when a step logged an error, else 0.
     # Pure; tests/Test-SelfCheck.ps1 and the Linux twin run_exit_code.
-    param([int]$Errors, [string]$FailOn, [int]$ActiveHigh)
+    param([int]$Errors, [string]$FailOn, [int]$ActiveHigh, [int]$ActiveCorrelatedHigh = 0)
     if ($FailOn -eq 'High' -and $ActiveHigh -gt 0) { return 3 }
+    if ($FailOn -eq 'Correlated' -and $ActiveCorrelatedHigh -gt 0) { return 3 }
     if ($Errors -gt 0) { return 2 }
     0
 }
@@ -1579,6 +1585,7 @@ OPTIONS:
   -Allowlist <json>    Suppress known-good findings (paths[], publishers[], hashes[], rules[])
   -IOCFile <json>      Match findings/evidence vs IOCs (hashes[],ips[],domains[],filenames[])
   -FailOn High         Exit 3 when an active High finding was raised (for RMM / SOAR callers)
+  -FailOn Correlated   Exit 3 only when an active High is backed by another finding
   -NormalPriority      Keep normal CPU priority (default: BelowNormal, so the host is not starved)
 
 OUTPUT EXTRAS (always written):
@@ -1588,7 +1595,7 @@ OUTPUT EXTRAS (always written):
 
 EXIT CODES:
   0 = success   1 = fatal / usage error   2 = completed with errors (see tatar.log)
-  3 = an active High finding, only with -FailOn High
+  3 = an active High finding, only with -FailOn High (or a correlated one with -FailOn Correlated)
   A SHA256SUMS.txt beside the script is checked against the script before collection.
 
 NOTES:
@@ -2488,6 +2495,21 @@ $script:ExfilToolRules = @(
     @{ All = @('\binit\b', '(-r|--repo)\s+"?(s3|b2|azure|gs|rclone|sftp):'); Label = 'restic-style repository created on remote storage' }
 )
 
+# Tunnels out of the network (The DFIR Report: cloudflared as a service,
+# ssh -R from a server; chisel, frp, ngrok and ligolo in other intrusions).
+# Review: administrators and developers use some of these too. The same rules
+# are in the Linux edition (tunnel_label); tests/fixtures/text-indicator-cases.tsv
+# holds both to them. T1572.
+$script:TunnelRules = @(
+    @{ All = @('(?<![\w-])cloudflared(\.exe)?(?![\w-])', '\btunnel\b'); Label = 'Cloudflare tunnel (cloudflared)' },
+    @{ All = @('(?<![\w-])cloudflared(\.exe)?(?![\w-])', '\bservice\s+install\b'); Label = 'Cloudflare tunnel installed as a service (cloudflared)' },
+    @{ All = @('(?<![\w-])ngrok(\.exe)?(?![\w-])', '\b(tcp|http|tls|start|tunnel)\b'); Label = 'ngrok tunnel' },
+    @{ All = @('(?<![\w-])(ssh|plink)(\.exe)?(?![\w-])', '\s-R\s*"?(\d{1,5}|[\w.\-]+:\d{1,5}|\[)'); Label = 'SSH reverse port forward (ssh -R, plink -R)' },
+    @{ All = @('(?<![\w-])chisel(\.exe)?(?![\w-])', '\b(client|server)\b'); Label = 'chisel tunnel' },
+    @{ All = @('(?<![\w-])frpc(\.exe)?(?![\w-])', '(\s-c\s|\.toml|\.ini)'); Label = 'frp tunnel client' },
+    @{ All = @('\s-connect\s+\S+:\d{2,5}', '\s-(ignore-cert|retry|accept-fingerprint)\b'); Label = 'ligolo-style agent connecting out (the program may be renamed)' }
+)
+
 # The ruleId of a text-indicator finding. The rule is the kind of indicator, not
 # the place it was read (command line, history, 4104, 4688): the source is in
 # module and artifactClass already.
@@ -2498,6 +2520,7 @@ function Get-TextRuleId {
         'compressed script'     { return 'WIN-TEXT-STAGER' }
         'recovery inhibited'    { return 'WIN-TEXT-RANSOM-PREP' }
         'exfil tool'            { return 'WIN-TEXT-EXFIL-TOOL' }
+        'tunnel'                { return 'WIN-TEXT-TUNNEL' }
         'URL written in hex'    { return 'WIN-TEXT-URL-ENCODED' }
         'URL written in base64' { return 'WIN-TEXT-URL-ENCODED' }
         'bare public IP'        { return 'WIN-TEXT-URL-PUBLIC-IP' }
@@ -2549,6 +2572,11 @@ function Get-TextIndicator {
         foreach ($p in $r.All) { if ($cdText -notmatch "(?i)$p") { $ok = $false; break } }
         if ($ok) { return [pscustomobject]@{ Kind = 'exfil tool'; Label = $r.Label; Severity = 'Review' } }
     }
+    foreach ($r in $script:TunnelRules) {
+        $ok = $true
+        foreach ($p in $r.All) { if ($cdText -notmatch "(?i)$p") { $ok = $false; break } }
+        if ($ok) { return [pscustomobject]@{ Kind = 'tunnel'; Label = $r.Label; Severity = 'Review' } }
+    }
     if ($Text -match '(?i)(?<![0-9a-f])(68747470733a2f2f|687474703a2f2f)') { return [pscustomobject]@{ Kind = 'URL written in hex'; Label = 'URL written in hex'; Severity = 'Review' } }
     if ($Text -cmatch '(?<![A-Za-z0-9+/])(aHR0cHM6Ly|aHR0cDovL)') { return [pscustomobject]@{ Kind = 'URL written in base64'; Label = 'URL written in base64'; Severity = 'Review' } }
     if ($Text.IndexOf('://') -lt 0) { return }
@@ -2567,6 +2595,7 @@ function Format-TextIndicatorMessage {
     if ($Indicator.Kind -eq 'credential dump') { return ("Credential dump command line: {0} in {1}" -f $Indicator.Label, $Where) }
     if ($Indicator.Kind -eq 'recovery inhibited') { return ("Ransomware preparation command: {0} in {1}" -f $Indicator.Label, $Where) }
     if ($Indicator.Kind -eq 'exfil tool') { return ("Exfiltration tool command line: {0} in {1}" -f $Indicator.Label, $Where) }
+    if ($Indicator.Kind -eq 'tunnel') { return ("Tunnel command line: {0} in {1}" -f $Indicator.Label, $Where) }
     if ($Indicator.Kind -eq 'compressed script') { return ("Encoded and compressed script run (base64, then Gzip or Deflate, then Invoke-Expression) in {0}" -f $Where) }
     if ($Indicator.Kind -eq 'bare public IP') { return ("Command line carries a URL to a bare public IP address ({0}) in {1}" -f $Indicator.Address, $Where) }
     return ("Command line carries a {0} in {1}" -f $Indicator.Label, $Where)
@@ -2635,6 +2664,74 @@ function Get-OfficeMacroMarker {
     ''
 }
 
+# A web or database server starting a shell or a reconnaissance tool is how a
+# web shell, a deserialization exploit or xp_cmdshell shows on the host (The
+# DFIR Report: SQL Server, Tomcat, IIS and Exchange intrusions). Judged on the
+# running process tree and on 4688's parent field. java and javaw are build and
+# CI hosts too (Jenkins, Gradle), so they are Review; the rest High.
+function Get-ServerShellLabel {
+    param([string]$Parent, [string]$Child)
+    $p = (([string]$Parent -split '[\\/]')[-1] -replace '(?i)\.exe$', '').ToLowerInvariant()
+    $c = (([string]$Child -split '[\\/]')[-1] -replace '(?i)\.exe$', '').ToLowerInvariant()
+    if (-not $p -or -not $c) { return $null }
+    if ($c -notin @('cmd', 'powershell', 'pwsh', 'whoami', 'net', 'net1', 'nltest', 'systeminfo', 'certutil', 'bitsadmin', 'rundll32', 'regsvr32', 'mshta', 'wscript', 'cscript', 'curl', 'quser', 'tasklist')) { return $null }
+    $kind = switch -Regex ($p) {
+        '^w3wp$'                         { 'the IIS worker (w3wp)'; break }
+        '^sqlservr$'                     { 'SQL Server (sqlservr)'; break }
+        '^(httpd|nginx|php-cgi|php)$'    { 'a web server (' + $p + ')'; break }
+        '^(tomcat\d*|tomcat\d*w)$'       { 'Tomcat (' + $p + ')'; break }
+        '^(postgres|mysqld|oracle)$'     { 'a database server (' + $p + ')'; break }
+        '^(java|javaw)$'                 { 'a Java process (' + $p + ')'; break }
+        default                          { $null }
+    }
+    if (-not $kind) { return $null }
+    $sev = if ($p -in @('java', 'javaw')) { 'Review' } else { 'High' }
+    $tech = if ($p -eq 'sqlservr') { @('T1505.001', 'T1059') } else { @('T1505.003', 'T1190') }
+    [pscustomobject]@{ Label = ('{0} started {1}' -f $kind, ($c + '.exe')); Severity = $sev; Technique = $tech; Parent = $p }
+}
+
+# Failed SQL Server logons (18456, Application log, readable without
+# administrator): many from one client is a password guess against sa or the
+# service accounts. Pure, for tests\Test-AccountAttack.ps1: records are
+# {Time; Text}, Text being the event's data fields joined.
+function Get-SqlFailedLogonSpecs {
+    param([object[]]$Records)
+    $by = @{}
+    foreach ($r in @($Records | Where-Object { $_ })) {
+        $t = [string]$r.Text
+        $ip = if ($t -match '(?i)CLIENT:\s*([0-9a-f.:]+)') { (Get-EvtIp $Matches[1]) } else { '' }
+        if (-not $ip) { $ip = '(local or unknown client)' }
+        $u = if ($t -match "(?i)^\s*([^|]+?)\s*\|") { $Matches[1].Trim("' ") } else { '' }
+        if (-not $by.ContainsKey($ip)) { $by[$ip] = @{ N = 0; U = @{}; Last = $r.Time } }
+        $by[$ip].N++; if ($u) { $by[$ip].U[$u] = 1 }; if ($r.Time -gt $by[$ip].Last) { $by[$ip].Last = $r.Time }
+    }
+    $out = New-Object System.Collections.Generic.List[object]
+    foreach ($ip in @($by.Keys | Sort-Object)) {
+        $n = $by[$ip].N
+        if ($n -lt 20) { continue }
+        $pub = (Test-PublicAddress $ip)
+        $users = (@($by[$ip].U.Keys | Sort-Object | Select-Object -First 6) -join ', ')
+        $out.Add(@{ RuleId = 'WIN-SQL-FAILED-LOGON'; Severity = $(if ($pub) { 'High' } else { 'Review' }); Technique = @('T1110')
+            Message = ("{0} failed SQL Server logons from {1}{2} (event 18456, latest {3})" -f $n, $ip, $(if ($users) { " for $users" } else { '' }), ([datetime]$by[$ip].Last).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
+            Detail  = $(if ($pub) { 'From a public address: SQL Server is reachable from the internet and someone is guessing its passwords. Close the port to the internet, check whether any of these logons then succeeded, and whether xp_cmdshell is enabled. | See EventLogs\evt_18456.csv' } else { 'A guess at the sa or service account passwords from inside the network, or a client with a stale password. Check whether a logon from this address then succeeded. | See EventLogs\evt_18456.csv' }) })
+    }
+    $out.ToArray()
+}
+function Invoke-SqlLogonCheck {
+    try {
+        $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 18456 } -MaxEvents 3000 -ErrorAction Stop)
+    } catch {
+        if (-not (Test-NoMatchingEvents $_)) { Add-Report ("SQL Server failed logons (18456): the Application log could not be read: {0}" -f $_.Exception.Message) }
+        return
+    }
+    $recs = @(foreach ($e in $ev) { [pscustomobject]@{ Time = $e.TimeCreated; Text = (@($e.Properties | ForEach-Object { [string]$_.Value }) -join ' | ') } })
+    $d = New-SubDir 'EventLogs'
+    $recs | Select-Object @{ Name = 'TimeUtc'; Expression = { Get-IsoUtc $_.Time } }, Text | ConvertTo-SafeCsv | Out-FileNoBom (Join-Path $d 'evt_18456.csv')
+    $specs = @(Get-SqlFailedLogonSpecs -Records $recs)
+    Add-Report ("SQL Server failed logons (18456): {0} event(s) read, {1} finding(s)." -f $recs.Count, $specs.Count)
+    foreach ($s in $specs) { Add-Finding -RuleId $s.RuleId -Severity $s.Severity -Category 'eventlogs' -ArtifactClass 'event-log' -Technique $s.Technique -Message $s.Message -Detail $s.Detail }
+}
+
 function Collect-Process {
     Add-Section '03 Processes (+ suspicious LOLBAS patterns)'
     try {
@@ -2688,6 +2785,12 @@ function Collect-Process {
             $par = $script:pcById[[int]$xp.ParentProcessId]
             if ($par) {
                 $pn = ($par.Name -replace '\.exe$',''); $cn = ($xp.Name -replace '\.exe$','')
+                $ss = Get-ServerShellLabel -Parent $par.Name -Child $xp.Name
+                if ($ss) {
+                    $scl = [string]$xp.CommandLine; if ($scl.Length -gt 200) { $scl = $scl.Substring(0,200) + '...' }
+                    Add-Finding -RuleId 'WIN-PROC-SERVER-SHELL' -Severity $ss.Severity -Category 'process' -Technique $ss.Technique -Message ("Server process started a shell: {0} (PID {1})" -f $ss.Label, $xp.ProcessId) -Detail ("parent PID {0}, {1} | cmd: {2} | A web shell, a deserialization exploit or xp_cmdshell runs commands this way. Find the request or query that started it (IIS logs, SQL Server error log) and what the shell did next." -f $xp.ParentProcessId, $par.ExecutablePath, $scl)
+                    continue
+                }
                 if (($parProc -contains $pn.ToLower()) -and ($shProc -contains $cn.ToLower())) {
                     Add-Finding -RuleId 'WIN-PROC-PARENT-CHILD' -Severity 'High' -Category 'process' -Message ("Suspicious parent-child: {0} -> {1} (PID {2})" -f $par.Name, $xp.Name, $xp.ProcessId) -Detail ("Office/script host spawning a shell = common macro/phishing execution chain. Cmd: " + ([string]$xp.CommandLine))
                 }
@@ -2699,8 +2802,8 @@ function Collect-Process {
 # ---- Account and domain attacks read from the Security and System logs ----
 # Security is readable only by an administrator; a standard user gets "could
 # not check" for these, never a silent zero. Each query is bounded by
-# -MaxEvents and by the event's own fields (FilterHashtable keys), so a host
-# that has none of these events pays one cheap empty query per id.
+# -MaxEvents and by the event's own fields (an XPath filter), so a host that
+# has none of these events pays one cheap empty query per id.
 $script:DcReplicationRights = @(
     '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2',   # DS-Replication-Get-Changes
     '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2',   # DS-Replication-Get-Changes-All
@@ -3004,6 +3107,16 @@ function Collect-Services {
         # units - so this counts running services, not every defined service.
         $script:Stats['RunningServices'] = @($svcs | Where-Object { $_.State -eq 'Running' }).Count
         $svcs | Sort-Object State | Format-Table -AutoSize | Out-String -Width 4096 | Out-FileNoBom $script:ReportFile -Append
+        # A tunnel installed as a service (cloudflared, frpc, chisel, ngrok)
+        # survives a reboot and keeps a way in open (T1572).
+        foreach ($sv in @($svcs)) {
+            if (-not $sv.PathName) { continue }
+            $ti = Get-TextIndicator ([string]$sv.PathName)
+            if (-not $ti -or $ti.Kind -ne 'tunnel') { continue }
+            Add-Finding -RuleId 'WIN-TEXT-TUNNEL' -Severity 'Review' -Category 'services' -ArtifactClass 'service' -Technique @('T1572') `
+                -Message (Format-TextIndicatorMessage $ti ("service {0} ({1})" -f $sv.Name, $sv.State)) `
+                -Detail ("{0} | runs as {1}, start {2} | a tunnel kept as a service reopens a way in at every boot; find who installed it and what it exposes" -f $sv.PathName, $sv.StartName, $sv.StartMode)
+        }
     } catch { Add-Err "Services failed: $_" }
 }
 
@@ -4755,9 +4868,20 @@ function Collect-EventLogs {
             try {
                 $c4688 = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688 } -MaxEvents 2000 -ErrorAction Stop)
                 $eseen = @{}; $ehits = 0
+                $sseen = @{}
                 foreach ($e in $c4688) {
                     if ($e.Properties.Count -lt 9) { continue }
                     $ecmd = [string]$e.Properties[8].Value
+                    if ($e.Properties.Count -gt 13) {
+                        $ss = Get-ServerShellLabel -Parent ([string]$e.Properties[13].Value) -Child ([string]$e.Properties[5].Value)
+                        if ($ss -and -not $sseen.ContainsKey($ss.Label) -and $sseen.Count -lt 10) {
+                            $sseen[$ss.Label] = $true
+                            $scl = $ecmd; if ($scl.Length -gt 200) { $scl = $scl.Substring(0,200) + '...' }
+                            Add-Finding -RuleId 'WIN-PROC-SERVER-SHELL' -Severity $ss.Severity -Category 'process' -ArtifactClass 'event-log' -Technique $ss.Technique `
+                                -Message ("Server process started a shell: {0} (event 4688 at {1})" -f $ss.Label, (Get-IsoUtc $e.TimeCreated)) `
+                                -Detail ("parent {0} | cmd: {1} | A web shell, a deserialization exploit or xp_cmdshell runs commands this way. Find the request or query that started it." -f [string]$e.Properties[13].Value, $scl)
+                        }
+                    }
                     $ti = Get-TextIndicator $ecmd
                     if (-not $ti) { continue }
                     $key = $ti.Label + '|' + $ecmd
@@ -4781,6 +4905,7 @@ function Collect-EventLogs {
             Add-Report 'Full EVTX exported.'
         }
         Invoke-AccountEventChecks -Scope 'domain'
+        Invoke-SqlLogonCheck
     } catch { Add-Err "EventLogs failed: $_" }
 }
 
@@ -6904,7 +7029,8 @@ if ($Compress) {
 }
 
 $activeHigh = @($script:Findings | Where-Object { -not $_.suppressed -and $_.severity -eq 'High' }).Count
-$exitCode = Get-RunExitCode -Errors $script:ErrorCount -FailOn $FailOn -ActiveHigh $activeHigh
+$activeCorrHigh = @($script:Findings | Where-Object { -not $_.suppressed -and $_.severity -eq 'High' -and $_.PSObject.Properties.Name -contains 'relatedIds' -and @($_.relatedIds).Count -gt 0 }).Count
+$exitCode = Get-RunExitCode -Errors $script:ErrorCount -FailOn $FailOn -ActiveHigh $activeHigh -ActiveCorrelatedHigh $activeCorrHigh
 Write-ExecLog 'INFO' ("Run complete. Findings: {0} | Errors: {1} | Exit code: {2}" -f $script:Findings.Count, $script:ErrorCount, $exitCode)
 
 Write-Console (' ' + ('=' * 77)) 'DarkCyan'

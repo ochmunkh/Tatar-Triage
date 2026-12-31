@@ -213,6 +213,13 @@
       "title": "Process command line looks like a reverse shell or pipe-to-shell"
     },
     {
+      "id": "LNX-PROC-SERVER-SHELL",
+      "edition": "linux",
+      "category": "process",
+      "severity": "varies",
+      "title": "A web or database server process started a shell or a reconnaissance tool"
+    },
+    {
       "id": "LNX-PROC-SUSPICIOUS-PATH",
       "edition": "linux",
       "category": "process",
@@ -302,6 +309,13 @@
       "category": "process",
       "severity": "Review",
       "title": "rclone or restic copying files to remote storage, also renamed"
+    },
+    {
+      "id": "LNX-TEXT-TUNNEL",
+      "edition": "linux",
+      "category": "process",
+      "severity": "Review",
+      "title": "A tunnel out of the network in a command line or the shell history"
     },
     {
       "id": "LNX-TEXT-URL-ENCODED",
@@ -696,6 +710,13 @@
       "title": "Suspicious parent-child process pair"
     },
     {
+      "id": "WIN-PROC-SERVER-SHELL",
+      "edition": "windows",
+      "category": "process",
+      "severity": "varies",
+      "title": "A web or database server process started a shell or a reconnaissance tool"
+    },
+    {
       "id": "WIN-PROTOCOL-HANDLER-DLL",
       "edition": "windows",
       "category": "persistence",
@@ -766,6 +787,13 @@
       "title": "High volume of failed logons (4625)"
     },
     {
+      "id": "WIN-SQL-FAILED-LOGON",
+      "edition": "windows",
+      "category": "eventlogs",
+      "severity": "varies",
+      "title": "Many failed SQL Server logons from one client (event 18456)"
+    },
+    {
       "id": "WIN-STARTUP-SCRIPT",
       "edition": "windows",
       "category": "persistence",
@@ -827,6 +855,13 @@
       "category": "process",
       "severity": "varies",
       "title": "Encoded and compressed script run (base64, then Gzip or Deflate, then Invoke-Expression)"
+    },
+    {
+      "id": "WIN-TEXT-TUNNEL",
+      "edition": "windows",
+      "category": "process",
+      "severity": "Review",
+      "title": "A tunnel out of the network in a command line, history, event or service (cloudflared, ngrok, ssh -R, chisel, frp, ligolo)"
     },
     {
       "id": "WIN-TEXT-URL-ENCODED",

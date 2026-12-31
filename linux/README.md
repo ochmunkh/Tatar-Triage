@@ -3,7 +3,7 @@
 **English** · [Монгол](README.mn.md)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.22.0-blue" alt="v1.22.0">
+  <img src="https://img.shields.io/badge/version-1.23.0-blue" alt="v1.23.0">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -74,6 +74,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `--dry-run` / `--preview` | Print the resolved output directory, the module list in run order, which gated operations are armed and whether the allowlist / IOC feeds can be read — then exit `0` **without creating or writing anything** |
 | `--dump-deleted` | Recover deleted running binaries via `/proc/PID/exe` (opt-in; **off by default**, read-only-first) |
 | `--fail-on high` | Exit `3` when an active High finding was raised (for RMM / SOAR callers); without it the codes below are unchanged |
+| `--fail-on correlated` | Exit `3` only when an active High finding is backed by another one (`relatedIds`) |
 | `--normal-priority` | Keep normal CPU and disk priority; by default the collector runs under `renice -n 10` and `ionice -c 2 -n 7` |
 | `--allowlist <json>` | **v1.2** Suppress known-good findings by path glob, SHA-256 or dpkg/rpm package ownership (see below) |
 | `--ioc <json>` | **v1.2** Match findings and collected evidence against an offline IOC feed (see below) |
@@ -85,7 +86,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `0` | Collection completed successfully |
 | `1` | Fatal / usage error (nothing selected, a value-taking flag with no value, output dir cannot be created, no valid modules) |
 | `2` | Collection completed, but one or more steps logged errors — check `tatar.log`. An unreadable `--allowlist` / `--ioc` path lands here, as does an unknown option or an unknown module name. |
-| `3` | Only with `--fail-on high`: an active High finding was raised (it outranks `2`) |
+| `3` | Only with `--fail-on high`: an active High finding was raised; with `--fail-on correlated`: an active High backed by another finding (it outranks `2`) |
 
 ---
 

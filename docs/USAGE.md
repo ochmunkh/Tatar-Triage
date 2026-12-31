@@ -72,6 +72,7 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 | `-Allowlist <json>` | Suppress known-good findings by path glob, Authenticode publisher, SHA-256, or ruleId (`rules[]`, the whole check; see `schema/rules.json`). Suppressed findings are kept for audit, not deleted |
 | `-IOCFile <json>` | Match findings & collected evidence against an offline IOC feed (hashes = SHA-256 only, ips, domains, filenames). A hit **overrides** the allowlist and escalates to High |
 | `-FailOn High` / `--fail-on high` | Exit `3` when an active (not suppressed) High finding was raised, for an RMM / SOAR caller that branches on the exit code. Without it the codes below are unchanged |
+| `-FailOn Correlated` / `--fail-on correlated` | Exit `3` only when an active High finding is backed by another one (a correlation or chain rule linked them, `relatedIds`): fewer, stronger alarms for a caller that pages someone |
 | `-NormalPriority` / `--normal-priority` | Keep normal CPU (and on Linux disk) priority. By default the collector lowers its own priority so a production host is not starved; nothing else is touched |
 
 ### Exit codes
@@ -81,7 +82,7 @@ sudo ./tatar-linux.sh --all --dry-run   # check the plan, write nothing
 | `0` | Collection completed successfully |
 | `1` | Fatal / usage error (nothing selected, a value-taking flag with no value, output dir cannot be created, no valid modules) |
 | `2` | Collection completed, but one or more steps logged errors — check `tatar.log`. An unreadable `-Allowlist` / `-IOCFile` path lands here, as does an unknown option or an unknown module name. |
-| `3` | Only with `-FailOn High`: an active High finding was raised (it outranks `2`) |
+| `3` | Only with `-FailOn High`: an active High finding was raised; with `-FailOn Correlated`: an active High backed by another finding (it outranks `2`) |
 
 A `3` does not say whether a step also failed. A caller that needs both reads the `Errors` line of `summary.txt` (or `errorsLogged` in `summary.json`), which is written either way.
 

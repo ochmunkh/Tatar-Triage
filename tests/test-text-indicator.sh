@@ -16,12 +16,12 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 COLLECTOR="${1:-$HERE/../linux/tatar-linux.sh}"
 CASES="$HERE/fixtures/text-indicator-cases.tsv"
-for f in public_addr_filter cred_tool_label exfil_tool_label encoded_url_label bare_ip_url; do
+for f in public_addr_filter cred_tool_label exfil_tool_label tunnel_label encoded_url_label bare_ip_url; do
     FN="$(awk -v f="$f" '$0 ~ "^" f "\\(\\) \\{" { grab = 1 } grab { print } grab && /^\}/ { exit }' "$COLLECTOR")"
     case "$FN" in *"$f()"*) : ;; *) echo "FAIL  $f not found in $COLLECTOR"; exit 1 ;; esac
     eval "$FN"
 done
-echo "Lifted public_addr_filter, cred_tool_label, exfil_tool_label, encoded_url_label and bare_ip_url from $(basename "$COLLECTOR")"
+echo "Lifted public_addr_filter, cred_tool_label, exfil_tool_label, tunnel_label, encoded_url_label and bare_ip_url from $(basename "$COLLECTOR")"
 echo
 pass=0; fail=0
 while IFS=$'\t' read -r text expect editions note; do
@@ -29,6 +29,7 @@ while IFS=$'\t' read -r text expect editions note; do
     [ "$editions" = "both" ] || continue
     if cred_tool_label "$text" >/dev/null; then got=credential
     elif exfil_tool_label "$text" >/dev/null; then got=exfil
+    elif tunnel_label "$text" >/dev/null; then got=tunnel
     elif l="$(encoded_url_label "$text")"; then
         case "$l" in *base64*) got=base64 ;; *hex*) got=hex ;; *) got=other ;; esac
     elif bare_ip_url "$text" >/dev/null; then got=bareip

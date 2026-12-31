@@ -485,6 +485,9 @@ jobs:
       - name: Account and domain attacks in the event logs
         shell: pwsh
         run: pwsh -File tests/Test-AccountAttack.ps1
+      - name: Server processes starting a shell, SQL Server logons
+        shell: pwsh
+        run: pwsh -File tests/Test-ServerShell.ps1
       - name: ClickFix and Defender action unit tests
         shell: pwsh
         run: pwsh -File tests/Test-ClickFix.ps1
@@ -759,6 +762,9 @@ jobs:
       - name: Account and domain attacks in the event logs
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-AccountAttack.ps1
+      - name: Server processes starting a shell, SQL Server logons
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ServerShell.ps1
       - name: ClickFix and Defender action unit tests
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-ClickFix.ps1

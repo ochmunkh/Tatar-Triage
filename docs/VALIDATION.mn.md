@@ -381,6 +381,23 @@ Eventlogs модулийг нийтэд нээлттэй EVTX-ATTACK-SAMPLES ц�
 
 Цэвэр логоос нэг ч High finding гараагүй. Олон удаагийн амжилтгүй нэвтрэлтийг (4625 x 2000) sessions модуль гаргадаг бөгөөд үүнийг хоёр дахь богино run баталсан (Review). Алдсан, бодит цоорхой: Kerberoasting (4769) ба AS-REP roasting (4768), Zerologon (4742), тодорхой credential-ээр хийсэн password spray (4648), PowerShell 2.0 руу буулгалт (event 400), RDP session hijack (4778), Bits-Client лог дахь BITS job, 4688 дахь PowerSploit-ийн командын мөр, Invoke-Obfuscation-ийн encoding горим. Ихэнх нь domain controller-ийн event бөгөөд feature freeze-ийн дараа DC модуль хийхэд оролт болно; тус бүр нарийвчлалын gate-ээр дамжина.
 
+## Tunnel, халдлагад өртсөн сервер, SQL Server-ийн нэвтрэлт (1.23.0)
+
+The DFIR Report-той тулгахад алдсан сүүлийн хоёр төрөл (tunnel; shell эхлүүлсэн сервер), мөн амжилтгүй SQL Server нэвтрэлт. Windows Sandbox-д W69-өөс W72 stand-in, дараа нь цэвэр Sandbox run; Linux дээр tests/test-linux-detections.sh дахь ажиллаж буй stand-in.
+
+| Stand-in | Үр дүн |
+|---|---|
+| W69 PowerShell history дахь `cloudflared.exe service install <token>` | Review, `WIN-TEXT-TUNNEL` |
+| W70 binary path нь `cloudflared.exe tunnel run`-ийг ажиллуулдаг, хэзээ ч эхлээгүй service | Review, `WIN-TEXT-TUNNEL` |
+| W71 cmd.exe-г эхлүүлдэг, w3wp.exe нэртэй cmd.exe-ийн хуулбар | High, `WIN-PROC-SERVER-SHELL` |
+| W72 public client-ээс ирсэн хорин таван 18456 event | High, `WIN-SQL-FAILED-LOGON` |
+| Linux: command line нь `ssh -fN -R 9000:localhost:22` агуулсан sleeper | Review, `LNX-TEXT-TUNNEL` |
+| Linux: sh эхлүүлдэг, nginx нэртэй bash-ийн хуулбар | Review, `LNX-PROC-SERVER-SHELL` |
+| Хоёр хувилбарын хуваалцдаг tunnel-ийн command line (cloudflared, ngrok, plink, ssh, chisel, frp, нэрийг нь сольсон ligolo agent) | 8 тохиолдол, хоёуланд ижил хариу |
+| `ssh-keygen -R`, энгийн ssh session, `cloudflared --version`, `ngrok version` | юу ч үгүй |
+
+Windows-ийн дөрвөн stand-in бүгд хүлээгдсэн үр дүнг өгч, өмнөх stand-in-ууд өмнөхтэй ижил үр дүн өгсөн, алдаа гараагүй. Цэвэр Sandbox run нарийвчлалын суурийн хүрээнд үлдэж, шинэ дүрмүүдээс юу ч гаргаагүй. Ингэснээр тулгалтаас гарсан есөн төрөл бүгд хамрагдсан.
+
 ## Linux-ийн илрүүлэлт (1.22.0)
 
 Linux хувилбар Windows-ийн гурван шалгалтыг гүйцэж, container-ийн шалгалт нэмэгдсэн. Linux container дээр (мөн push бүрт CI runner дээр), хор хөнөөлтэй юу ч ажиллуулдаггүй stand-in суулгаж хэмжсэн (tests/test-linux-detections.sh, tests/test-dualuse-tool.sh, tests/test-text-indicator.sh):
@@ -448,7 +465,7 @@ The DFIR Report-ийн арван нэгэн кейсийг (2023 оны 12-р �
 | PsExec | 3 | Гаргадаг |
 | comsvcs.dll-ээр LSASS dump хийсэн, ordinal-ыг cmd.exe-ийн caret-аар бичсэн (`#+0000^24`) | 1 | **Алдсан; энэ шатанд засагдсан** (credential dump-ийн дүрмүүд текстийг cmd.exe-ийн ажиллуулдаг хэлбэрээр уншдаг болсон) |
 
-Алдсан зүйлс, хэдэн тайланд гарснаар эрэмбэлэв. Эхний тав нь 1.20.0-д, зургаа ба долоо дахь нь 1.21.0-д дүрэм болсон (дээрх шатуудыг үз); tunnel болон shell эхлүүлсэн сервер үлдсэн:
+Алдсан зүйлс, хэдэн тайланд гарснаар эрэмбэлэв. Эхний тав нь 1.20.0-д, зургаа ба долоо дахь нь 1.21.0-д, сүүлийн хоёр нь 1.23.0-д дүрэм болсон (дээрх шатуудыг үз):
 
 1. Хэрэглэгчийн эсвэл staging хавтас дахь халдагчийн хэрэгслүүд нэрээрээ: SoftPerfect NetScan, AdFind, rclone болон Restic (ихэвчлэн нэрийг нь сольсон), NetExec, Advanced IP Scanner, SharpHound (9 тайлан).
 2. Аль ч walk хамардаггүй staging хавтас дахь exe: `C:\ProgramData` өөрөө, `C:\Users\Public`, `C:\PerfLogs`, `C:\Intel`, `C:\temp` (7).

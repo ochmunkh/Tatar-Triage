@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.23.0] — 2026-12-31
+
+### Added
+- **Tunnels (`WIN-TEXT-TUNNEL`, `LNX-TEXT-TUNNEL`, Review):** cloudflared (also installed as a service), ngrok, `ssh -R` and `plink -R`, chisel, frp and a ligolo-style agent, in command lines, the shell or PowerShell history, 4104, 4688 and, on Windows, a service's binary path. One case table holds both editions to the same rules. T1572.
+- **A web or database server starting a shell (`WIN-PROC-SERVER-SHELL`, `LNX-PROC-SERVER-SHELL`):** IIS (w3wp), SQL Server, Tomcat, Apache, nginx or PHP starting cmd, PowerShell, whoami, net and similar is High; java is Review, because build and CI hosts do it. Read from the running process tree and, on Windows, from 4688's parent field. On Linux a reconnaissance tool (id, whoami, nc) is High and a plain shell Review.
+- **Failed SQL Server logons (`WIN-SQL-FAILED-LOGON`):** twenty or more 18456 events from one client; High from a public address. The Application log needs no administrator.
+- **`-FailOn Correlated` / `--fail-on correlated`:** exit 3 only when an active High finding is backed by another (`relatedIds`), for a caller that pages someone and wants fewer, stronger alarms. `-FailOn High` is unchanged.
+
+### Validation
+- With these, the nine kinds of artifact the cross-check with The DFIR Report found missing are all covered. Windows Sandbox stand-ins W69 to W72 and the Linux detections suite: see VALIDATION.
+
 ## [1.22.0] — 2026-12-31
 
 ### Added

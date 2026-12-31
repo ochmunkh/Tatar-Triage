@@ -3,7 +3,7 @@
 [English](README.md) · **Монгол**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.22.0-blue" alt="v1.22.0">
+  <img src="https://img.shields.io/badge/version-1.23.0-blue" alt="v1.23.0">
   <img src="https://img.shields.io/badge/shell-bash%205.1%2B-4EAA25?logo=gnubash&logoColor=white" alt="Bash 5+">
   <img src="https://img.shields.io/badge/targets-Debian%2FUbuntu%20%C2%B7%20RHEL%2FCentOS-orange" alt="targets">
   <img src="https://img.shields.io/badge/modules-18-5eead4" alt="18 modules">
@@ -76,6 +76,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `--dry-run` / `--preview` | Тодорхойлсон гаралтын хавтас, модулиудыг ажиллах дарааллаар нь, аль gated үйлдэл асаалттайг, allowlist / IOC feed уншигдаж байгаа эсэхийг хэвлээд `0`-ээр гарна — **юу ч үүсгэхгүй, юу ч бичихгүй** |
 | `--dump-deleted` | Ажиллаж байгаа устгагдсан binary-г `/proc/PID/exe`-ээс сэргээнэ (opt-in; **анхдагчаар унтраалттай**, read-only-first) |
 | `--fail-on high` | Идэвхтэй High finding гарвал `3`-аар гарна (RMM / SOAR дуудагчид); үүнгүйгээр доорх кодууд өөрчлөгдөхгүй |
+| `--fail-on correlated` | Идэвхтэй High finding-ийг өөр finding баталсан үед л (`relatedIds`) `3`-аар гарна |
 | `--normal-priority` | CPU болон дискний priority-г хэвийнээр нь үлдээнэ; анхдагчаар collector `renice -n 10`, `ionice -c 2 -n 7`-тэй ажиллана |
 | `--allowlist <json>` | **v1.2** Мэдэгдэж байгаа цэвэр finding-ийг зам, SHA-256, эсвэл dpkg/rpm/pacman/apk багцын эзэмшлээр нууна (доор үз) |
 | `--ioc <json>` | **v1.2** Finding болон цуглуулсан нотолгоог офлайн IOC feed-тэй тулгана (доор үз) |
@@ -87,7 +88,7 @@ if [ $? -ne 0 ]; then echo "TATAR finished with issues - check tatar.log"; fi
 | `0` | Цуглуулга амжилттай дууссан |
 | `1` | Fatal / usage алдаа (юу ч сонгоогүй, утга шаардах флаг утгагүй, гаралтын хавтас үүсгэж чадаагүй, хүчинтэй модуль алга) |
 | `2` | Цуглуулга дууссан ч нэг буюу хэд хэдэн алхам алдаа бүртгүүлсэн — `tatar.log`-ийг шалга. Уншигдахгүй `--allowlist` / `--ioc` зам, танигдахгүй флаг, байхгүй модулийн нэр энэ кодоор гарна. |
-| `3` | Зөвхөн `--fail-on high`-тэй үед: идэвхтэй High finding гарсан (`2`-оос давуу) |
+| `3` | `--fail-on high`-тэй үед: идэвхтэй High finding гарсан; `--fail-on correlated`-тэй үед: өөр finding баталсан идэвхтэй High (`2`-оос давуу) |
 
 ---
 

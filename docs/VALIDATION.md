@@ -383,6 +383,23 @@ The same method (the eventlogs module, `Get-WinEvent` pointed at each file), run
 
 No High finding came from the clean logs. A burst of failed logons (4625 x 2000) is raised by the sessions module, which a second, short run confirmed (Review). Missed, and real gaps: Kerberoasting (4769) and AS-REP roasting (4768), Zerologon (4742), password spraying with explicit credentials (4648), a PowerShell 2.0 downgrade (event 400), RDP session hijacking (4778), a BITS job in the Bits-Client log, PowerSploit command lines in 4688 and the encoding menu of Invoke-Obfuscation. Most are domain controller events; they are the input for a DC module after the feature freeze, each behind the precision gate.
 
+## Tunnels, exploited servers and SQL Server logons (1.23.0)
+
+The last two kinds of artifact the cross-check with The DFIR Report found missing (tunnels; a server starting a shell), plus failed SQL Server logons. Windows Sandbox stand-ins W69 to W72, then a clean Sandbox run; on Linux, live stand-ins in tests/test-linux-detections.sh.
+
+| Stand-in | Result |
+|---|---|
+| W69 `cloudflared.exe service install <token>` in the PowerShell history | Review, `WIN-TEXT-TUNNEL` |
+| W70 a service whose binary path runs `cloudflared.exe tunnel run`, never started | Review, `WIN-TEXT-TUNNEL` |
+| W71 a copy of cmd.exe named w3wp.exe that starts cmd.exe | High, `WIN-PROC-SERVER-SHELL` |
+| W72 twenty-five 18456 events from a public client | High, `WIN-SQL-FAILED-LOGON` |
+| Linux: a sleeper whose command line holds `ssh -fN -R 9000:localhost:22` | Review, `LNX-TEXT-TUNNEL` |
+| Linux: a copy of bash named nginx that starts sh | Review, `LNX-PROC-SERVER-SHELL` |
+| Tunnel command lines shared by both editions (cloudflared, ngrok, plink, ssh, chisel, frp, a renamed ligolo agent) | 8 cases, the same answer in both |
+| `ssh-keygen -R`, a plain ssh session, `cloudflared --version`, `ngrok version` | nothing |
+
+All four Windows stand-ins raised what was expected and the earlier stand-ins gave the same result, with no error. The clean Sandbox run stayed within the precision baseline and raised nothing from the new rules. With these, all nine kinds of artifact from the cross-check are covered.
+
 ## Linux detections (1.22.0)
 
 The Linux edition caught up with three of the Windows checks and gained a container check. Measured in a Linux container (and on every push by the CI runner), with planted stand-ins that run nothing harmful (tests/test-linux-detections.sh, tests/test-dualuse-tool.sh, tests/test-text-indicator.sh):
@@ -450,7 +467,7 @@ Eleven case reports from The DFIR Report (December 2023 to December 2026: INC, A
 | PsExec | 3 | Raised |
 | LSASS dumped with comsvcs.dll, the ordinal written with a cmd.exe caret (`#+0000^24`) | 1 | **Missed; fixed in this round** (the credential-dump rules read the text as cmd.exe runs it) |
 
-Missed, in order of how many reports showed it. The first five became rules in 1.20.0 and the sixth and seventh in 1.21.0 (see the rounds above); tunnels and a server starting a shell remain:
+Missed, in order of how many reports showed it. The first five became rules in 1.20.0, the sixth and seventh in 1.21.0, the last two in 1.23.0 (see the rounds above):
 
 1. Attacker tools named in user or staging folders: SoftPerfect NetScan, AdFind, rclone and Restic (often renamed), NetExec, Advanced IP Scanner, SharpHound (9 reports).
 2. Executables in staging folders that no walk covers: `C:\ProgramData` itself, `C:\Users\Public`, `C:\PerfLogs`, `C:\Intel`, `C:\temp` (7).

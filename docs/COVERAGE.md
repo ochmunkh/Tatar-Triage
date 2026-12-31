@@ -58,9 +58,9 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Security agents | Microsoft Defender detections (events 1116 to 1119) | Judged: one finding per threat and file, High when Defender did not stop it, Review when it quarantined, removed, cleaned or blocked it; all in `evt_defender_detections.csv` |
 | Security agents | Other antivirus logs, Defender quarantine contents | No |
 | System configuration | Registry hives (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Copy, only with `-CollectHives` (credential material; may alert an EDR); transaction logs and backups not collected |
-| System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756), password spraying (4625, 4771, 4768, 4648), Remote Desktop logons from a public address (4624 type 10), and on a domain controller Zerologon (4742, 5805), DCSync (4662), Kerberoasting (4769) and AS-REP roasting (4768); full `.evtx` only with `-ExportEvtx` |
+| System logs | Event logs | Report: selected event IDs in every run, and Judged for log clearing (1102, 104), failed logons, services installed that run a shell or start from a user-writable folder (7045), members added to privileged groups (4728, 4732, 4756), password spraying (4625, 4771, 4768, 4648), Remote Desktop logons from a public address (4624 type 10), and on a domain controller Zerologon (4742, 5805), DCSync (4662), Kerberoasting (4769) and AS-REP roasting (4768), a web or database server starting a shell (4688), failed SQL Server logons (18456); full `.evtx` only with `-ExportEvtx` |
 | System logs | User Access Logging | No |
-| History | PowerShell history | Report, and Judged for a credential dump, a ransomware preparation command, an exfiltration tool, a URL written in hex or base64, or a URL to a bare public IP address |
+| History | PowerShell history | Report, and Judged for a credential dump, a ransomware preparation command, an exfiltration tool, a tunnel, a URL written in hex or base64, or a URL to a bare public IP address |
 | Browser | History, extensions | Report: metadata only, no decryption |
 | Memory | (not a triage group) | Optional, `-MemoryDump`, with a `winpmem` you supply |
 
@@ -72,7 +72,7 @@ Administrator, a shadow copy or a raw volume read is left for an acquisition too
 | Persistence | systemd services and timers | Report, and Judged for a unit that starts a program from a temp folder or hands a script there to a shell |
 | Persistence | `rc.local`, shell profile scripts | Report (profile scripts: names and times, not content) |
 | Persistence | `at` jobs, anacron, XDG autostart, SysV init | No |
-| History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands, rclone or restic copying to remote storage, and a URL to a bare public IP address |
+| History | Shell history (bash, zsh, ash) | Report, and Judged for suspicious commands, rclone or restic copying to remote storage, a tunnel, and a URL to a bare public IP address |
 | Applications | Machine-learning model files (Downloads, Desktop, Hugging Face, Ollama and LM Studio caches) | Judged from the bytes: a pickle that calls a command-running function, a chat template that reaches Python internals or carries command text; never loaded |
 | History | viminfo, Python, MySQL and other tool histories | No |
 | User configuration | `authorized_keys` | Report, and Judged for root |

@@ -59,9 +59,9 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | Security agents | Microsoft Defender-ийн илрүүлэлт (event 1116-аас 1119) | Дүгнэдэг: аюул, файл тус бүрд нэг finding, Defender зогсоож чадаагүй бол High, quarantine хийсэн, устгасан, цэвэрлэсэн эсвэл хаасан бол Review; бүгд `evt_defender_detections.csv`-д |
 | Security agents | Бусад антивирусын лог, Defender quarantine-ийн агуулга | Үгүй |
 | System configuration | Registry hive (SAM, SECURITY, SYSTEM, SOFTWARE, NTUSER) | Хуулбар, зөвхөн `-CollectHives`-тай (нууц үгийн материал; EDR-ийг сэрэмжлүүлж болзошгүй); transaction log, backup-ийг цуглуулахгүй |
-| System logs | Event log | Тайлан: run бүрт сонгосон event ID, мөн лог цэвэрлэлт (1102, 104), амжилтгүй нэвтрэлт, shell ажиллуулдаг эсвэл хэрэглэгч бичих эрхтэй хавтаснаас эхэлдэг суулгасан service (7045), эрх бүхий бүлэгт нэмэгдсэн гишүүн (4728, 4732, 4756), password spray (4625, 4771, 4768, 4648), public хаягаас орсон Remote Desktop logon (4624 type 10), мөн domain controller дээр Zerologon (4742, 5805), DCSync (4662), Kerberoasting (4769), AS-REP roasting (4768) зэргийг Дүгнэдэг; бүтэн `.evtx` зөвхөн `-ExportEvtx`-тай |
+| System logs | Event log | Тайлан: run бүрт сонгосон event ID, мөн лог цэвэрлэлт (1102, 104), амжилтгүй нэвтрэлт, shell ажиллуулдаг эсвэл хэрэглэгч бичих эрхтэй хавтаснаас эхэлдэг суулгасан service (7045), эрх бүхий бүлэгт нэмэгдсэн гишүүн (4728, 4732, 4756), password spray (4625, 4771, 4768, 4648), public хаягаас орсон Remote Desktop logon (4624 type 10), мөн domain controller дээр Zerologon (4742, 5805), DCSync (4662), Kerberoasting (4769), AS-REP roasting (4768), shell эхлүүлсэн web эсвэл өгөгдлийн сангийн сервер (4688), амжилтгүй SQL Server нэвтрэлт (18456) зэргийг Дүгнэдэг; бүтэн `.evtx` зөвхөн `-ExportEvtx`-тай |
 | System logs | User Access Logging | Үгүй |
-| History | PowerShell түүх | Тайлан, мөн credential dump, ransomware-ийн бэлтгэл команд, exfiltration хэрэгсэл, hex эсвэл base64-өөр бичсэн URL, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
+| History | PowerShell түүх | Тайлан, мөн credential dump, ransomware-ийн бэлтгэл команд, exfiltration хэрэгсэл, tunnel, hex эсвэл base64-өөр бичсэн URL, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
 | Browser | Түүх, extension | Тайлан: зөвхөн metadata, тайлахгүй |
 | Memory | (triage бүлэг биш) | Сонголтоор, `-MemoryDump`, таны өгсөн `winpmem`-ээр |
 
@@ -73,7 +73,7 @@ Administrator, shadow copy эсвэл volume-ийг шууд унших шаар
 | Persistence | systemd service болон timer | Тайлан, мөн temp хавтаснаас програм эхлүүлдэг эсвэл тэнд байгаа script-ийг shell-д өгдөг unit-ийг Дүгнэдэг |
 | Persistence | `rc.local`, shell profile script | Тайлан (profile script: агуулга биш, нэр, цаг) |
 | Persistence | `at` job, anacron, XDG autostart, SysV init | Үгүй |
-| History | Shell түүх (bash, zsh, ash) | Тайлан, мөн сэжигтэй команд, алсын storage руу хуулж буй rclone эсвэл restic, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
+| History | Shell түүх (bash, zsh, ash) | Тайлан, мөн сэжигтэй команд, алсын storage руу хуулж буй rclone эсвэл restic, tunnel, ил public IP хаяг руу чиглэсэн URL-ийг Дүгнэдэг |
 | Applications | Machine learning model файл (Downloads, Desktop, Hugging Face, Ollama, LM Studio cache) | Байтаас нь Дүгнэдэг: команд ажиллуулах функц дууддаг pickle, Python-ийн дотоод бүтэц рүү хүрдэг эсвэл командын текст агуулсан chat template; хэзээ ч ачаалахгүй |
 | History | viminfo, Python, MySQL болон бусад хэрэгслийн түүх | Үгүй |
 | User configuration | `authorized_keys` | Тайлан, root-д Дүгнэдэг |

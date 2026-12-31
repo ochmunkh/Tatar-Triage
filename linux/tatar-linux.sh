@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.22.0"
+VERSION="1.23.0"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -146,13 +146,15 @@ while [ $# -gt 0 ]; do
         ioc|iocfile|iocs) need_val "$raw" "${2-}"; shift; IOCFILE="$1" ;;
         normal-priority|normalpriority) NORMAL_PRIORITY=1 ;;
         # --fail-on high: exit 3 when an active High finding was raised, for an
-        # RMM / SOAR caller that branches on the exit code. Opt-in, so the
-        # documented 0 / 1 / 2 of every existing caller is unchanged.
+        # RMM / SOAR caller that branches on the exit code. --fail-on
+        # correlated: only when an active High is backed by another finding.
+        # Opt-in, so the documented 0 / 1 / 2 of every existing caller is unchanged.
         fail-on|failon)
             need_val "$raw" "${2-}"; shift
             case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
                 high) FAIL_ON=High ;;
-                *) printf '%s\n' "[x] FATAL: $raw takes high, not '$1'" >&2; exit 1 ;;
+                correlated) FAIL_ON=Correlated ;;
+                *) printf '%s\n' "[x] FATAL: $raw takes high or correlated, not '$1'" >&2; exit 1 ;;
             esac ;;
         *)           UNKNOWN="$UNKNOWN $raw" ;;
     esac
@@ -412,11 +414,13 @@ run_verdict() {
     fi
 }
 
-# run_exit_code ERRORS FAIL_ON ACTIVE_HIGH -> 3 only with --fail-on high and an
-# active High finding (it outranks 2: it is what the caller asked about), else
-# 2 when a step logged an error, else 0. Same as Get-RunExitCode.
+# run_exit_code ERRORS FAIL_ON ACTIVE_HIGH [ACTIVE_CORRELATED_HIGH] -> 3 with
+# --fail-on high and an active High finding, or --fail-on correlated and an
+# active High that another finding backs (it outranks 2: it is what the caller
+# asked about), else 2 when a step logged an error, else 0. Same as Get-RunExitCode.
 run_exit_code() {
     if [ "$2" = High ] && [ "${3:-0}" -gt 0 ]; then printf 3
+    elif [ "$2" = Correlated ] && [ "${4:-0}" -gt 0 ]; then printf 3
     elif [ "${1:-0}" -gt 0 ]; then printf 2
     else printf 0; fi
 }
@@ -1505,6 +1509,7 @@ OPTIONS:
   --iocfile <json>  Match findings/evidence vs IOCs (hashes[], ips[], domains[], filenames[]). Alias: --ioc
   --dump-deleted    Recover deleted running binaries via /proc/PID/exe (opt-in; off by default)
   --fail-on high    Exit 3 when an active High finding was raised (for RMM / SOAR callers)
+  --fail-on correlated  Exit 3 only when an active High is backed by another finding
   --normal-priority Keep normal CPU and disk priority (default: lowered, so the host is not starved)
 
 OUTPUT (always written):
@@ -1514,7 +1519,7 @@ OUTPUT (always written):
   chain_of_custody.txt
 
 EXIT CODES:  0 = success | 1 = fatal / usage error | 2 = completed with errors
-             3 = an active High finding, only with --fail-on high
+             3 = an active High finding, only with --fail-on high (or a correlated one with --fail-on correlated)
   A SHA256SUMS.txt beside the script is checked against the script before collection.
 
 NOTES:
@@ -1822,6 +1827,50 @@ exfil_tool_label() {
     return 1
 }
 
+# tunnel_label TEXT -> prints a label and exits 0 when TEXT opens a tunnel out
+# of the network: cloudflared, ngrok, ssh or plink -R, chisel, frp, a
+# ligolo-style agent. Review: administrators use some of these too. The same
+# rules as $script:TunnelRules in Tatar.ps1; tests/fixtures/text-indicator-cases.tsv.
+tunnel_label() {
+    local s="${1,,}" b='(^|[^a-z0-9_-])' e='(\.exe)?([^a-z0-9_-]|$)'
+    local cf="${b}cloudflared${e}" ng="${b}ngrok${e}" sh="${b}(ssh|plink)${e}" ch="${b}chisel${e}" fr="${b}frpc${e}"
+    local wtun='(^|[^a-z0-9_])tunnel([^a-z0-9_]|$)' wsvc='(^|[^a-z0-9_])service[[:space:]]+install([^a-z0-9_]|$)'
+    local wng='(^|[^a-z0-9_])(tcp|http|tls|start|tunnel)([^a-z0-9_]|$)' wr='[[:space:]]-r[[:space:]]*"?([0-9]{1,5}|[a-z0-9_.-]+:[0-9]{1,5}|\[)'
+    local wch='(^|[^a-z0-9_])(client|server)([^a-z0-9_]|$)' wfr='([[:space:]]-c[[:space:]]|\.toml|\.ini)'
+    local lc='[[:space:]]-connect[[:space:]]+[^[:space:]]+:[0-9]{2,5}' lw='[[:space:]]-(ignore-cert|retry|accept-fingerprint)([^a-z0-9_-]|$)'
+    if [[ "$s" =~ $cf ]] && [[ "$s" =~ $wtun ]]; then printf '%s' 'Cloudflare tunnel (cloudflared)'; return 0; fi
+    if [[ "$s" =~ $cf ]] && [[ "$s" =~ $wsvc ]]; then printf '%s' 'Cloudflare tunnel installed as a service (cloudflared)'; return 0; fi
+    if [[ "$s" =~ $ng ]] && [[ "$s" =~ $wng ]]; then printf '%s' 'ngrok tunnel'; return 0; fi
+    if [[ "$s" =~ $sh ]] && [[ "$s" =~ $wr ]]; then printf '%s' 'SSH reverse port forward (ssh -R, plink -R)'; return 0; fi
+    if [[ "$s" =~ $ch ]] && [[ "$s" =~ $wch ]]; then printf '%s' 'chisel tunnel'; return 0; fi
+    if [[ "$s" =~ $fr ]] && [[ "$s" =~ $wfr ]]; then printf '%s' 'frp tunnel client'; return 0; fi
+    if [[ "$s" =~ $lc ]] && [[ "$s" =~ $lw ]]; then printf '%s' 'ligolo-style agent connecting out (the program may be renamed)'; return 0; fi
+    return 1
+}
+
+# server_shell_label PARENT CHILD -> prints "SEVERITY|label" and exits 0 when a
+# web or database server process (by comm) started a shell or a reconnaissance
+# tool: how a web shell or an exploited service runs commands. A reconnaissance
+# tool (id, whoami, uname, nc, socat) is High; a plain shell Review, because
+# CGI and some application servers start one on purpose. Windows: Get-ServerShellLabel.
+server_shell_label() {
+    local p="${1,,}" c="${2,,}" kind=""
+    case "$p" in
+        java) kind="a Java process (java)" ;;
+        httpd|apache2|nginx|lighttpd|caddy) kind="a web server ($p)" ;;
+        php-fpm*|php|php-cgi) kind="PHP ($p)" ;;
+        postgres|postmaster|mysqld|mariadbd|redis-server|mongod) kind="a database server ($p)" ;;
+        node) return 1 ;;
+        *) return 1 ;;
+    esac
+    case "$c" in
+        id|whoami|uname|nc|ncat|netcat|socat|hostname|ifconfig) printf 'High|%s started %s' "$kind" "$c" ;;
+        sh|bash|dash|zsh|ash|busybox|python|python3|perl|curl|wget) printf 'Review|%s started %s' "$kind" "$c" ;;
+        *) return 1 ;;
+    esac
+    return 0
+}
+
 # dualuse_tool_label NAME -> prints the tool and exits 0 when a file NAME is
 # one intruders keep bringing: tunnels, spray and enumeration tools, rclone and
 # restic, miners. A copy in /tmp, /dev/shm or a user's Downloads is a lead; an
@@ -2033,7 +2082,7 @@ m_process() {
     # Read from /proc/PID/cmdline with shell matching, not from `ps | grep`: a grep
     # would match its own command line. The collector's own process tree is skipped
     # so the patterns in this file can never produce a finding about themselves.
-    local cpid cppid hop skip cl eul bip xtl rsdev='/dev/'
+    local cpid cppid hop skip cl eul bip xtl sst rsdev='/dev/'
     # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for cpid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         [ "$cpid" -eq "$$" ] 2>/dev/null && continue
@@ -2075,6 +2124,12 @@ m_process() {
             done
         fi
         [ -n "$cl" ] || continue
+        # A web or database server that started a shell or a recon tool.
+        cppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$cpid/status" 2>/dev/null)
+        if [ -n "$cppid" ] && sst="$(server_shell_label "$(cat "/proc/$cppid/comm" 2>/dev/null)" "$ccomm")"; then
+            echo "[!] PID $cpid started by a server process (PID $cppid): ${sst#*|}: $cl" >> "$REPORT"
+            RULE_ID=LNX-PROC-SERVER-SHELL add_finding "${sst%%|*}" "process" "Server process started a shell: ${sst#*|} (PID $cpid)" "parent PID $cppid | cmd: $cl | A web shell or an exploited service runs commands this way; find the request that started it (access log) and what the shell did next." "T1505.003 T1190"
+        fi
         if ctl="$(cred_tool_label "$cl")"; then
             echo "[!] PID $cpid command line ($ctl): $cl" >> "$REPORT"
             RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "process" "Credential dump command line: $ctl (PID $cpid)" "cmd: $cl" "T1555.003"
@@ -2083,6 +2138,11 @@ m_process() {
         if xtl="$(exfil_tool_label "$cl")"; then
             echo "[!] PID $cpid command line ($xtl): $cl" >> "$REPORT"
             RULE_ID=LNX-TEXT-EXFIL-TOOL add_finding "Review" "process" "Exfiltration tool command line: $xtl (PID $cpid)" "cmd: $cl | find what it copied and where; rclone keeps its remotes in rclone.conf" "T1567.002"
+            continue
+        fi
+        if xtl="$(tunnel_label "$cl")"; then
+            echo "[!] PID $cpid command line ($xtl): $cl" >> "$REPORT"
+            RULE_ID=LNX-TEXT-TUNNEL add_finding "Review" "process" "Tunnel command line: $xtl (PID $cpid)" "cmd: $cl | a tunnel lets someone outside reach this host or the network behind it; find who started it and what it exposes" "T1572"
             continue
         fi
         if [[ "$cl" == *"${rsdev}tcp/"* || "$cl" == *"${rsdev}udp/"* ]] || [[ "$cl" =~ (^|[[:space:]/])(nc|ncat|netcat)[[:space:]].*-e[[:space:]] ]] \
@@ -2370,6 +2430,13 @@ m_bashhistory() {
                 grep -hiE 'hack-browser-data' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
                     if ctl="$(cred_tool_label "$line")"; then
                         RULE_ID=LNX-TEXT-CREDDUMP add_finding "High" "bashhistory" "Credential dump command line: $ctl in ${hf##*/}" "$line" "T1555.003"
+                    fi
+                done
+                # A tunnel out of the network (cloudflared, ngrok, ssh -R, chisel, frp).
+                grep -hiE 'cloudflared|ngrok|ssh|plink|chisel|frpc|-connect' "$hf" 2>/dev/null | head -n 50 | while read -r line; do
+                    if xtl="$(tunnel_label "$line")"; then
+                        RULE_ID=LNX-TEXT-TUNNEL add_finding "Review" "bashhistory" "Tunnel command line: $xtl in ${hf##*/}" "$line" "T1572"
+                        break
                     fi
                 done
                 # rclone or restic copying to remote storage, also renamed.
@@ -4051,7 +4118,8 @@ fi
 # Without python3: each finding object starts with {"id":, which host text
 # cannot fake because json_escape escapes its quotes.
 ACTIVE_HIGH="$(awk 'BEGIN { RS = "[{]\"id\":" } NR > 1 && /"severity":"High"/ && /"suppressed":false/ { n++ } END { print n + 0 }' "$OUTDIR/findings.json" 2>/dev/null)"
-EXIT_CODE="$(run_exit_code "$ERROR_COUNT" "$FAIL_ON" "${ACTIVE_HIGH:-0}")"
+ACTIVE_CORR_HIGH="$(awk 'BEGIN { RS = "[{]\"id\":" } NR > 1 && /"severity":"High"/ && /"suppressed":false/ && /"relatedIds":\["/ { n++ } END { print n + 0 }' "$OUTDIR/findings.json" 2>/dev/null)"
+EXIT_CODE="$(run_exit_code "$ERROR_COUNT" "$FAIL_ON" "${ACTIVE_HIGH:-0}" "${ACTIVE_CORR_HIGH:-0}")"
 # Read back from findings.json: FINDINGS_FILE holds what the modules raised and misses what the
 # IOC feed and the correlation added afterwards.
 FCOUNT="$(sed -n 's/^  "findingsCount": \([0-9][0-9]*\),.*/\1/p' "$OUTDIR/findings.json" 2>/dev/null | head -n1)"
