@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 - **The server-shell rule raises at most 10 findings from the live process list** in both editions, as the 4688 pass already did. A build server (Jenkins or another Java CI) that starts shells all day no longer gives dozens of leads.
 - Windows: `ConvertTo-EvtRecord` no longer names its parameter `$Event`, a PowerShell automatic variable (PSScriptAnalyzer `PSAvoidAssignmentToAutomaticVariable`).
 - Linux: when `docker ps` does not answer, the note names both causes: the daemon is not running, or the user is neither root nor in the docker group.
+- **Chain rules never raised an RMM tool that is present.** `WIN-RMM-PRESENT` is a usually-normal shape, and COR-04 to COR-06 skipped usually-normal leads, so ransomware preparation beside an installed AnyDesk stayed at Review. Such a lead is now raised like any other and leaves the usually-normal list, because a High is never usually normal.
+- **Windows: an IOC hit stayed in the usually-normal list.** The IOC pass raised the finding to High but left its usually-normal flag set, so an RMM tool named by an indicator was printed under "usually normal". The Linux edition decides this from the severity and was not affected.
+- **Linux: the virtualization field broke on bare metal.** `systemd-detect-virt` prints `none` and exits 1 there, so `none` and `unknown` were written on two lines in the summary and in `summary.json`.
+- **Port 7777 is no longer a mining-pool port** in either edition: Unreal Engine, ARK and Terraria game servers use it, so a game PC connecting to a game server raised a mining lead.
+- Linux: at most 20 notable shell-history lines per file are raised as findings (every line is still in the report); the timeline walk is bounded to 60 seconds; every `docker` and `podman` call has a time limit.
 
 ## [1.24.1] — 2027-01-02
 

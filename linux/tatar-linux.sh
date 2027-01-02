@@ -1402,7 +1402,10 @@ virt_from_dmi_name() {  # $1=sys_vendor $2=product_name -> a hypervisor name, or
 }
 detect_environment() {
     if have systemd-detect-virt; then
-        ENV_VIRT="$(systemd-detect-virt 2>/dev/null || echo unknown)"
+        # It prints "none" AND exits 1 on bare metal, so "|| echo unknown" used to
+        # append a second line ("none", newline, "unknown") to the summary and JSON.
+        ENV_VIRT="$(systemd-detect-virt 2>/dev/null | head -n 1)"
+        [ -n "$ENV_VIRT" ] || ENV_VIRT="unknown"
     else
         ENV_VIRT="$(virt_from_dmi)"
     fi
@@ -1765,9 +1768,10 @@ m_network() {
     local dpf="$TATAR_TMP/destnet.tsv" dmine dtor
     : > "$dpf"
     for f in tcp tcp6; do proc_net_decode "/proc/net/$f" "$f" >> "$dpf" 2>/dev/null; done
-    dmine="$(awk -F '\t' '$6 == "ESTABLISHED" && ($5 == 3333 || $5 == 4444 || $5 == 5555 || $5 == 7777 || $5 == 9999 || $5 == 14433 || $5 == 14444 || $5 == 45560 || $5 == 45700) { print $4 "\t" $5 }' "$dpf" | while IFS=$'\t' read -r ra rp; do [ -n "$(printf '%s\n' "$ra" | public_addr_filter)" ] && printf '%s:%s ' "$ra" "$rp"; done | head -c 400)"
+    # 7777 is left out on purpose: Unreal Engine, ARK and Terraria game servers use it.
+    dmine="$(awk -F '\t' '$6 == "ESTABLISHED" && ($5 == 3333 || $5 == 4444 || $5 == 5555 || $5 == 9999 || $5 == 14433 || $5 == 14444 || $5 == 45560 || $5 == 45700) { print $4 "\t" $5 }' "$dpf" | while IFS=$'\t' read -r ra rp; do [ -n "$(printf '%s\n' "$ra" | public_addr_filter)" ] && printf '%s:%s ' "$ra" "$rp"; done | head -c 400)"
     if [ -n "$dmine" ]; then
-        RULE_ID=LNX-NET-MINING add_finding "Review" "network" "Connection to a port mining pools use: ${dmine% }" "Ports 3333, 4444, 5555, 7777, 9999, 14433, 14444, 45560 and 45700 are the usual mining-pool (stratum) ports; 4444 and 9999 are also default ports of some remote-access tools. Find the process (report section 02) and the address." "T1496"
+        RULE_ID=LNX-NET-MINING add_finding "Review" "network" "Connection to a port mining pools use: ${dmine% }" "Ports 3333, 4444, 5555, 9999, 14433, 14444, 45560 and 45700 are the usual mining-pool (stratum) ports; 4444 and 9999 are also default ports of some remote-access tools. Find the process (report section 02) and the address." "T1496"
     fi
     dtor="$(awk -F '\t' '$6 == "LISTEN" && ($3 == 9050 || $3 == 9150) { print $2 ":" $3; exit }' "$dpf")"
     [ -z "$dtor" ] && pgrep -x tor >/dev/null 2>&1 && dtor="process tor (PID $(pgrep -x tor | head -n1))"
@@ -2464,9 +2468,14 @@ m_bashhistory() {
         for hf in "$h/.bash_history" "$h/.zsh_history" "$h/.ash_history"; do
             if [ -r "$hf" ]; then
                 echo "[$hf]" >> "$REPORT"; cat "$hf" >> "$REPORT" 2>/dev/null; echo "" >> "$REPORT"
-                grep -hiE 'wget|curl|nc |ncat|/dev/tcp/|base64|chmod \+x|chattr|history -c|useradd|passwd ' "$hf" 2>/dev/null | while read -r line; do
+                # At most 20 findings per history file: a developer's history can hold
+                # hundreds of curl and wget lines, and every one is in the report anyway.
+                local hnn
+                hnn=$(grep -ciE 'wget|curl|nc |ncat|/dev/tcp/|base64|chmod \+x|chattr|history -c|useradd|passwd ' "$hf" 2>/dev/null)
+                grep -hiE 'wget|curl|nc |ncat|/dev/tcp/|base64|chmod \+x|chattr|history -c|useradd|passwd ' "$hf" 2>/dev/null | head -n 20 | while read -r line; do
                     RULE_ID=LNX-HIST-NOTABLE add_finding "Review" "bashhistory" "Notable history command in ${hf##*/}" "$line"
                 done
+                [ "${hnn:-0}" -gt 20 ] && report "($hnn notable lines in $hf; only the first 20 are raised as findings, all are above.)"
                 # A program that exports the passwords a browser saved.
                 grep -hiE 'hack-browser-data' "$hf" 2>/dev/null | head -n 5 | while read -r line; do
                     if ctl="$(cred_tool_label "$line")"; then
@@ -2955,7 +2964,9 @@ m_timeline() {
     section "16 Timeline (recent file changes, super-timeline lite)"
     local tf="$OUTDIR/timeline.csv"
     echo "MTime,Path,Source" > "$tf"
-    find /etc /root /home /usr/local/bin /tmp /var/tmp /dev/shm -xdev -type f -mtime -14 ! -path "$OUTPUT_BASE/*" ! -path "$TATAR_TMP/*" 2>/dev/null | head -n 5000 | while read -r f; do
+    # Bounded like the other walks: a file server with millions of files under
+    # /home must not hold the whole run here.
+    bounded 60 find /etc /root /home /usr/local/bin /tmp /var/tmp /dev/shm -xdev -type f -mtime -14 ! -path "$OUTPUT_BASE/*" ! -path "$TATAR_TMP/*" 2>/dev/null | head -n 5000 | while read -r f; do
         printf '"%s","%s","fs"\n' "$(csv_cell "$(iso_mtime "$f")")" "$(csv_cell "$f")" >> "$tf"
     done
     local n; n=$(( $(wc -l < "$tf" 2>/dev/null) - 1 )); [ "$n" -lt 0 ] && n=0
@@ -3011,10 +3022,10 @@ m_containers() {
         fi
     fi
     if have docker; then
-        echo "-- docker ps -a --" >> "$REPORT"; docker ps -a --no-trunc >> "$REPORT" 2>/dev/null
-        echo "-- docker images --" >> "$REPORT"; docker images >> "$REPORT" 2>/dev/null
-        echo "-- docker networks --" >> "$REPORT"; docker network ls >> "$REPORT" 2>/dev/null
-        local dc; dc=$(docker ps -q 2>/dev/null | wc -l); add_stat "RunningContainers" "${dc:-0}"
+        echo "-- docker ps -a --" >> "$REPORT"; bounded 15 docker ps -a --no-trunc >> "$REPORT" 2>/dev/null
+        echo "-- docker images --" >> "$REPORT"; bounded 15 docker images >> "$REPORT" 2>/dev/null
+        echo "-- docker networks --" >> "$REPORT"; bounded 15 docker network ls >> "$REPORT" 2>/dev/null
+        local dc; dc=$(bounded 15 docker ps -q 2>/dev/null | wc -l); add_stat "RunningContainers" "${dc:-0}"
     else
         report "Docker CLI not present / daemon not reachable."
     fi
@@ -3022,7 +3033,7 @@ m_containers() {
         # podman creates its storage and lock files on first use. Asking a host that
         # never ran a container would write to the host, so only query storage that exists.
         if [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/containers/storage" ] || { [ "$(id -u)" -eq 0 ] && [ -d /var/lib/containers/storage ]; }; then
-            echo "-- podman ps -a --" >> "$REPORT"; podman ps -a >> "$REPORT" 2>/dev/null
+            echo "-- podman ps -a --" >> "$REPORT"; bounded 15 podman ps -a >> "$REPORT" 2>/dev/null
         else
             report "podman is installed but has no container storage for this user: not queried (querying would create it on the host)."
         fi

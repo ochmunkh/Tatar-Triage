@@ -207,6 +207,13 @@ foreach ($fn in 'Invoke-Bounded', 'Invoke-Ext') {
     else { $fail++; Write-Host ("  FAIL  {0} does not call Resolve-SystemTool" -f $fn) -ForegroundColor Red }
 }
 
+# An IOC hit raises a finding to High, and a High is never usually normal: the
+# escalation must clear usuallyNormal, or an RMM tool that an indicator names
+# is listed under 'usually normal' in the summary (found in the 1.24.2 review).
+$iocBlock = $src.Substring($src.IndexOf("`$f.iocMatch = `$true; `$f.suppressed = `$false"), 400)
+if ($iocBlock -match '\$f\.usuallyNormal = \$false') { $pass++; Write-Host '  PASS  an IOC hit clears usuallyNormal' -ForegroundColor Green }
+else { $fail++; Write-Host '  FAIL  an IOC hit leaves usuallyNormal set' -ForegroundColor Red }
+
 Write-Host ''
 Write-Host ("Static-review fixes: {0} passed, {1} failed" -f $pass, $fail)
 if ($fail -gt 0) { exit 1 }

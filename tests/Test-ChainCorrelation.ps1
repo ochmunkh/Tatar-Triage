@@ -40,7 +40,8 @@ $a = F 'T1' 'WIN-TEXT-RANSOM-PREP' 'High'; $b = F 'T2' 'WIN-TEXT-EXFIL-TOOL' 'Re
 Check 'a suppressed lead is not raised' ((Invoke-ChainCorrelation -Findings @($a, $b)) -eq 0 -and $b.severity -eq 'Review')
 
 $a = F 'T1' 'WIN-TEXT-RANSOM-PREP' 'High'; $b = F 'T2' 'WIN-RMM-PRESENT' 'Review' -Normal
-Check 'a usually-normal lead is not raised' ((Invoke-ChainCorrelation -Findings @($a, $b)) -eq 0)
+$n = Invoke-ChainCorrelation -Findings @($a, $b)
+Check 'a usually-normal lead is raised and leaves the usually-normal list' ($n -eq 1 -and $b.severity -eq 'High' -and -not $b.usuallyNormal)
 
 $a = F 'T1' 'WIN-DC-KERBEROAST' 'Review'; $b = F 'T2' 'WIN-RDP-PUBLIC-LOGON' 'Review'
 Check 'a Review finding is no trigger' ((Invoke-ChainCorrelation -Findings @($a, $b)) -eq 0)

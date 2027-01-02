@@ -694,10 +694,13 @@ function Invoke-ChainCorrelation {
         $trig = @($live | Where-Object { $rule.Trigger -contains [string]$_.ruleId -and $_.severity -eq 'High' })
         if ($trig.Count -eq 0) { continue }
         $t = $trig[0]
-        foreach ($f in @($live | Where-Object { $rule.Raise -contains [string]$_.ruleId -and $_.severity -eq 'Review' -and -not $_.usuallyNormal })) {
+        foreach ($f in @($live | Where-Object { $rule.Raise -contains [string]$_.ruleId -and $_.severity -eq 'Review' })) {
             if ($f.id -eq $t.id) { continue }
             if ($f.PSObject.Properties.Name -contains 'confidenceReason' -and ([string]$f.confidenceReason) -match '\(COR-0[456]\)') { continue }
             $f.severity = 'High'
+            # A High is never usually normal (Test-UsuallyNormal): an RMM tool that is
+            # routine on its own is not routine beside destroyed backups.
+            if ($f.PSObject.Properties.Name -contains 'usuallyNormal') { $f.usuallyNormal = $false }
             foreach ($x in @(@($f, $t), @($t, $f))) {
                 if ($x[0].PSObject.Properties.Name -notcontains 'relatedIds') { $x[0] | Add-Member -NotePropertyName relatedIds -NotePropertyValue @() }
                 if (@($x[0].relatedIds) -notcontains $x[1].id) { $x[0].relatedIds = @(@($x[0].relatedIds) + $x[1].id | Sort-Object) }
@@ -2781,7 +2784,8 @@ $script:DestRules = @(
     @{ Kind = 'tunnel'; Re = '(^|\.)(trycloudflare\.com|ngrok\.io|ngrok-free\.app|ngrok\.app|loca\.lt|serveo\.net|localhost\.run|pinggy\.io|bore\.pub|localtunnel\.me)$'; Label = 'a tunnel service endpoint' },
     @{ Kind = 'tor'; Re = '(\.onion$|(^|\.)(onion\.ws|onion\.ly|onion\.pet|tor2web\.org|torproject\.org)$)'; Label = 'Tor (an onion address or a Tor gateway)' }
 )
-$script:MiningPorts = @(3333, 4444, 5555, 7777, 9999, 14433, 14444, 45560, 45700)
+# 7777 is left out on purpose: Unreal Engine, ARK and Terraria game servers use it.
+$script:MiningPorts = @(3333, 4444, 5555, 9999, 14433, 14444, 45560, 45700)
 function Get-DestinationLabel {
     param([string]$Name)
     $n = ([string]$Name).Trim().TrimEnd('.').ToLowerInvariant()
@@ -5755,6 +5759,7 @@ function Write-Summary {
                     $iocHits++; if (-not $iocSeen.Contains($hit)) { $iocSeen.Add($hit) }
                     $f.iocMatch = $true; $f.suppressed = $false; $f.suppressReason = ''
                     $f.severity = 'High'; $f.confidence = 0.95
+                    $f.usuallyNormal = $false   # a High is never usually normal (Test-UsuallyNormal)
                     # The indicator gets its own field. It stays prefixed into
                     # detail as well, because summary.txt and the report are
                     # read by humans and only findings.json gains the field.

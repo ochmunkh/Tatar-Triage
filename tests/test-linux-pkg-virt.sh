@@ -67,6 +67,20 @@ eq "L2 : empty DMI is 'unknown'"                "$(virt_from_dmi_name '' '')"   
 chk "L2 : the collector falls back when systemd-detect-virt is missing" \
     'awk "/^detect_environment\(\)/,/^}/" "$COLLECTOR" | grep -q "virt_from_dmi"'
 
+# systemd-detect-virt prints "none" and exits 1 on bare metal; the value must
+# be that one word, not "none" plus a second "unknown" line (1.24.2 review).
+mkdir -p "$W/sdv"
+printf '#!/bin/sh\necho none\nexit 1\n' > "$W/sdv/systemd-detect-virt"; chmod 755 "$W/sdv/systemd-detect-virt"
+eval "$(awk '/^have\(\)/,/}/' "$COLLECTOR" | head -n 1)"
+eval "$(awk '/^detect_environment\(\)/,/^}/' "$COLLECTOR")"
+# shellcheck disable=SC2034  # read by the lifted detect_environment
+ENV_VIRT=x; ENV_CONTAINER=false; ENV_RUNTIME=none; ENV_SECMOD=none
+PATH="$W/sdv:$PATH" detect_environment
+eq "L2 : bare metal under systemd is one word, 'none'" "$ENV_VIRT" "none"
+printf '#!/bin/sh\nexit 1\n' > "$W/sdv/systemd-detect-virt"
+PATH="$W/sdv:$PATH" detect_environment
+eq "L2 : no answer from systemd-detect-virt is 'unknown'" "$ENV_VIRT" "unknown"
+
 echo; echo "L3  the installed-package list"
 apps="$(awk '/^m_apps\(\)/,/^}/' "$COLLECTOR")"
 chk "L3 : pacman is asked"  'printf "%s" "$apps" | grep -q "pacman -Q"'
