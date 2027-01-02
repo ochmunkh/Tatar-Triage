@@ -129,7 +129,8 @@ Review the evidence section named in the finding and confirm with the owner whet
 ## Incident on a container or pod
 
 Not a finding category: a recipe for when the alert is about one container. The collector
-lists the containers on a host but does not judge each one, and a pod that restarts takes its
+lists the containers on a host and flags the ones that can reach it (privileged, the host's PID
+namespace, the host's / or the Docker socket mounted), but does not look inside each one, and a pod that restarts takes its
 evidence with it, so collect first and contain afterwards. Every command below only reads.
 
 1. Run the collector on the node that hosts the container, not inside the container. Container

@@ -130,7 +130,11 @@ judged known-good) and an IOC hit (`0.95` outranks `0.85`). Paths are compared
 **case-sensitively**, because on Linux `/tmp/x` and `/Tmp/X` are different
 files; the Windows edition folds case, for the opposite reason. The Windows
 edition also carries `COR-01` (download-then-execute), which has no Linux
-counterpart: nothing here records that a file came from the internet.
+counterpart: nothing here records that a file came from the internet; `COR-03`
+(a ClickFix lure and its detection), which reads the Windows Run dialog; and the
+chain rules `COR-04` to `COR-06`, which raise Review findings beside a strong
+sign of an intrusion and are built on Windows-only checks
+([Analysis](../docs/ANALYSIS.md)).
 
 ## Collected — now what?
 
