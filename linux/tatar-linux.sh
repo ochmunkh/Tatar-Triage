@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.24.0"
+VERSION="1.24.1"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -333,10 +333,10 @@ recommendation_for() {  # recommendation_for CATEGORY -> one static next step (s
         motw) printf '%s' "Check where the download came from and whether it was opened or run afterwards." ;;
         drivers) printf '%s' "Hash the driver and compare it with a known-vulnerable driver list such as LOLDrivers; find who installed it and when, and whether its service is meant to exist." ;;
         kernelmods) printf '%s' "Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it." ;;
-        network) printf '%s' "Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic." ;;
+        network) printf '%s' "Compare the entry, address or name with what this host is meant to use or reach; find the process behind an unexpected one, and remember that a hosts override can redirect traffic." ;;
         sessions) printf '%s' "List the source addresses and target accounts in the logon events and check whether any attempt later succeeded." ;;
         users) printf '%s' "Confirm the account or privilege rule is expected and who added it when; remove the extra privilege, set a password or disable the account if it is not needed." ;;
-        eventlogs) printf '%s' "Check whether the log was cleared or stopped on purpose and compare it with a copy forwarded to a collector." ;;
+        eventlogs) printf '%s' "Read the events the finding names in the EventLogs folder, check whether the account, address or change was expected, and whether a log was cleared or stopped on purpose." ;;
         suid) printf '%s' "Verify the file against the package manager and confirm it is meant to carry the setuid bit." ;;
         sshkeys) printf '%s' "Confirm each key belongs to a known person or system and check when authorized_keys last changed." ;;
         bashhistory) printf '%s' "Read the surrounding commands and timestamps for downloads, credential use and cleanup." ;;
@@ -2473,11 +2473,16 @@ m_bashhistory() {
                 done
                 # Host names that mean something on their own: mining pools,
                 # the Telegram bot API and file-drop sites, tunnel endpoints, Tor.
-                local dnm dlb dmsg ddet
+                # One finding per kind and file, naming up to five hosts (as the
+                # Windows edition groups its DNS cache), so a long history of one
+                # kind of name is one lead, not dozens.
+                local dnm dlb dmsg ddet dkind dnames dfirst
                 grep -ohiE '[a-z0-9-]+(\.[a-z0-9-]+)+' "$hf" 2>/dev/null | tr '[:upper:]' '[:lower:]' | sort -u | head -n 2000 | while read -r dnm; do
-                    dlb="$(dest_label "$dnm")" || continue
-                    dmsg="Shell history names ${dlb#*|}: $dnm in ${hf##*/}"; ddet="$(grep -iF -m1 "$dnm" "$hf" 2>/dev/null | cut -c1-300)"
-                    case "${dlb%%|*}" in
+                    dlb="$(dest_label "$dnm")" && printf '%s\t%s\n' "$dlb" "$dnm"
+                done | awk -F '\t' '{ n[$1]++; if (n[$1] <= 5) v[$1] = (v[$1] == "" ? $2 : v[$1] ", " $2) } END { for (k in v) print k "\t" v[k] }' | sort | while IFS=$'\t' read -r dlb dnames; do
+                    dkind="${dlb%%|*}"; dfirst="${dnames%%,*}"
+                    dmsg="Shell history names ${dlb#*|}: $dnames in ${hf##*/}"; ddet="$(grep -iF -m1 "$dfirst" "$hf" 2>/dev/null | cut -c1-300)"
+                    case "$dkind" in
                         mining) RULE_ID=LNX-NET-MINING add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1496" ;;
                         exfil)  RULE_ID=LNX-NET-EXFIL-SITE add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1567" ;;
                         tunnel) RULE_ID=LNX-NET-TUNNEL-SITE add_finding "Review" "bashhistory" "$dmsg" "$ddet" "T1572" ;;

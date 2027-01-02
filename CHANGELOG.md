@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.24.1] — 2027-01-02
+
+### Fixed
+- **Linux: one finding per kind of destination in a shell history.** 1.24.0 raised a finding for every mining pool, file-drop or tunnel name in a history file, so a history with many pool names gave as many leads. Now one finding per kind and file names up to five hosts, as the Windows edition groups its DNS cache.
+- **The next step for an `eventlogs` finding said only "check whether the log was cleared"**, which is the wrong advice for a SQL Server brute force, DCSync or a password spray. It now says to read the events the finding names, check whether the account, address or change was expected, and whether a log was cleared; the playbook has steps for the domain and spray findings.
+- **The next step for a `network` finding spoke only of hosts overrides**, which does not fit a mining pool, a file-drop site or a Tor client. It now also says to find the process behind an unexpected address or name.
+- Docs: the exit code 3 with `-FailOn Correlated` in the README; the Linux README names all the Windows-only correlation rules (COR-01, COR-03 to COR-06); the container playbook says which running containers are judged.
+
 ## [1.24.0] — 2027-01-01
 
 ### Added

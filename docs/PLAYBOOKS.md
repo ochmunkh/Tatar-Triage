@@ -70,6 +70,7 @@ Escalate when the same finding is on more than one host, when the file or entry 
 1. Compare the entry with what this host is meant to use; a hosts-file override or a changed resolver can redirect traffic.
 2. Read `hosts.txt`, `dns_cache.txt` and `ipconfig.txt` together.
 3. Escalate when an entry names a login, update or banking address that the owner did not add.
+4. A mining pool, a file-drop site, a tunnel endpoint or Tor in the DNS cache or the connections: find the process that talks to it (`external_ips.txt` and the process list) and when it started; a browser visit leaves the same name, a miner or a stealer leaves a process.
 
 ### sessions
 1. List the source addresses and the target accounts in the logon events.
@@ -86,6 +87,8 @@ Escalate when the same finding is on more than one host, when the file or entry 
 2. Compare it with a copy forwarded to a collector, if one exists.
 3. A cleared security log (1102) or any other cleared log (104) is high interest on its own; look at what happened just before the clearing time.
 4. A service installed that runs a shell (7045) is how remote execution tools and loaders start; find the account and the source host from the logon events at the same time.
+5. On a domain controller, DCSync (4662) or Zerologon (4742 by ANONYMOUS LOGON) means the domain's passwords are to be treated as known: reset krbtgt twice and the accounts named. Kerberoasting or AS-REP roasting names the accounts whose passwords can be cracked offline; change them.
+6. Password spraying or failed SQL Server logons: find whether any of the accounts then logged on successfully from the same address (4624), and block the address.
 
 ### firewall (Windows)
 1. A Defender detection: open `EventLogs\evt_defender_detections.csv` and note the threat, the path and the action Defender took.

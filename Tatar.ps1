@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.24.0'
+$script:ToolVersion = '1.24.1'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -302,10 +302,10 @@ function Get-Recommendation {
         'motw' { return 'Check where the download came from and whether it was opened or run afterwards.' }
         'drivers' { return 'Hash the driver and compare it with a known-vulnerable driver list such as LOLDrivers; find who installed it and when, and whether its service is meant to exist.' }
         'kernelmods' { return 'Check which package owns the module and whether it is meant to be loaded; compare its file with the vendor build before unloading it.' }
-        'network' { return 'Compare the entry with what this host is meant to use; unexpected overrides can redirect traffic.' }
+        'network' { return 'Compare the entry, address or name with what this host is meant to use or reach; find the process behind an unexpected one, and remember that a hosts override can redirect traffic.' }
         'sessions' { return 'List the source addresses and target accounts in the logon events and check whether any attempt later succeeded.' }
         'users' { return 'Confirm the account or privilege rule is expected and who added it when; remove the extra privilege, set a password or disable the account if it is not needed.' }
-        'eventlogs' { return 'Check whether the log was cleared or stopped on purpose and compare it with a copy forwarded to a collector.' }
+        'eventlogs' { return 'Read the events the finding names in the EventLogs folder, check whether the account, address or change was expected, and whether a log was cleared or stopped on purpose.' }
         'suid' { return 'Verify the file against the package manager and confirm it is meant to carry the setuid bit.' }
         'sshkeys' { return 'Confirm each key belongs to a known person or system and check when authorized_keys last changed.' }
         'bashhistory' { return 'Read the surrounding commands and timestamps for downloads, credential use and cleanup.' }
