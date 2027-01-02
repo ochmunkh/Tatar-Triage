@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/); versions use
 
 ## [Unreleased]
 
+## [1.24.2] — 2027-01-02
+
+### Fixed
+- **Windows: a reused process ID could pass for a parent.** Windows reuses PIDs, so a process that started after its "child" could be taken as that child's parent. The process tree now ignores such a parent, for the server-shell rule (`WIN-PROC-SERVER-SHELL`) and the Office or script host rule (`WIN-PROC-PARENT-CHILD`).
+- **The server-shell rule raises at most 10 findings from the live process list** in both editions, as the 4688 pass already did. A build server (Jenkins or another Java CI) that starts shells all day no longer gives dozens of leads.
+- Windows: `ConvertTo-EvtRecord` no longer names its parameter `$Event`, a PowerShell automatic variable (PSScriptAnalyzer `PSAvoidAssignmentToAutomaticVariable`).
+- Linux: when `docker ps` does not answer, the note names both causes: the daemon is not running, or the user is neither root nor in the docker group.
+
 ## [1.24.1] — 2027-01-02
 
 ### Fixed

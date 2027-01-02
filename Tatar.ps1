@@ -104,7 +104,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 
 # Single source of truth for the tool version (banner, help, summary, JSON, chain of custody).
-$script:ToolVersion = '1.24.1'
+$script:ToolVersion = '1.24.2'
 # The Enterprise ATT&CK release the technique ids are taken from (written to summary.json
 # and findings.json). ATT&CK renumbers techniques between releases; v20.1 moved two of them.
 $script:AttackVersion = '20.1'
@@ -2847,12 +2847,17 @@ function Collect-Process {
         # -- Suspicious parent-child lineage (office/script host spawning a shell) --
         $parProc = 'winword','excel','powerpnt','outlook','msaccess','mspub','onenote','acrobat','acrord32','wscript','cscript','mshta','wmiprvse'
         $shProc  = 'powershell','pwsh','cmd','wscript','cscript','mshta','rundll32','regsvr32','bitsadmin','certutil','curl'
+        $ssLive = 0
         foreach ($xp in $procs) {
             $par = $script:pcById[[int]$xp.ParentProcessId]
+            # A parent started after its child is a reused PID, not the parent.
+            if ($par -and $par.CreationDate -and $xp.CreationDate -and $par.CreationDate -gt $xp.CreationDate) { $par = $null }
             if ($par) {
                 $pn = ($par.Name -replace '\.exe$',''); $cn = ($xp.Name -replace '\.exe$','')
                 $ss = Get-ServerShellLabel -Parent $par.Name -Child $xp.Name
+                if ($ss -and $ssLive -ge 10) { continue }
                 if ($ss) {
+                    $ssLive++
                     $scl = [string]$xp.CommandLine; if ($scl.Length -gt 200) { $scl = $scl.Substring(0,200) + '...' }
                     Add-Finding -RuleId 'WIN-PROC-SERVER-SHELL' -Severity $ss.Severity -Category 'process' -Technique $ss.Technique -Message ("Server process started a shell: {0} (PID {1})" -f $ss.Label, $xp.ProcessId) -Detail ("parent PID {0}, {1} | cmd: {2} | A web shell, a deserialization exploit or xp_cmdshell runs commands this way. Find the request or query that started it (IIS logs, SQL Server error log) and what the shell did next." -f $xp.ParentProcessId, $par.ExecutablePath, $scl)
                     continue
@@ -2879,10 +2884,10 @@ function ConvertTo-EvtRecord {
     # An EventLogRecord as {Id; Time; Provider; Data}: the named EventData
     # fields in a hashtable. Events whose data is unnamed (5805) keep the
     # values under '0', '1', ...
-    param($Event)
+    param($Rec)
     $d = @{}
     try {
-        $x = [xml]$Event.ToXml()
+        $x = [xml]$Rec.ToXml()
         $i = 0
         foreach ($n in @($x.Event.EventData.Data)) {
             if ($null -eq $n) { continue }
@@ -2891,7 +2896,7 @@ function ConvertTo-EvtRecord {
             $d[$k] = $v; $i++
         }
     } catch { }
-    [pscustomobject]@{ Id = [int]$Event.Id; Time = $Event.TimeCreated; Provider = [string]$Event.ProviderName; Data = $d }
+    [pscustomobject]@{ Id = [int]$Rec.Id; Time = $Rec.TimeCreated; Provider = [string]$Rec.ProviderName; Data = $d }
 }
 function Get-EvtIp {
     param([string]$Value)

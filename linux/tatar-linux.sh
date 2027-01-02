@@ -54,7 +54,7 @@ if [ -n "${TATAR_TEST_BIN:-}" ]; then
 fi
 export PATH
 
-VERSION="1.24.1"
+VERSION="1.24.2"
 # The Enterprise ATT&CK release the technique ids are taken from (summary.json, findings.json).
 ATTACK_VERSION="20.1"
 # 'tool' in summary.json MUST be identical on every platform: 'platform' is the
@@ -2118,6 +2118,7 @@ m_process() {
     # would match its own command line. The collector's own process tree is skipped
     # so the patterns in this file can never produce a finding about themselves.
     local cpid cppid hop skip cl eul bip xtl sst rsdev='/dev/'
+    local SSHELL_N=0
     # shellcheck disable=SC2010  # /proc entries are kernel-made names; only the numeric ones (PIDs) are kept
     for cpid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
         [ "$cpid" -eq "$$" ] 2>/dev/null && continue
@@ -2161,7 +2162,8 @@ m_process() {
         [ -n "$cl" ] || continue
         # A web or database server that started a shell or a recon tool.
         cppid=$(awk '/^PPid:/ {print $2; exit}' "/proc/$cpid/status" 2>/dev/null)
-        if [ -n "$cppid" ] && sst="$(server_shell_label "$(cat "/proc/$cppid/comm" 2>/dev/null)" "$ccomm")"; then
+        if [ -n "$cppid" ] && [ "$SSHELL_N" -lt 10 ] && sst="$(server_shell_label "$(cat "/proc/$cppid/comm" 2>/dev/null)" "$ccomm")"; then
+            SSHELL_N=$((SSHELL_N + 1))
             echo "[!] PID $cpid started by a server process (PID $cppid): ${sst#*|}: $cl" >> "$REPORT"
             RULE_ID=LNX-PROC-SERVER-SHELL add_finding "${sst%%|*}" "process" "Server process started a shell: ${sst#*|} (PID $cpid)" "parent PID $cppid | cmd: $cl | A web shell or an exploited service runs commands this way; find the request that started it (access log) and what the shell did next." "T1505.003 T1190"
         fi
@@ -3005,7 +3007,7 @@ m_containers() {
                     "container $cid | mounts: ${cmnt:-none} | Any of these lets code in the container act on the host. Some infrastructure needs one (node agents, monitoring); an application container does not." "T1611 T1610"
             done
         else
-            add_note "running containers were NOT checked for privileged mode or host mounts: the Docker daemon did not answer this user (it needs root or the docker group)"
+            add_note "running containers were NOT checked for privileged mode or host mounts: the Docker daemon did not answer (it is not running, or this user is neither root nor in the docker group)"
         fi
     fi
     if have docker; then
